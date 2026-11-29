@@ -9,6 +9,18 @@
 
 ---
 
+## 2026-11-29 — v1.2.1 sürüm hazırlığı
+
+- Sürüm `1.2.0` → `1.2.1`: `package.json`, `package-lock.json`,
+  `src-tauri/Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json`.
+- Yayın notları `docs/releases/v1.2.1.md` hazırlandı; etiket push edilip
+  GitHub Release 13 paket + `latest.json` + `SHA256SUMS` ile yayınlandı.
+- `CHANGELOG.md` ve bu kayıt, yayın sonrası doküman tamamlaması olarak eklendi.
+  Güvenlik denetim raporu ve agent modu inceleme notu repoya alınmadı.
+- Doğrulama: `npm test` 905/905 (97 dosya), `cargo test --lib` 153/153,
+  `tsc`, `cargo fmt --check`, `cargo clippy --lib -D warnings` temiz;
+  release workflow (Linux/Windows/macOS) başarılı.
+
 ## 2026-11-29 — Plan/Ask modu akıcılığı: salt-okunur exec, mod kısayolu, paralel okuma
 
 - **Shift+Tab mod döngüsü:** `agentModes.cycleAgentMode` saf fonksiyonu ile sıra

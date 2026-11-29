@@ -2,6 +2,27 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.2.1] — 2026-11-29
+
+Full notes: [`docs/releases/v1.2.1.md`](docs/releases/v1.2.1.md).
+
+### Added
+- Context panel in a resizable right dock with session insights: per-model
+  token/cost breakdown, changed files and the current task list.
+- `exec_readonly` tool for Plan and Ask modes with a shared `_readOnly`
+  allowlist enforced in the frontend policy and by a Rust gate.
+- Per-directory `AGENTS.md` guidance files.
+
+### Changed
+- Shift+Tab cycles agent modes (ask → plan → build; Alt reverses), locked
+  while streaming or while an approval is pending.
+- Independent read-only tool calls run in parallel; Plan/Ask prompts batch
+  reads and run logs include mode, steps and duration.
+
+### Security
+- Read-only shell commands reject side-effecting flags even with approval;
+  allowlisted-but-mutating commands still require user confirmation.
+
 ## [1.2.0] — 2026-11-28
 
 Full notes: [`docs/releases/v1.2.0.md`](docs/releases/v1.2.0.md).
