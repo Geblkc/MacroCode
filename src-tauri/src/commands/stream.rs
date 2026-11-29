@@ -2,6 +2,7 @@ use futures_util::StreamExt;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use std::time::Duration;
 use tauri::ipc::Channel;
 
 /// Faz 4: istemciyi her istekte yeniden kurmak TLS el sıkışması ve bağlantı
@@ -14,6 +15,9 @@ fn anthropic_client() -> Result<&'static reqwest::Client, String> {
         .get_or_init(|| {
             reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
+                // Takılı bir soket akışı sonsuza kadar beklemesin. Toplam
+                // istek timeout'u KONMAZ — SSE akışı uzun sürebilir.
+                .connect_timeout(Duration::from_secs(10))
                 .build()
                 .map_err(|e| format!("istemci kurulamadı: {e}"))
         })
@@ -264,6 +268,24 @@ fn build_request_body(
     body
 }
 
+/// İlk bağlantıyı kurar. Hata mesajı `ag hatasi:` ile başlar — frontend bunu
+/// `NetworkStreamError(phase: before-response)` olarak sınıflandırır.
+async fn send_anthropic(
+    client: &reqwest::Client,
+    api_key: &str,
+    body: &serde_json::Value,
+) -> Result<reqwest::Response, String> {
+    client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("content-type", "application/json")
+        .header("x-api-key", api_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| format!("ag hatasi: {e}"))
+}
+
 /// Anthropic SSE proxy: WebView CORS'una takilmamak icin istek Rust'tan cikar,
 /// token'lar Tauri IPC Channel uzerinden istemciye akar.
 /// Faz 4 (K7): tool-use + vision + thinking destekler; istek gövdesi frontend'de
@@ -310,15 +332,18 @@ pub async fn stream_anthropic(
     // `Authorization`'ı cross-host'ta düşürür ama `x-api-key` DÜŞÜRMEZ; API
     // zaten redirect kullanmadığından 3xx yanıtı `http 3xx` hatası olarak döner.
     let client = anthropic_client()?;
-    let res = client
-        .post("https://api.anthropic.com/v1/messages")
-        .header("content-type", "application/json")
-        .header("x-api-key", api_key)
-        .header("anthropic-version", "2023-06-01")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("ag hatasi: {e}"))?;
+    // Havuzda kalmış bayat bir bağlantı tek seferlik "connection reset"
+    // üretebiliyordu. Hiçbir byte okunmadığı için ilk `.send()` hatasında
+    // bir kez yeniden denemek güvenlidir (usage/token kaydı oluşmaz).
+    let res = match send_anthropic(client, &api_key, &body).await {
+        Ok(res) => res,
+        Err(first) => {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            send_anthropic(client, &api_key, &body)
+                .await
+                .map_err(|second| format!("{first} (tekrar denemesi: {second})"))?
+        }
+    };
 
     let status = res.status();
     if !status.is_success() {
@@ -349,7 +374,9 @@ pub async fn stream_anthropic(
     }
 
     while let Some(item) = stream.next().await {
-        let bytes = item.map_err(|e| format!("ag hatasi: {e}"))?;
+        // Akış başladıktan sonra kopan bağlantı: frontend `mid-stream` olarak
+        // etiketler ve kısmi çıktıyı geri alıp turu yeniden dener.
+        let bytes = item.map_err(|e| format!("akış hatası: {e}"))?;
         buf.push_str(&String::from_utf8_lossy(&bytes));
         while let Some(nl) = buf.find('\n') {
             let line: String = buf.drain(..=nl).collect();
