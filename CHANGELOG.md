@@ -2,6 +2,20 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.2.4] — 2026-11-29
+
+Full notes: [`docs/releases/v1.2.4.md`](docs/releases/v1.2.4.md). Versions
+1.2.2 and 1.2.3 were skipped.
+
+### Fixed
+- Mid-stream network failures are classified by phase and retried safely after
+  rolling back per-attempt stream state; the last partial output is preserved
+  when all attempts fail.
+- Misleading "check your internet" message replaced with distinct localized
+  pre-response / mid-stream errors.
+- Rust proxy adds a 10 s connect timeout and one safe initial retry, and
+  separates pre-response and mid-stream error prefixes.
+
 ## [1.2.1] — 2026-11-29
 
 Full notes: [`docs/releases/v1.2.1.md`](docs/releases/v1.2.1.md).

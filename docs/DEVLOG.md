@@ -9,6 +9,17 @@
 
 ---
 
+## 2026-11-29 — v1.2.4 sürüm hazırlığı
+
+- Sürüm `1.2.1` → `1.2.4` (1.2.2/1.2.3 atlandı): `package.json`,
+  `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock`,
+  `src-tauri/tauri.conf.json`.
+- Yayın notları `docs/releases/v1.2.4.md`, `CHANGELOG.md` girdisi eklendi.
+  Güvenlik denetim raporu ve agent modu inceleme notu repoya alınmadı.
+- Doğrulama: `npm test` 917/917 (98 dosya), `cargo test --all-features`
+  153/153, `tsc`, `lint`, `format:check`, `build`, `cargo fmt --check`,
+  `cargo clippy --lib -- -D warnings`, `check:secrets` temiz.
+
 ## 2026-11-29 — Akış ortası ağ hatasında güvenli retry
 
 - **Sorun:** Agent çalışırken "ağ hatası: sunucuya ulaşılamıyor · internet
