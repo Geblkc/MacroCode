@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NetworkStreamError,
   ProviderError,
+  feedSSELines,
   formatProviderError,
   httpErrorMessage,
   isInsufficientBalanceMessage,
+  isNetworkError,
   throwIfHttpError,
 } from './common';
 import { setLocale } from '../i18n/core';
@@ -143,5 +146,55 @@ describe('formatProviderError', () => {
     expect(msg).toContain('kilitli');
     expect(msg).not.toContain('bilinmeyen hata');
     setLocale('tr');
+  });
+
+  it('akış ortası kopma ayrı mesaj üretir (internet suçlanmaz)', () => {
+    setLocale('tr');
+    const mid = formatProviderError(new NetworkStreamError('connection reset', 'mid-stream'));
+    const before = formatProviderError(new TypeError('fetch failed'));
+    expect(mid).toContain('bağlantı koptu');
+    expect(mid).not.toContain('internet bağlantını kontrol et');
+    expect(before).toContain('sunucuya ulaşılamıyor');
+    setLocale('tr');
+  });
+});
+
+describe('feedSSELines — ağ hatası sınıflandırması', () => {
+  it('stream okunurken kopan bağlantı mid-stream olarak etiketlenir', async () => {
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        if (pulls === 1) controller.enqueue(new TextEncoder().encode('data: {"type":"ping"}\n'));
+        else controller.error(new TypeError('network down'));
+      },
+    });
+    const seen: string[] = [];
+    const err = await feedSSELines(body, (p) => {
+      seen.push(p);
+    }).catch((e: unknown) => e);
+    expect(seen).toEqual(['{"type":"ping"}']);
+    expect(err).toBeInstanceOf(NetworkStreamError);
+    expect((err as NetworkStreamError).phase).toBe('mid-stream');
+  });
+
+  it('abort sırasındaki okuma hatası ağ hatasına çevrilmez', async () => {
+    const ctrl = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new DOMException('aborted', 'AbortError'));
+      },
+    });
+    const err = await feedSSELines(body, () => {}, ctrl.signal).catch((e: unknown) => e);
+    expect((err as DOMException).name).toBe('AbortError');
+    expect(isNetworkError(err)).toBe(false);
+  });
+
+  it('isNetworkError abort ve normal Error için false, TypeError için true', () => {
+    expect(isNetworkError(new TypeError('x'))).toBe(true);
+    expect(isNetworkError(new NetworkStreamError('x'))).toBe(true);
+    expect(isNetworkError(new DOMException('aborted', 'AbortError'))).toBe(false);
+    expect(isNetworkError(new Error('x'))).toBe(false);
+    expect(isNetworkError(new ProviderError('x', 500))).toBe(false);
   });
 });

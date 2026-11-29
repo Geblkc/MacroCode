@@ -88,6 +88,21 @@ interface SessionStore {
    */
   appendToMessage: (sessionId: string, messageId: string, content: string) => void;
   /**
+   * Akış ortası ağ hatasında güvenli retry için kısmi çıktıyı geri alır.
+   * Yalnızca hedef assistant mesajının akış alanlarını eski haline getirir;
+   * tamamlanmış tool sonuçlarına dokunmaz.
+   */
+  restoreMessageSnapshot: (
+    sessionId: string,
+    messageId: string,
+    snapshot: {
+      content: string;
+      reasoning?: string;
+      toolCalls?: Message['toolCalls'];
+      thinking?: Message['thinking'];
+    },
+  ) => void;
+  /**
    * Faz 12 B.6: kalıcı compaction özetini yaz/temizle (restart sonrası bağlam korunur).
    */
   setCompaction: (sessionId: string, compaction: SessionCompaction | null) => void;
@@ -338,6 +353,28 @@ export const useSessionStore = create<SessionStore>()(
               ...sess,
               updatedAt: Date.now(),
               messages: [...sess.messages.slice(0, idx), updated, ...sess.messages.slice(idx + 1)],
+            };
+          }),
+        })),
+
+      restoreMessageSnapshot: (sessionId, messageId, snapshot) =>
+        set((s) => ({
+          sessions: s.sessions.map((sess) => {
+            if (sess.id !== sessionId) return sess;
+            const idx = sess.messages.findIndex((m) => m.id === messageId);
+            if (idx === -1) return sess;
+            const target = sess.messages[idx];
+            const restored: Message = { ...target, content: snapshot.content };
+            if (snapshot.reasoning !== undefined) restored.reasoning = snapshot.reasoning;
+            else delete restored.reasoning;
+            if (snapshot.toolCalls !== undefined) restored.toolCalls = snapshot.toolCalls;
+            else delete restored.toolCalls;
+            if (snapshot.thinking !== undefined) restored.thinking = snapshot.thinking;
+            else delete restored.thinking;
+            return {
+              ...sess,
+              updatedAt: Date.now(),
+              messages: [...sess.messages.slice(0, idx), restored, ...sess.messages.slice(idx + 1)],
             };
           }),
         })),

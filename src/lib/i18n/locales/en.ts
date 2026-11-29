@@ -869,6 +869,8 @@ export const en: Record<TranslationKey, Message> = {
     '✗ server error ({status}): the provider is not responding · try again later',
   'errors.apiFailed': '✗ api error ({status}): {message}',
   'errors.network': '✗ network error: cannot reach the server · check your internet connection',
+  'errors.networkStream':
+    '✗ connection dropped while the response was streaming · reconnect failed, partial output kept',
   'errors.unknown': '✗ unknown error: {message}',
   'errors.apiKeyMissing': '✗ api key missing · add one with /key',
   'errors.visionUnsupported':

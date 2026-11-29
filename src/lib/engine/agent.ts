@@ -5,7 +5,13 @@
 import { getProvider } from '../providers';
 import { appendAudit } from '../db';
 import type { ChatItem, StreamChunk } from '../providers/common';
-import { mergeUsage, sumUsage, withRetry } from '../providers/common';
+import {
+  isNetworkError,
+  mergeUsage,
+  NetworkStreamError,
+  sumUsage,
+  withRetry,
+} from '../providers/common';
 import type { RetryInfo, TokenUsage } from '../providers/common';
 import type { AgentMode, Message, Model, ModelParams, Provider } from '../../types';
 import { CORE_TOOLS, strArg } from './toolspec';
@@ -13,7 +19,7 @@ import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from 
 import type { AgentEvent, ApprovalMode, ToolCall, ToolDefinition, UsageLike } from './types';
 import { decideTool } from './policy';
 import { t } from '../i18n/core';
-import { redact } from '../logger';
+import { logWarn, redact } from '../logger';
 import { runFsTool } from './tools/fs';
 import {
   applyPendingPatch,
@@ -128,6 +134,14 @@ export interface AgentDeps {
   /** Retry başlamadan önce UI'a bildirilir (429/5xx geri sayımı). */
   /** Retry başladığında bilgi, yeniden bağlanıp veri gelince `null`. */
   onRetry?: (info: RetryInfo | null) => void;
+  /**
+   * Akış ortası ağ hatasında güvenli retry için deneme başlangıcı anlık görüntüsü.
+   * UI tarafı store'a yazılmış deltaları geri alır; motor kendi yerel birikimini
+   * geri alır. Verilmezse retry yalnızca hiç çıktı yokken yapılır (eski davranış).
+   */
+  onAttemptStart?: () => unknown;
+  /** `onAttemptStart` ile alınan görüntüyü geri yükler. */
+  onAttemptRollback?: (snapshot: unknown) => void;
   /** Faz 6: doluysa her tool kararı audit_log'a yazılır. */
   auditSessionId?: string;
   /**
@@ -466,20 +480,76 @@ async function streamOneTurn(
         : {}),
     });
   };
+  /**
+   * Deneme bazlı anlık görüntü. Ağ hatası akışın ortasında geldiğinde kısmi
+   * çıktıyı geri alıp turu yeniden deneriz; aksi halde metin/araç çağrıları
+   * iki kez yazılırdı. UI tarafı `onAttemptStart`/`onAttemptRollback` ile
+   * store'a yazılan deltaları aynı anda geri alır.
+   */
+  interface AttemptState {
+    stepText: string;
+    finalText: string;
+    toolCalls: ToolCall[];
+    thinking: Array<{ thinking: string; signature: string }>;
+    turnUsage: TokenUsage | undefined;
+    moved: boolean;
+    ui: unknown;
+  }
+  const captureAttempt = (): AttemptState => ({
+    stepText,
+    finalText: state.finalText,
+    toolCalls: [...toolCalls],
+    thinking: [...thinking],
+    turnUsage,
+    moved,
+    ui: deps.onAttemptStart?.(),
+  });
+  const restoreAttempt = (s: AttemptState) => {
+    stepText = s.stepText;
+    state.finalText = s.finalText;
+    toolCalls = [...s.toolCalls];
+    thinking = [...s.thinking];
+    turnUsage = s.turnUsage;
+    moved = s.moved;
+    deps.onAttemptRollback?.(s.ui);
+  };
+  const runAttempt = async () => {
+    try {
+      return await runStream();
+    } catch (e) {
+      if (isNetworkError(e)) {
+        logWarn('agent.stream.network', {
+          provider: deps.provider,
+          model: deps.model,
+          phase: e instanceof NetworkStreamError ? e.phase : 'before-response',
+          hadContent: moved,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+      throw e;
+    }
+  };
   // UI'nin "düşünüyor" durumuna geçebilmesi için model turu başlangıcı bildirilir.
   deps.onEvent({ k: 'turn_start' });
-  await withRetry(() => runStream(), {
-    retries: 2,
-    ...(deps.onRetry
-      ? {
-          onRetry: (info: RetryInfo) => {
-            pendingRetry = true;
-            deps.onRetry?.(info);
-          },
-        }
-      : {}),
-    shouldRetry: () => !moved,
-  });
+  let attempt = captureAttempt();
+  await withRetry(
+    (n) => {
+      if (n > 0) attempt = captureAttempt();
+      return runAttempt();
+    },
+    {
+      retries: 2,
+      onRetry: (info: RetryInfo) => {
+        // Yeni deneme öncesi kısmi çıktıyı geri al (önce UI, sonra yerel birikim).
+        restoreAttempt(attempt);
+        pendingRetry = true;
+        deps.onRetry?.(info);
+      },
+      // Ağ hatası çıktı aktıktan sonra da retry edilir (rollback sayesinde güvenli).
+      // Diğer hatalarda (429/5xx) eski kural korunur: kısmi çıktı varsa karışmasın.
+      shouldRetry: (e) => isNetworkError(e) || !moved,
+    },
+  );
   // Faz 7 A4: turun usage'ı toplama eklenir (her tur ayrı bir istektir).
   state.usage = sumUsage(state.usage, turnUsage);
   // Bağlam göstergesi için **son adımın** kullanımı ayrıca bildirilir;

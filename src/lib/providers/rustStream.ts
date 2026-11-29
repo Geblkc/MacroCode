@@ -1,5 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { ProviderError, type StreamChunk, type ThinkingBlock, type TokenUsage } from './common';
+import {
+  NetworkStreamError,
+  ProviderError,
+  type StreamChunk,
+  type ThinkingBlock,
+  type TokenUsage,
+} from './common';
 import { isTauri as isTauriRuntime } from '../tauri';
 
 export { isTauriRuntime };
@@ -48,7 +54,8 @@ function toProviderError(err: unknown): ProviderError {
     const detail = (m[2] || `http ${status}`).slice(0, 300);
     return new ProviderError(detail || `http ${status}`, status);
   }
-  if (msg.startsWith('ag hatasi:')) return new TypeError(msg);
+  if (msg.startsWith('ag hatasi:')) return new NetworkStreamError(msg, 'before-response', msg);
+  if (msg.startsWith('akış hatası:')) return new NetworkStreamError(msg, 'mid-stream', msg);
   return new ProviderError(msg);
 }
 

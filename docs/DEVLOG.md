@@ -9,6 +9,36 @@
 
 ---
 
+## 2026-11-29 — Akış ortası ağ hatasında güvenli retry
+
+- **Sorun:** Agent çalışırken "ağ hatası: sunucuya ulaşılamıyor · internet
+  bağlantını kontrol et" rastgele çıkıyordu. Kök neden: `withRetry` çağrılarındaki
+  `shouldRetry: () => !moved` — SSE'den ilk text/reasoning/thinking/toolCalls
+  geldikten sonra bağlantı koparsa hiç yeniden deneme yapılmıyordu. Ayrıca tüm
+  ağ hataları aynı mesaja düşüyordu (internet suçlanıyordu).
+- **Sınıflandırma:** `NetworkStreamError extends TypeError` (`phase:
+  before-response | mid-stream`, `causeMessage`) eklendi; `feedSSELines`
+  `reader.read()` hatalarını `mid-stream` olarak etiketliyor. `formatProviderError`
+  iki faz için ayrı i18n mesajı veriyor (5 dil: `errors.networkStream`).
+  Rust proxy `ag hatasi:` (yanıt öncesi) / `akış hatası:` (SSE ortası) ayrımı
+  yapıyor; `rustStream.ts` bunu `phase`'e çeviriyor.
+- **Güvenli retry:** `agent.ts::streamOneTurn` her deneme başında yerel birikimi
+  kaydediyor; ağ hatasında rollback + yeniden deneme. `useAgent.ts::handler`
+  `snapshot()`/`rollback()` ile `batcher.cancel()`, `pendingToolLines`,
+  `streamBuf`, usage kuyruğu ve store mesajını geri alıyor (yeni store aksiyonu
+  `restoreMessageSnapshot`). `ProviderError` (429/5xx) davranışı değişmedi.
+  Sohbet akışı (`useStream.ts`) aynı sözleşmeyi kullanıyor. Tüm denemeler
+  başarısız olursa son kısmi çıktı korunuyor.
+- **Dayanıklılık:** `stream.rs` paylaşımlı reqwest client'ına 10 sn connect
+  timeout; ilk `.send()` ağ hatasında 250 ms sonra tek retry (byte akmadığı için
+  güvenli). `logWarn('agent.stream.network', …)` `/log` ile görülebilir.
+- Testler: `common` (faz sınıflandırma + mesaj), `rustStreamNetwork` (Rust hata
+  fazları), `agent` (rollback'li retry, 3 deneme sonrası hata, ProviderError
+  retry etmez), `session` (`restoreMessageSnapshot`), i18n paritesi.
+  Doğrulama: `npm test` 917/917 (98 dosya), `npx tsc --noEmit` temiz,
+  `cargo test --lib` 153/153, `cargo fmt --check` + `cargo clippy --lib -- -D warnings` temiz,
+  `npm run build` başarılı.
+
 ## 2026-11-29 — v1.2.1 sürüm hazırlığı
 
 - Sürüm `1.2.0` → `1.2.1`: `package.json`, `package-lock.json`,

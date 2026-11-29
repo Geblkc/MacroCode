@@ -863,6 +863,8 @@ export const tr = {
     '✗ sunucu hatası ({status}): sağlayıcı şu an yanıt vermiyor · sonra tekrar dene',
   'errors.apiFailed': '✗ api hatası ({status}): {message}',
   'errors.network': '✗ ağ hatası: sunucuya ulaşılamıyor · internet bağlantını kontrol et',
+  'errors.networkStream':
+    '✗ yanıt akarken bağlantı koptu · yeniden bağlanılamadı, kısmi çıktı korundu',
   'errors.unknown': '✗ bilinmeyen hata: {message}',
   'errors.apiKeyMissing': '✗ api anahtarı eksik · /key ile ekleyebilirsin',
   'errors.visionUnsupported': '✗ {model} görsel desteklemiyor · vision rozetli modele geç (/model)',

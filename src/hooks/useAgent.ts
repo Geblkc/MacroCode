@@ -16,7 +16,7 @@ import { useAgentActivityStore, type AgentActivityPatch } from '../store/agentAc
 import { useSettingsStore } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { apiKeyFor, providerNeedsKey } from './useStream';
-import { formatProviderError, type RetryInfo } from '../lib/providers/common';
+import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
 import { compactionLimitFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
@@ -109,12 +109,27 @@ function previewOutput(out: string, limit = 220): string {
  * son mesaj assistant değilse (yani bir tool sonucu araya girdiyse) yenilenir;
  * tur başına tek mesaja sabitlemek cevabı yukarıda tutuyordu.
  */
+/** Akış ortası ağ hatasında kısmi çıktıyı geri almak için deneme görüntüsü. */
+export interface RunAttemptSnapshot {
+  targetId: string;
+  content: string;
+  reasoning?: string;
+  toolCalls?: NonNullable<import('../types').Message['toolCalls']>;
+  thinking?: NonNullable<import('../types').Message['thinking']>;
+  /** Bu görüntü alındıktan sonra açılan assistant mesajları. */
+  createdIds: string[];
+}
+
 export interface RunEventHandler {
   (e: AgentEvent): void;
   /** Tur sonunda içeriğin yazıldığı mesaj id'si (boş temizliği için). */
   targetId(): string;
   /** Faz 1: bekleyen metin/reasoning deltalarını hemen yazar. */
   flush(): void;
+  /** Yeni bir API denemesi başlarken store durumunu kaydet. */
+  snapshot(): RunAttemptSnapshot;
+  /** Başarısız denemenin kısmi çıktısını geri al. */
+  rollback(snap: RunAttemptSnapshot): void;
 }
 
 export function makeRunEventHandler(opts: {
@@ -136,6 +151,8 @@ export function makeRunEventHandler(opts: {
   /** P0.2: exec canlı çıktısı çağrı id'si başına birikir. */
   const streamBuf = new Map<string, string>();
   let targetId = assistantId;
+  /** Deneme görüntüsü alındıktan sonra açılan mesajlar (rollback'da silinir). */
+  let createdIds: string[] = [];
 
   /**
    * Son kalıcı mesaj assistant değilse (tool sonucu araya girdiyse) yeni bir
@@ -155,6 +172,7 @@ export function makeRunEventHandler(opts: {
       model,
       provider,
     });
+    createdIds.push(id);
     targetId = id;
   };
 
@@ -198,6 +216,50 @@ export function makeRunEventHandler(opts: {
       toolTimer = null;
       flushToolLines();
     }, TOOL_LINE_FLUSH_MS);
+  };
+
+  /**
+   * Usage kayıtları tur sonuna ertelenir: başarısız bir denemenin token
+   * kayıtları rollback'de atılır, aksi halde maliyet tablosu şişer.
+   */
+  const pendingUsage: Array<Parameters<typeof appendUsageEvent>[0]> = [];
+  const flushUsage = () => {
+    if (pendingUsage.length === 0) return;
+    for (const ev of pendingUsage.splice(0)) void appendUsageEvent(ev);
+  };
+
+  const snapshot = (): RunAttemptSnapshot => {
+    const msgs = store().sessions.find((s) => s.id === sessionId)?.messages ?? [];
+    const target = msgs.find((m) => m.id === targetId);
+    createdIds = [];
+    return {
+      targetId,
+      content: target?.content ?? '',
+      ...(target?.reasoning !== undefined ? { reasoning: target.reasoning } : {}),
+      ...(target?.toolCalls !== undefined ? { toolCalls: target.toolCalls } : {}),
+      ...(target?.thinking !== undefined ? { thinking: target.thinking } : {}),
+      createdIds: [],
+    };
+  };
+
+  const rollback = (snap: RunAttemptSnapshot) => {
+    // Önce bekleyen 40 ms'lik deltaları at; yoksa rollback'den sonra yazılır.
+    batcher.cancel();
+    clearToolTimer();
+    pendingToolLines.clear();
+    streamBuf.clear();
+    pendingUsage.length = 0;
+    for (const id of createdIds) {
+      if (id !== snap.targetId) store().removeMessage(sessionId, id);
+    }
+    createdIds = [];
+    store().restoreMessageSnapshot(sessionId, snap.targetId, {
+      content: snap.content,
+      ...(snap.reasoning !== undefined ? { reasoning: snap.reasoning } : {}),
+      ...(snap.toolCalls !== undefined ? { toolCalls: snap.toolCalls } : {}),
+      ...(snap.thinking !== undefined ? { thinking: snap.thinking } : {}),
+    });
+    targetId = snap.targetId;
   };
 
   return Object.assign(
@@ -244,7 +306,7 @@ export function makeRunEventHandler(opts: {
           const ws = useWorkspaceStore.getState();
           const project =
             ws.label || (ws.root ? ws.root.split(/[\\/]/).filter(Boolean).pop() : undefined);
-          void appendUsageEvent({
+          pendingUsage.push({
             id: createId(),
             ts: Date.now(),
             sessionId,
@@ -384,7 +446,10 @@ export function makeRunEventHandler(opts: {
       flush: () => {
         batcher.flush();
         flushToolLines();
+        flushUsage();
       },
+      snapshot,
+      rollback,
     },
   );
 }
@@ -736,6 +801,9 @@ export function useAgent() {
           },
           ...(settings.auditEnabled ? { auditSessionId: sessionId } : {}),
           onRetry: reportAgentRetry,
+          // Akış ortası ağ hatasında kısmi çıktıyı geri alıp turu yeniden dener.
+          onAttemptStart: () => handler.snapshot(),
+          onAttemptRollback: (snap) => handler.rollback(snap as RunAttemptSnapshot),
           onEvent: handler,
         });
         activeRuns.set(sessionId, { run, activityRunId: runId });
@@ -814,6 +882,7 @@ export function useAgent() {
         logError('agent.run.error', {
           provider: providerName,
           model,
+          ...(err instanceof NetworkStreamError ? { phase: err.phase } : {}),
           error: err instanceof Error ? err.message : String(err),
         });
         if (ctrl.signal.aborted) return null;
@@ -1167,6 +1236,8 @@ export function useAgent() {
               }
               onRetryFor?.(a.sessionId, info);
             },
+            onAttemptStart: () => restoredHandler.snapshot(),
+            onAttemptRollback: (snap) => restoredHandler.rollback(snap as RunAttemptSnapshot),
             onEvent: restoredHandler,
           },
           state,

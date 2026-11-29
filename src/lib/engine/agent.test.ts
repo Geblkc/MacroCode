@@ -18,6 +18,7 @@ import type { AgentDeps, AgentHistoryItem } from './agent';
 import type { AgentEvent } from './types';
 import { CORE_TOOLS } from './toolspec';
 import { t } from '../i18n/core';
+import { NetworkStreamError, ProviderError } from '../providers/common';
 
 /** Eski `runAgent` yerine: kullanıcı mesajı geçmişe eklenip tek tur çalıştırılır. */
 async function runAgentCompat(
@@ -1085,5 +1086,85 @@ describe('Faz F — agent loop', () => {
     expect(result?.k === 'tool_result' && result.ok).toBe(false);
     expect(result?.k === 'tool_result' && result.output).toContain('artifact_error=disk full');
     expect(result?.k === 'tool_result' && result.output).not.toContain('M'.repeat(100));
+  });
+});
+
+describe('Akış ortası ağ hatasında güvenli retry', () => {
+  it('kısmi çıktı geri alınıp tur yeniden denenir; metin iki kez sayılmaz', async () => {
+    const rollbacks: number[] = [];
+    let starts = 0;
+    let calls = 0;
+    const retries: number[] = [];
+    const r = await runAgentCompat('merhaba', [], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      workspaceRoot: '/tmp',
+      onEvent: () => {},
+      onRetry: (info) => {
+        if (info) retries.push(info.nextAttempt);
+      },
+      onAttemptStart: () => ++starts,
+      onAttemptRollback: (snap) => rollbacks.push(snap as number),
+      streamImpl: async ({ onChunk }) => {
+        calls++;
+        if (calls === 1) {
+          onChunk({ text: 'yarım ', done: false });
+          throw new NetworkStreamError('connection reset', 'mid-stream');
+        }
+        onChunk({ text: 'tam', done: false });
+        onChunk({ text: '', done: true });
+      },
+    });
+    expect(calls).toBe(2);
+    expect(rollbacks).toEqual([1]);
+    expect(retries).toEqual([2]);
+    //finalText yalnızca başarılı denemenin çıktısını taşır
+    expect(r.text).toBe('tam');
+    expect(r.steps).toBe(1);
+  });
+
+  it('üç deneme de koparsa son kısmi çıktı korunur ve hata fırlatılır', async () => {
+    const rollbacks: number[] = [];
+    let starts = 0;
+    let calls = 0;
+    await expect(
+      runAgentCompat('merhaba', [], {
+        provider: 'openai',
+        apiKey: 'k',
+        model: 'm',
+        workspaceRoot: '/tmp',
+        onEvent: () => {},
+        onAttemptStart: () => ++starts,
+        onAttemptRollback: (snap) => rollbacks.push(snap as number),
+        streamImpl: async ({ onChunk }) => {
+          calls++;
+          onChunk({ text: `parça${calls}`, done: false });
+          throw new NetworkStreamError('reset', 'mid-stream');
+        },
+      }),
+    ).rejects.toBeInstanceOf(NetworkStreamError);
+    expect(calls).toBe(3);
+    // rollback yalnızca tekrar denenecek denemeler için çağrılır (3. deneme son)
+    expect(rollbacks).toEqual([1, 2]);
+  });
+
+  it('ProviderError kısmi çıktı varsa retry edilmez (eski davranış korunur)', async () => {
+    let calls = 0;
+    await expect(
+      runAgentCompat('merhaba', [], {
+        provider: 'openai',
+        apiKey: 'k',
+        model: 'm',
+        workspaceRoot: '/tmp',
+        onEvent: () => {},
+        streamImpl: async ({ onChunk }) => {
+          calls++;
+          onChunk({ text: 'yarım', done: false });
+          throw new ProviderError('server error', 500);
+        },
+      }),
+    ).rejects.toBeInstanceOf(ProviderError);
+    expect(calls).toBe(1);
   });
 });

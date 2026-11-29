@@ -893,6 +893,8 @@ export const es: Record<TranslationKey, Message> = {
     '✗ error del servidor ({status}): el proveedor no responde ahora · inténtalo más tarde',
   'errors.apiFailed': '✗ error de api ({status}): {message}',
   'errors.network': '✗ error de red: no se puede contactar con el servidor · revisa tu conexión',
+  'errors.networkStream':
+    '✗ conexión perdida durante la respuesta · no se pudo reconectar, salida parcial conservada',
   'errors.unknown': '✗ error desconocido: {message}',
   'errors.apiKeyMissing': '✗ falta la clave api · añádela con /key',
   'errors.visionUnsupported':

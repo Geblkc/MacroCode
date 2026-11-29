@@ -4,6 +4,7 @@ import {
   formatProviderError,
   getProvider,
   getProviderForModel,
+  isNetworkError,
   mergeUsage,
   resolveModels,
   withRetry,
@@ -325,28 +326,63 @@ export function useStream() {
         pendingRetry = true;
         onRetry?.(info);
       };
+      /**
+       * Akış ortası ağ hatası için deneme görüntüsü: kısmi metin/reasoning
+       * store'a yazılmış olsa bile geri alınabilir (agent yoluyla aynı sözleşme).
+       */
+      type ChatAttempt = {
+        content: string;
+        reasoning?: string;
+        sawOutput: boolean;
+        usage: UsageLike | null;
+      };
+      const captureAttempt = (): ChatAttempt => {
+        const msgs = store().sessions.find((s) => s.id === sessionId)?.messages ?? [];
+        const target = msgs.find((m) => m.id === assistantId);
+        return {
+          content: target?.content ?? '',
+          ...(target?.reasoning !== undefined ? { reasoning: target.reasoning } : {}),
+          sawOutput,
+          usage,
+        };
+      };
+      const rollbackAttempt = (snap: ChatAttempt) => {
+        batcher.cancel();
+        store().restoreMessageSnapshot(sessionId, assistantId, {
+          content: snap.content,
+          ...(snap.reasoning !== undefined ? { reasoning: snap.reasoning } : {}),
+        });
+        sawOutput = snap.sawOutput;
+        usage = snap.usage;
+      };
+      const retryStream = (
+        target: { provider: Provider; model: string },
+        n: number,
+      ): Promise<void> => {
+        if (n > 0) attempt = captureAttempt();
+        return doStream(target, effHistory, onChunk, ctrl.signal);
+      };
+      const retryOpts = {
+        retries: 2,
+        onRetry: (info: RetryInfo) => {
+          rollbackAttempt(attempt);
+          reportRetry(info);
+        },
+        shouldRetry: (e: unknown) => isNetworkError(e) || !sawOutput,
+      };
       logInfo('stream.start', { provider: providerName, model, messages: effHistory.length });
+      let attempt = captureAttempt();
       try {
         try {
           // G6: aynı modelde retry (429/5xx/ağ), sonra yedek model tek deneme.
-          await withRetry(
-            () => doStream({ provider: providerName, model }, effHistory, onChunk, ctrl.signal),
-            {
-              retries: 2,
-              ...(onRetry ? { onRetry: reportRetry } : {}),
-              shouldRetry: () => !sawOutput,
-            },
-          );
+          await withRetry((n) => retryStream({ provider: providerName, model }, n), retryOpts);
         } catch (first) {
           // Yedek model: tek retry — metin/araç çıktısı aktıysa karışmasın diye denenmez.
           // Hedef sağlayıcı yedek modelin sahibidir (ayrı anahtar/URL çekilir).
           if (ctrl.signal.aborted || !fallbackTarget || sawOutput) throw first;
           onFallback?.(fallbackTarget.model);
-          await withRetry(() => doStream(fallbackTarget, effHistory, onChunk, ctrl.signal), {
-            retries: 2,
-            ...(onRetry ? { onRetry: reportRetry } : {}),
-            shouldRetry: () => !sawOutput,
-          });
+          attempt = captureAttempt();
+          await withRetry((n) => retryStream(fallbackTarget, n), retryOpts);
         }
         const doneUsage = currentUsage();
         // Kuyruktaki son deltalar kullanım yazımından önce kalıcı olsun.

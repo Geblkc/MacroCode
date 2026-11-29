@@ -890,6 +890,8 @@ export const de: Record<TranslationKey, Message> = {
     '✗ Serverfehler ({status}): der Anbieter antwortet gerade nicht · später erneut versuchen',
   'errors.apiFailed': '✗ API-Fehler ({status}): {message}',
   'errors.network': '✗ Netzwerkfehler: Server nicht erreichbar · Internetverbindung prüfen',
+  'errors.networkStream':
+    '✗ Verbindung während der Antwort unterbrochen · erneuter Versuch fehlgeschlagen, Teilausgabe behalten',
   'errors.unknown': '✗ unbekannter Fehler: {message}',
   'errors.apiKeyMissing': '✗ API-Schlüssel fehlt · mit /key hinzufügen',
   'errors.visionUnsupported':

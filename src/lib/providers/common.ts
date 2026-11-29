@@ -122,6 +122,34 @@ export class ProviderError extends Error {
   }
 }
 
+/** Ağ hatasının hangi aşamada oluştuğu. */
+export type NetworkPhase = 'before-response' | 'mid-stream';
+
+/**
+ * SSE akışı **okunurken** kopan bağlantı. Standart `TypeError`'dan tek farkı
+ * `phase` taşımasıdır: `formatProviderError` buna göre "sunucuya ulaşılamadı"
+ * yerine "yanıt akarken bağlantı koptu" mesajını verir. Agent döngüsü de bu
+ * sınıfı kullanarak kısmi çıktıyı geri alıp turu yeniden dener.
+ */
+export class NetworkStreamError extends TypeError {
+  readonly phase: NetworkPhase;
+  /** Alta yatan gerçek neden (ECONNRESET, timeout vb.) — log için. */
+  readonly causeMessage?: string;
+  constructor(message: string, phase: NetworkPhase = 'mid-stream', causeMessage?: string) {
+    super(message);
+    this.name = 'NetworkStreamError';
+    this.phase = phase;
+    if (causeMessage) this.causeMessage = causeMessage;
+  }
+}
+
+/** Retry kararında kullanılır: iptal değil, gerçek ağ hatası mı? */
+export function isNetworkError(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  if ((e as { name?: string }).name === 'AbortError') return false;
+  return e instanceof TypeError;
+}
+
 /** `Retry-After` başlığını ms'ye çevirir (saniye veya HTTP tarihi). */
 function parseRetryAfter(res: Response): number | undefined {
   const raw = res.headers?.get?.('retry-after');
@@ -210,7 +238,21 @@ export async function feedSSELines(
   try {
     for (;;) {
       if (signal?.aborted || stopped) break;
-      const { done, value } = await reader.read();
+      let read: ReadableStreamReadResult<Uint8Array>;
+      try {
+        read = await reader.read();
+      } catch (e) {
+        // İptal zaten sessiz çıkış yoludur; ağ hatasını fazıyla etiketle.
+        if (signal?.aborted) break;
+        if (e instanceof DOMException && e.name === 'AbortError') throw e;
+        if (e && typeof e === 'object' && (e as { name?: string }).name === 'AbortError') throw e;
+        throw new NetworkStreamError(
+          e instanceof Error ? e.message : String(e),
+          'mid-stream',
+          e instanceof Error ? e.message : undefined,
+        );
+      }
+      const { done, value } = read;
       if (value) {
         buf += decoder.decode(value, { stream: true });
         let nl: number;
@@ -441,6 +483,9 @@ export function formatProviderError(err: unknown): string | null {
     }
   }
   if (err instanceof TypeError) {
+    if (err instanceof NetworkStreamError && err.phase === 'mid-stream') {
+      return t('errors.networkStream');
+    }
     return t('errors.network');
   }
   const msg = err instanceof Error ? err.message : String(err);

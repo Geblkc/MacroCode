@@ -3,7 +3,9 @@
 > Bu belge, MacroCode projesinin **güncel mimarisini** tanımlayan canlı referans belgesidir.
 > Tarihsizdir: sadece mevcut durum anlatılır. Tarihli işlem geçmişi için bkz. `Değişiklik Raporu.md`.
 > Kod değiştiğinde bu dosya da güncellenmelidir.
-> Son güncelleme: 2026-11-22 · Sürüm: `1.0.0` (sabit) · 12 provider (anthropic/openai/gemini/ollama/openrouter/deepseek/xai/minimax/moonshotai/zhipuai/nvidia/evren) · models.dev kataloğu entegrasyonu
+> Son güncelleme: 2026-11-29 · Sürüm: `1.0.0` (sabit) · 12 provider (anthropic/openai/gemini/ollama/openrouter/deepseek/xai/minimax/moonshotai/zhipuai/nvidia/evren) · models.dev kataloğu entegrasyonu
+> **Ağ dayanıklılığı** eklendi: akış ortası kopmalar `NetworkStreamError` olarak sınıflandırılır,
+> GUI/store rollback'i ile güvenli retry yapılır, Rust proxy'de connect timeout + tek bağlantı retry'si var (bkz. §7.2–§7.3).
 > **Çoklu dil (i18n)** eklendi: TR/EN/DE/FR/ES — sıfır bağımlılık, elle yazılmış motor (bkz. §18).
 > **Görsel yeniden tasarım** uygulandı: yeni token sistemi, durum çubuğu, ikon seti, zengin markdown + sözdizimi renklendirme, yeniden tasarlanan ayarlar modalı, yüksek kontrast modu.
 > **Klasör seçme altyapısı** eklendi: `tauri-plugin-dialog` ile yerel klasör diyaloğu
@@ -696,6 +698,9 @@ interface AIProvider {
 ```
 
 `ProviderError extends Error` — `status?: number` taşır.
+`NetworkStreamError extends TypeError` — `phase: 'before-response' | 'mid-stream'` ve
+`causeMessage` taşır; SSE okunurken kopan bağlantıyı istek kurulumu hatasından ayırır.
+`isNetworkError(e)` retry kararında kullanılır (AbortError/ProviderError için `false`).
 `TokenUsage` negatif/NaN'ı 0'lar, ikisi de 0 ise `undefined` döner.
 
 ### 7.2 `feedSSELines(body, onPayload, signal)` — Tek SSE Okuyucu
@@ -704,6 +709,8 @@ interface AIProvider {
 - `:` yorum, `event:`, boş satırlar **atlanır**. `data: [DONE]` → durur.
 - `onPayload` `true` dönerse durur (Ollama `done:true`).
 - Abort → `reader.cancel()` + döngü kırar; `finally` listener temizler + `releaseLock()`.
+- `reader.read()` hatası `signal.aborted` değilse `NetworkStreamError('mid-stream')` olur
+  (ham TypeError değil) — sebep logda `causeMessage` olarak korunur.
 
 ### 7.3 `formatProviderError(err)` — Türkçe hata mesajları
 
@@ -716,10 +723,23 @@ interface AIProvider {
 | 400/413 (diğer) | `✗ istek hatası ({s}): {msg} · /help ile komutlara bak` |
 | ≥500 | `✗ sunucu hatası ({s}): sağlayıcı şu an yanıt vermiyor · sonra tekrar dene` |
 | diğer status | `✗ api hatası ({s}): {msg}` |
-| `TypeError` (ağ) | `✗ ağ hatası: sunucuya ulaşılamıyor · internet bağlantını kontrol et` |
+| `TypeError` (ağ, yanıt öncesi) | `✗ ağ hatası: sunucuya ulaşılamıyor · internet bağlantını kontrol et` |
+| `NetworkStreamError` (akış ortası) | `✗ yanıt akarken bağlantı koptu · yeniden bağlanılamadı, kısmi çıktı korundu` |
 | bilinmeyen | `✗ bilinmeyen hata: {msg}` |
 
 > **Stack trace asla terminal'e yazılmaz.**
+
+**Akış ortası ağ hatası ve güvenli retry:** `withRetry` artık ağ hatalarında
+`moved` (kısmi çıktı var mı) bayrağına bakmadan yeniden dener. Tekrarlanan
+metin/araç çağrısı yazılmasın diye `agent.ts::streamOneTurn` her deneme başında
+yerel birikimi (`stepText`, `finalText`, `toolCalls`, `thinking`, `usage`) kaydeder;
+UI tarafı `useAgent.ts::makeRunEventHandler` aynı görüntüyü store üzerinden geri alır
+(`restoreMessageSnapshot`, `batcher.cancel()`, usage kuyruğu temizlenir). `ProviderError`
+(429/5xx) için eski kural korunur: kısmi çıktı varsa retry yapılmaz. Tüm denemeler
+başarısız olursa son kısmi çıktı ekranda kalır ve hata satırı yazılır.
+`logWarn('agent.stream.network', { provider, model, phase, hadContent, error })`
+`/log` komutuyla görülebilir (API anahtarları redakte edilir). Sohbet akışı
+(`useStream.ts`) aynı sözleşmeyi kullanır.
 
 ### 7.4 Sağlayıcılar
 
@@ -1443,6 +1463,9 @@ anahtar/token/JWT/URL-kimlik kalıplarını maskeler; `/log` kayıtları ve kal�
 - CORS bypass için istek Rust `reqwest`'ten çıkar; token'lar `Channel<StreamEvent>` ile akar.
 - Faz 4 (K7): tool-use + vision + thinking destekler — gövde TS'de kurulur (`messages`/`tools`/`thinking`/`temperature`/`top_p` geçirilir), Rust saf proxy'dir. Ayrıştırma saf `StreamAcc` birikimine bölünmüştür (fixture testli).
 - Hata: `Err("http {status}: {snippet}")` → frontend `ProviderError`'a çevirir.
+  Bağlantı hatası `Err("ag hatasi: …")` (yanıt öncesi) veya `Err("akış hatası: …")` (SSE ortası) →
+  frontend `NetworkStreamError` + `phase` ile sınıflandırır.
+- Paylaşımlı `reqwest::Client` 10 sn **connect timeout** kullanır (toplam istek timeout'u yok — SSE uzun sürebilir). İlk `.send()` ağ hatasında 250 ms sonra bir kez yeniden denenir; hiçbir byte okunmadığı için güvenlidir.
 - SSE: `text_delta` → text; `thinking_delta` → reasoning; `signature_delta`+`tool_use`/`input_json_delta` → final `thinking`/`tool_calls` listeleri; `message_start/message_delta` usage → usage event; `type:error` → `Err`.
 - `max_tokens` parametrelidir (frontend `min(maxOutput,16384)` gönderir, verilmezse 4096).
   Kanal kapanırsa (abort) akış durur; bozuk SSE satırı atlanır (fetch yoluyla aynı tolerans).

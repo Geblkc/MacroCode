@@ -126,6 +126,43 @@ describe('Faz 7 A3 — agent mesaj bütünlüğü', () => {
   });
 });
 
+describe('Ağ hatasında kısmi çıktı geri alma', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+  });
+
+  it('hedef mesajın akış alanlarını görüntüye döndürür', () => {
+    const s = useSessionStore.getState().createSession();
+    const st = useSessionStore.getState();
+    st.addMessage(s.id, msg({ id: 'a1', role: 'assistant', content: '' }));
+    st.appendToMessage(s.id, 'a1', 'yarım cevap ');
+    st.appendReasoning(s.id, 'a1', 'düşünce');
+    st.appendToolCalls(s.id, 'a1', [{ id: 'c1', name: 'grep', args: {} }]);
+
+    st.restoreMessageSnapshot(s.id, 'a1', { content: '' });
+    const m = useSessionStore.getState().sessions.find((x) => x.id === s.id)!.messages[0];
+    expect(m.content).toBe('');
+    expect(m.reasoning).toBeUndefined();
+    expect(m.toolCalls).toBeUndefined();
+  });
+
+  it('görüntüdeki alanlar korunur, diğer mesajlara dokunulmaz', () => {
+    const s = useSessionStore.getState().createSession();
+    const st = useSessionStore.getState();
+    st.addMessage(s.id, msg({ id: 'u1', role: 'user', content: 'soru' }));
+    st.addMessage(s.id, msg({ id: 'a1', role: 'assistant', content: '' }));
+    st.appendToMessage(s.id, 'a1', 'önce ');
+    st.appendReasoning(s.id, 'a1', 'a');
+    st.appendToMessage(s.id, 'a1', 'sonra');
+
+    st.restoreMessageSnapshot(s.id, 'a1', { content: 'önce ', reasoning: 'a' });
+    const msgs = useSessionStore.getState().sessions.find((x) => x.id === s.id)!.messages;
+    expect(msgs[0].content).toBe('soru');
+    expect(msgs[1].content).toBe('önce ');
+    expect(msgs[1].reasoning).toBe('a');
+  });
+});
+
 describe('Oturum bazlı akış durumu — konuşmalar paralel çalışabilir', () => {
   beforeEach(() => {
     useSessionStore.setState({ sessions: [], activeSessionId: null, streamingSessions: {} });
