@@ -92,6 +92,9 @@ export default function ModeSelector({ mode, onChange, disabled }: Props) {
               )}
             </button>
           ))}
+          <div className="mode-dropdown-foot" aria-hidden="true">
+            {t('mode.cycleHint')}
+          </div>
         </div>
       )}
     </div>

@@ -12,7 +12,7 @@ import {
 import { supportsTools } from './providers';
 
 describe('Faz A — kanonik tools', () => {
-  it('12 çekirdek tool tanımlı', () => {
+  it('13 çekirdek tool tanımlı', () => {
     expect(CORE_TOOLS.map((t) => t.name)).toEqual([
       'read_file',
       'list_dir',
@@ -22,6 +22,7 @@ describe('Faz A — kanonik tools', () => {
       'edit_file',
       'write_file',
       'create_snapshot',
+      'exec_readonly',
       'exec',
       'todo',
       'subagent',

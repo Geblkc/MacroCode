@@ -42,7 +42,7 @@ export function chatSystemPromptFor(
   base: string | undefined,
   mode: AgentMode = 'build',
 ): string | undefined {
-  const modePrompt = mode === 'build' ? '' : getModePrompt(mode);
+  const modePrompt = mode === 'build' ? '' : getModePrompt(mode, false);
   return [base || '', modePrompt].filter(Boolean).join('\n') || undefined;
 }
 

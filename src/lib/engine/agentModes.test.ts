@@ -2,8 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { CORE_TOOLS } from './toolspec';
 import {
   AGENT_MODES,
+  AGENT_MODE_CYCLE,
   ASK_ALLOWED_TOOL_NAMES,
   canChangeAgentMode,
+  cycleAgentMode,
+  EXEC_READONLY_TOOL_NAME,
   filterToolsForMode,
   getDisallowedToolsForMode,
   getModePrompt,
@@ -28,7 +31,7 @@ describe('agentModes', () => {
     expect(getModePrompt('build')).toContain('[AGENT MODE: BUILD]');
   });
 
-  it('plan modu yalnızca salt-okunur ve planlama araçlarına izin verir', () => {
+  it('plan modu yalnızca salt-okunur, planlama ve inceleme komutlarına izin verir', () => {
     const filtered = filterToolsForMode(CORE_TOOLS, 'plan');
     const names = filtered.map((t) => t.name);
     expect(names).toContain('read_file');
@@ -37,6 +40,7 @@ describe('agentModes', () => {
     expect(names).toContain('glob');
     expect(names).toContain('plan');
     expect(names).toContain('todo');
+    expect(names).toContain('exec_readonly');
     expect(names).not.toContain('write_file');
     expect(names).not.toContain('edit_file');
     expect(names).not.toContain('exec');
@@ -50,6 +54,7 @@ describe('agentModes', () => {
     const names = filtered.map((t) => t.name);
     expect(names).toContain('read_file');
     expect(names).toContain('grep');
+    expect(names).toContain('exec_readonly');
     expect(names).not.toContain('write_file');
     expect(names).not.toContain('exec');
     expect(names).not.toContain('plan');
@@ -104,6 +109,19 @@ describe('agentModes', () => {
     expect(stripModePrompt(undefined)).toBe('');
   });
 
+  it('getModePrompt(mode, false) araçsız sohbet için araç satırlarını çıkarır', () => {
+    for (const mode of ['plan', 'ask'] as const) {
+      const withTools = getModePrompt(mode);
+      const chat = getModePrompt(mode, false);
+      expect(withTools).toContain('exec_readonly');
+      expect(chat).not.toContain('exec_readonly');
+      expect(chat).toContain('[AGENT MODE:');
+      expect(stripModePrompt(chat)).toBe('');
+      // Temel kısıtlamalar araçsız prompt'ta da kalır.
+      expect(chat).toContain('Do NOT');
+    }
+  });
+
   it('getSubagentPrompt salt-okunur olduğunu söyler ve mod bloğu içermez', () => {
     const p = getSubagentPrompt();
     expect(p).toContain('[SUBAGENT: READ-ONLY]');
@@ -113,16 +131,20 @@ describe('agentModes', () => {
 
   // ── Bölüm 6: izin/yasak listelerinde tek kaynak ve tekrar yok ─────────────
 
-  it('ask izinli listesi salt-okunur listeden türetilir', () => {
-    expect([...ASK_ALLOWED_TOOL_NAMES]).toEqual([...READ_ONLY_TOOL_NAMES]);
+  it('ask izinli listesi salt-okunur listeden + inceleme komutundan türetilir', () => {
+    expect([...ASK_ALLOWED_TOOL_NAMES]).toEqual([...READ_ONLY_TOOL_NAMES, EXEC_READONLY_TOOL_NAME]);
     // Planlama araçları ask modunda sunulmaz.
     for (const name of PLANNING_TOOL_NAMES) {
       expect(ASK_ALLOWED_TOOL_NAMES).not.toContain(name);
     }
   });
 
-  it('plan izinli listesi salt-okunur + planlama araçlarıdır', () => {
-    expect([...PLAN_ALLOWED_TOOL_NAMES]).toEqual([...READ_ONLY_TOOL_NAMES, ...PLANNING_TOOL_NAMES]);
+  it('plan izinli listesi salt-okunur + planlama + inceleme komutudur', () => {
+    expect([...PLAN_ALLOWED_TOOL_NAMES]).toEqual([
+      ...READ_ONLY_TOOL_NAMES,
+      ...PLANNING_TOOL_NAMES,
+      EXEC_READONLY_TOOL_NAME,
+    ]);
     // Yeni bir salt-okunur araç eklendiğinde iki mod da otomatik kapsar.
     for (const name of READ_ONLY_TOOL_NAMES) {
       expect(ASK_ALLOWED_TOOL_NAMES).toContain(name);
@@ -199,5 +221,16 @@ describe('agentModes', () => {
     for (const mode of AGENT_MODES) {
       expect(normalizeAgentMode(mode.toUpperCase())).toBe(mode);
     }
+  });
+
+  it('cycleAgentMode ask → plan → build → ask sırasını izler', () => {
+    expect([...AGENT_MODE_CYCLE]).toEqual(['ask', 'plan', 'build']);
+    expect(cycleAgentMode('ask')).toBe('plan');
+    expect(cycleAgentMode('plan')).toBe('build');
+    expect(cycleAgentMode('build')).toBe('ask');
+    // Geri yön: build → plan → ask → build.
+    expect(cycleAgentMode('build', -1)).toBe('plan');
+    expect(cycleAgentMode('plan', -1)).toBe('ask');
+    expect(cycleAgentMode('ask', -1)).toBe('build');
   });
 });

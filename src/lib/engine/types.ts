@@ -22,6 +22,7 @@ export type ToolName =
   | 'write_file'
   | 'create_snapshot'
   | 'exec'
+  | 'exec_readonly'
   | 'todo'
   | 'plan'
   | 'subagent';

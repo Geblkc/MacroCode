@@ -52,7 +52,7 @@ export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
   const name = String(call.name ?? '');
   const args = call.args ?? {};
 
-  if (name === 'exec') {
+  if (name === 'exec' || name === 'exec_readonly') {
     const cmd = stringArg(args, 'cmd');
     const list = Array.isArray(args.args)
       ? (args.args as unknown[]).filter((a): a is string => typeof a === 'string')

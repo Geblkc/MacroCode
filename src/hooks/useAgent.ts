@@ -739,9 +739,11 @@ export function useAgent() {
           onEvent: handler,
         });
         activeRuns.set(sessionId, { run, activityRunId: runId });
+        const runStartedAt = Date.now();
         logInfo('agent.run.start', {
           provider: providerName,
           model,
+          mode,
           messages: historyWithUser.length,
         });
         const result = await run.step();
@@ -793,7 +795,14 @@ export function useAgent() {
           return null;
         }
         clearActiveRun(sessionId, runId);
-        logInfo('agent.run.done', { provider: providerName, model, kind: result.kind });
+        logInfo('agent.run.done', {
+          provider: providerName,
+          model,
+          mode,
+          kind: result.kind,
+          turns: result.steps,
+          ms: Date.now() - runStartedAt,
+        });
         // v1.0: turun başındaki placeholder ve tool sonrası açılan hedef mesaj
         // birlikte değerlendirilir (ikisi de boşsa gerçekten cevap yok demektir).
         if (cleanEmptyAssistant()) return t('agent.errEmptyReply');

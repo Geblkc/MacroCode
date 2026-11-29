@@ -128,6 +128,28 @@ export const CORE_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'exec_readonly',
+    description:
+      'Run a READ-ONLY inspection command inside the workspace (preferred in plan/ask mode). ' +
+      'Safe commands such as ls, cat, rg, find and git status/log/diff/show run without approval. ' +
+      'Commands that can build, test, install or modify anything (npm test, git add, mkdir, …) require explicit user approval; anything outside the allowlist is refused.',
+    parameters: {
+      type: 'object',
+      properties: {
+        cmd: { type: 'string', description: 'Command (e.g. git)' },
+        args: { type: 'array', items: { type: 'string' } },
+        cwd: { type: 'string', description: 'Workspace-relative working directory' },
+        timeoutMs: {
+          type: 'number',
+          description:
+            'Optional timeout in ms (default: 30s normal, 120s test, 300s build; max 600000)',
+        },
+      },
+      required: ['cmd'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'exec',
     description:
       'Run a terminal command inside the workspace. Every command requires explicit user approval; commands that are not on the allowlist are shown to the user with a warning and can still be approved.',

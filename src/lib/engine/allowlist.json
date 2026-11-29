@@ -5,6 +5,22 @@
     "find": ["-exec", "-execdir", "-ok", "-okdir"],
     "rg": ["--pre", "--pre-glob"]
   },
+  "_readOnly": {
+    "git": [["status"], ["log"], ["diff"], ["show"], ["rev-parse"], ["ls-files"], ["--version"]],
+    "ls": [],
+    "pwd": [],
+    "echo": [],
+    "cat": [],
+    "head": [],
+    "tail": [],
+    "wc": [],
+    "which": [],
+    "find": [],
+    "rg": [],
+    "npm": [["--version"], ["ls"]],
+    "node": [["--version"]],
+    "cargo": [["--version"]]
+  },
   "npm": [["--version"], ["ls"], ["run"], ["test"], ["run", "build"], ["run", "dev"]],
   "npx": [["--version"]],
   "node": [["--version"]],

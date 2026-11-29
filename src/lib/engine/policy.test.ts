@@ -9,6 +9,7 @@ import {
   isBlockedFile,
   isExecAllowed,
   isPathSafe,
+  isReadOnlyExec,
   isRmSafe,
   parseCustomAllowList,
   parseCustomLine,
@@ -219,12 +220,15 @@ describe('Faz C — policy', () => {
     const {
       _note: _n,
       _predicates: _p,
+      _readOnly: _r,
       ...json
     } = rawAllowlist as unknown as Record<string, string[][]> & {
       _predicates: Record<string, string[]>;
+      _readOnly: Record<string, string[][]>;
     };
     void _n;
     void _p;
+    void _r;
     expect(allowedCommands()).toEqual(json);
     // JSON'daki her komut TS'de tanınır: ilk prefix geçerli sayılır.
     for (const [cmd, prefixes] of Object.entries(json)) {
@@ -461,5 +465,55 @@ describe('Faz C — policy', () => {
     // parseCustomLine 'rm' satırlarını eler → tabloya hiç girmez.
     expect(Object.keys(extra)).toHaveLength(0);
     expect(isExecAllowed('rm', ['-rf', 'x'], extra)).toBe(false);
+  });
+
+  it('exec_readonly: güvenli inceleme komutları onaysız', () => {
+    expect(isReadOnlyExec('ls', [])).toBe(true);
+    expect(isReadOnlyExec('git', ['status'])).toBe(true);
+    expect(isReadOnlyExec('git', ['log', '--oneline'])).toBe(true);
+    expect(isReadOnlyExec('git', ['diff'])).toBe(true);
+    expect(isReadOnlyExec('rg', ['foo', 'src'])).toBe(true);
+    for (const args of [
+      { cmd: 'ls', args: [] },
+      { cmd: 'git', args: ['status'] },
+      { cmd: 'git', args: ['log', '--oneline', '-5'] },
+    ]) {
+      const d = decideTool('exec_readonly', args, 'manual');
+      expect(d.allowed).toBe(true);
+      expect(d.autoApproved).toBe(true);
+    }
+  });
+
+  it('exec_readonly: yan etkili allowlist komutları onay ister', () => {
+    for (const args of [
+      { cmd: 'npm', args: ['test'] },
+      { cmd: 'npm', args: ['run', 'build'] },
+      { cmd: 'git', args: ['add', '.'] },
+      { cmd: 'mkdir', args: ['tmp'] },
+    ]) {
+      const d = decideTool('exec_readonly', args, 'manual');
+      expect(d.allowed, JSON.stringify(args)).toBe(true);
+      expect(d.autoApproved, JSON.stringify(args)).toBe(false);
+    }
+    // auto-read onay modu bu komutları hiç çalıştırmaz.
+    expect(decideTool('exec_readonly', { cmd: 'npm', args: ['test'] }, 'auto-read').allowed).toBe(
+      false,
+    );
+  });
+
+  it('exec_readonly: allowlist dışı ve kaçış bayrakları reddedilir', () => {
+    // Allowlist dışı komut.
+    const unknown = decideTool('exec_readonly', { cmd: 'curl', args: ['x'] }, 'manual');
+    expect(unknown.allowed).toBe(false);
+    // Onayla bile geçmemesi gereken bayraklar.
+    for (const args of [
+      { cmd: 'git', args: ['diff', '--no-index', '/etc/passwd', 'x'] },
+      { cmd: 'git', args: ['log', '--output=/tmp/x'] },
+      { cmd: 'find', args: ['.', '-delete'] },
+      { cmd: 'rg', args: ['--pre', 'sh', 'x'] },
+    ]) {
+      const d = decideTool('exec_readonly', args, 'auto-edit');
+      expect(d.allowed, JSON.stringify(args)).toBe(false);
+    }
   });
 });

@@ -15,13 +15,78 @@ const {
   // aksi halde `ALLOWED_CMDS["_predicates"]` obje kalırdı ve prefix
   // eşleşmesi obje üzerinde `.some()` ile çökerdi.
   _predicates: _predRaw,
+  // Plan/ask modlarının onaysız kullanabileceği salt-okunur komut tablosu
+  // (`exec_readonly`). Rust `exec.rs` aynı bölümü okur (çift savunma).
+  _readOnly: _readRaw,
   ...ALLOWED_CMDS
 } = rawAllowlist as unknown as Record<string, string[][]> & {
   _note: string;
   _predicates: Record<string, string[]>;
+  _readOnly: Record<string, string[][]>;
 };
 void _allowNote;
 void _predRaw;
+
+/** `_readOnly` tablosu: komut → izinli argüman önekleri (boş = serbest). */
+const READ_ONLY_CMDS: Readonly<Record<string, readonly (readonly string[])[]>> = (_readRaw ??
+  {}) as Record<string, readonly (readonly string[])[]>;
+
+/**
+ * `exec_readonly` için **onayla bile** kabul edilmeyen bayraklar.
+ *
+ * Bunlar "salt-okunur" görünen komutları yan etkili hâle getirir:
+ * - `--output` / `--no-index` dosya yazar veya workspace dışını okur (git).
+ * - `--ext-diff` / `--textconv` keyfi harici program çalıştırır (git).
+ * - `-delete` / `-fprint*` / `-exec*` / `-ok*` find üzerinden dosya siler,
+ *   yazar veya süreç başlatır.
+ * - `--pre` / `--pre-glob` rg üzerinden keyfi süreç başlatır.
+ */
+const READ_ONLY_FORBIDDEN_FLAGS: readonly string[] = [
+  '--output',
+  '--no-index',
+  '--ext-diff',
+  '--textconv',
+  '--exec-path',
+  '-delete',
+  '-fprint',
+  '-fprintf',
+  '-fls',
+  '-exec',
+  '-execdir',
+  '-ok',
+  '-okdir',
+  '--pre',
+  '--pre-glob',
+];
+
+/** Argümanlarda yasaklı bayrak var mı? (`--flag` ve `--flag=değer` biçimleri). */
+export function readOnlyFlagViolation(args: readonly string[]): string | null {
+  for (const a of args) {
+    for (const flag of READ_ONLY_FORBIDDEN_FLAGS) {
+      if (a === flag || a.startsWith(`${flag}=`)) {
+        return `salt-okunur komutta yasaklı bayrak: ${a}`;
+      }
+    }
+  }
+  return null;
+}
+
+/** Komut + argüman `_readOnly` tablosundaki bir önekle eşleşiyor mu? */
+export function matchesReadOnlyExec(cmd: string, args: readonly string[]): boolean {
+  const entry = READ_ONLY_CMDS[cmd.trim()];
+  if (!entry) return false;
+  if (entry.length === 0) return true;
+  return entry.some((prefix) => prefix.every((p, i) => args[i] === p));
+}
+
+/**
+ * Onaysız çalıştırılabilecek salt-okunur komut mu?
+ * (`exec_readonly` policy kararı + Rust `read_only` kapısı aynı kuralı kullanır.)
+ */
+export function isReadOnlyExec(cmd: string, args: readonly string[]): boolean {
+  if (readOnlyFlagViolation(args)) return false;
+  return matchesReadOnlyExec(cmd, args);
+}
 
 /**
  * O7 — serbest-argüman komutlarda "bu flag komut çalıştırır" tablosu.
@@ -501,6 +566,36 @@ export function decideTool(
     return parseMcpName(name)
       ? { allowed: true, autoApproved: false }
       : { allowed: false, reason: t('policy.badMcpName', { name }) };
+  }
+  if (name === 'exec_readonly') {
+    const cmd = typeof args.cmd === 'string' ? args.cmd : '';
+    const rawArgs = Array.isArray(args.args)
+      ? args.args.filter((a): a is string => typeof a === 'string')
+      : [];
+    // Salt-okunur araçta bile onayla geçmemesi gereken bayraklar.
+    const flagBad = readOnlyFlagViolation(rawArgs);
+    if (flagBad) return { allowed: false, reason: flagBad };
+    if (cmd.trim() === 'rm' && !isRmSafe(rawArgs)) {
+      return { allowed: false, reason: t('policy.rmBlocked') };
+    }
+    const pred = execPredicateViolation(cmd, rawArgs);
+    if (pred) return { allowed: false, reason: pred };
+    const jailBreak = execFileArgViolation(cmd.trim(), rawArgs);
+    if (jailBreak) return { allowed: false, reason: jailBreak };
+    // Güvenli inceleme komutları: onay yok.
+    if (isReadOnlyExec(cmd, rawArgs)) {
+      return { allowed: true, autoApproved: true };
+    }
+    // Allowlist'te olup yan etki yapabilecek komutlar (npm test, git add,
+    // mkdir, …): plan/ask modunda kullanıcı onayı ister.
+    if (isExecAllowed(cmd, rawArgs, extraAllow)) {
+      if (mode === 'auto-read') {
+        return { allowed: false, reason: t('policy.readOnlyExec') };
+      }
+      return { allowed: true, autoApproved: false };
+    }
+    // Allowlist dışı: plan/ask'te sessizce çalıştırılmaz; modele net hata döner.
+    return { allowed: false, reason: t('policy.readOnlyUnlisted', { cmd: cmd.trim() }) };
   }
   if (name === 'exec') {
     // Faz 12 B.7: salt-okunur modda komut çalıştırılmaz.

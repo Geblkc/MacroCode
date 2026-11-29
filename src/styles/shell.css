@@ -1570,6 +1570,14 @@
   margin-bottom: 3px;
 }
 
+.mode-dropdown-foot {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 3px;
+}
+
 .mode-option {
   display: flex;
   align-items: center;

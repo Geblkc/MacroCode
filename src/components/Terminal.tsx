@@ -542,7 +542,7 @@ export default function Terminal({
             {(pending ?? []).map((p) => {
               // O1 (Faz 4): exec'te komut kırpmadan, cmd + args ayrı gösterilir;
               // yapı gereği kod çalıştıran komutlarda açık uyarı satırı var.
-              const isExec = p.call.name === 'exec';
+              const isExec = p.call.name === 'exec' || p.call.name === 'exec_readonly';
               const eArgs = p.call.args ?? {};
               const execCmd = typeof eArgs.cmd === 'string' ? eArgs.cmd : '';
               const execArgList = Array.isArray(eArgs.args)

@@ -14,6 +14,27 @@ export function isValidAgentMode(value: unknown): value is AgentMode {
 }
 
 /**
+ * Shift+Tab mod döngüsü sırası: **ask → plan → build → ask**.
+ *
+ * Kullanıcı beklentisi: ilk Shift+Tab en hafif moddan başlar (ask), sonra
+ * plan, sonra tam yetkili build. `ModeSelector` menüsündeki görsel sıra
+ * (build/plan/ask) değişmez; yalnızca klavye döngüsü bu sırayı kullanır.
+ */
+export const AGENT_MODE_CYCLE: readonly AgentMode[] = ['ask', 'plan', 'build'];
+
+/**
+ * Modu döngüde bir adım ileri/geri taşır. Saf fonksiyon (UI'dan bağımsız).
+ * `dir` negatifse geriye (build → plan → ask) döner.
+ */
+export function cycleAgentMode(mode: AgentMode, dir: 1 | -1 = 1): AgentMode {
+  const idx = AGENT_MODE_CYCLE.indexOf(mode);
+  const start = idx < 0 ? 0 : idx;
+  const len = AGENT_MODE_CYCLE.length;
+  const next = (((start + dir) % len) + len) % len;
+  return AGENT_MODE_CYCLE[next];
+}
+
+/**
  * Kalıcı kayıttan gelen mod değerini normalize eder (bölüm 9).
  *
  * Bozuk/eski kayıtlarda `'PLAN'`, `'plan '`, `'Plan'` gibi değerler olabilir;
@@ -53,18 +74,32 @@ export const READ_ONLY_TOOL_NAMES = ['read_file', 'list_dir', 'grep', 'glob'] as
 /** Planlama araçları: plan modunda açık, ask modunda kapalı. */
 export const PLANNING_TOOL_NAMES = ['plan', 'todo'] as const;
 
-/** Plan modunda modele sunulan araçlar (salt-okunur + planlama). */
+/**
+ * Salt-okunur komut aracı: plan/ask modlarında okuma amaçlı kabuk komutları.
+ *
+ * `exec` (tam yetkili, her çağrıda onay) yerine bu araç sunulur. Güvenli
+ * inceleme komutları (ls, cat, rg, git status…) onaysız çalışır; build/test/
+ * kurulum gibi yan etkili allowlist komutları onay ister, allowlist dışı
+ * komutlar reddedilir. Ayrıntı: `policy.ts` `decideTool`.
+ */
+export const EXEC_READONLY_TOOL_NAME = 'exec_readonly';
+
+/** Plan modunda modele sunulan araçlar (salt-okunur + planlama + inceleme komutu). */
 export const PLAN_ALLOWED_TOOL_NAMES: readonly string[] = [
   ...READ_ONLY_TOOL_NAMES,
   ...PLANNING_TOOL_NAMES,
+  EXEC_READONLY_TOOL_NAME,
 ];
 
 /**
  * Ask modunda modele sunulan araçlar — `READ_ONLY_TOOL_NAMES`'ten türetilir.
  * Ask modu yalnızca soruyu yanıtlamaya yeter; plan/todo ile görev listesi
- * yönetmez.
+ * yönetmez. İnceleme komutları (salt-okunur) soruyu yanıtlamayı hızlandırır.
  */
-export const ASK_ALLOWED_TOOL_NAMES: readonly string[] = [...READ_ONLY_TOOL_NAMES];
+export const ASK_ALLOWED_TOOL_NAMES: readonly string[] = [
+  ...READ_ONLY_TOOL_NAMES,
+  EXEC_READONLY_TOOL_NAME,
+];
 
 /** Değişiklik yapan (yazma ve çalıştırma) araçlar. */
 export const WRITE_AND_EXEC_TOOL_NAMES = [
@@ -186,8 +221,11 @@ export function stripModePrompt(systemPrompt: string | undefined): string {
   if (!systemPrompt) return '';
   let out = systemPrompt;
   for (const mode of ['build', 'plan', 'ask'] as AgentMode[]) {
-    const block = getModePrompt(mode);
-    while (out.includes(block)) out = out.replace(block, '');
+    // Hem araçlı hem araçsız (sadece sohbet) varyantları çıkar.
+    for (const withTools of [true, false]) {
+      const block = getModePrompt(mode, withTools);
+      while (out.includes(block)) out = out.replace(block, '');
+    }
   }
   return out.trim();
 }
@@ -212,37 +250,53 @@ export function getSubagentPrompt(): string {
 
 /**
  * Moda göre system prompt'a eklenecek özel rehber/yönerge bloğu.
+ *
+ * `withTools = false` (workspace olmadan çalışan sohbet akışı) yalnızca
+ * `[tools]` ile işaretli satırları çıkarır — modelin erişemediği araçlardan
+ * bahsedilmez. Agent yolu varsayılan olarak araçlı bloğu kullanır.
  */
-export function getModePrompt(mode: AgentMode = 'build'): string {
+export function getModePrompt(mode: AgentMode = 'build', withTools = true): string {
+  let lines: string[];
   switch (mode) {
     case 'plan':
-      return [
+      lines = [
         '[AGENT MODE: PLAN]',
         'You are strictly in PLANNING and ARCHITECTURAL ANALYSIS mode.',
-        '- Do NOT write, modify, or execute code or shell commands.',
+        '- Do NOT write, modify, or execute code or shell commands that change the workspace.',
+        '[tools] Use `exec_readonly` for inspection (ls, cat, rg, find, git status/log/diff/show). Safe read-only commands run immediately; build/test/install commands need user approval.',
+        '[tools] Batch independent file reads/searches in ONE turn instead of one call per turn.',
         '- Your role is to inspect the codebase, identify requirements, evaluate potential risks, and design a concrete, step-by-step implementation plan.',
-        '- Structure your plan clearly using numbered steps or the plan/todo tool.',
-        '- When the plan is ready, ask the user if they would like to switch to BUILD mode to execute it.',
-      ].join('\n');
+        '- Structure your plan clearly using numbered steps.',
+        '[tools] Use the plan/todo tool to keep the steps trackable.',
+        '- When the plan is ready, ask the user if they would like to switch to BUILD mode to execute it (Shift+Tab cycles ask → plan → build).',
+      ];
+      break;
 
     case 'ask':
-      return [
+      lines = [
         '[AGENT MODE: ASK]',
         'You are in CONSULTATION and QUESTION-ANSWERING mode.',
         '- You are here to answer questions, explain concepts, analyze architecture, and guide the user.',
-        '- Do NOT modify any files or execute commands.',
-        '- Keep tool use focused: read only the files needed to answer, then respond directly.',
+        '- Do NOT modify any files or run commands that change the workspace.',
+        '[tools] Use `exec_readonly` only for safe inspection commands; build/test/install commands need user approval.',
+        '[tools] Batch independent reads/searches in one turn and do not re-read files you already inspected.',
+        '- Keep the investigation focused: use only what is needed to answer, then respond directly.',
         '- Do not keep exploring once you have enough context; deliver the final answer promptly.',
         '- Provide clear, concise, and educational explanations with helpful examples.',
-      ].join('\n');
+      ];
+      break;
 
     case 'build':
     default:
-      return [
+      lines = [
         '[AGENT MODE: BUILD]',
         'You are in BUILD mode with full development capabilities.',
         "- You can read, write, edit files, and execute workspace commands (shell commands always need the user's approval) to implement solutions directly.",
         '- Always verify changes and maintain code quality.',
-      ].join('\n');
+      ];
   }
+  return lines
+    .filter((line) => withTools || !line.startsWith('[tools] '))
+    .map((line) => (withTools ? line.replace(/^\[tools\] /, '') : line))
+    .join('\n');
 }

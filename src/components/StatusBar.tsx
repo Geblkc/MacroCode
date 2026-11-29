@@ -7,6 +7,7 @@ import { sessionCost } from '../lib/pricing';
 import { contextUsage } from '../lib/engine/contextUsage';
 import { useT } from '../lib/i18n';
 import { useGitStore } from '../store/git';
+import { useDockStore } from '../store/dock';
 import { useActiveAgentActivity } from '../hooks/useAgentActivity';
 import { agentActivityLabelKey } from '../lib/agentActivity';
 import { Icon } from './icons';
@@ -24,6 +25,8 @@ interface Props {
   onCompact?: () => void;
   /** Git rozetine tıkla → Git panelini aç/kapat. */
   onGitClick?: () => void;
+  /** Bağlam rozetine tıkla → Bağlam panelini aç/kapat. */
+  onContextClick?: () => void;
 }
 
 function fmtCount(n: number): string {
@@ -39,6 +42,7 @@ function StatusBar({
   onWorkspaceClick,
   onCompact,
   onGitClick,
+  onContextClick,
 }: Props) {
   const t = useT();
   const agentActivity = useActiveAgentActivity();
@@ -69,7 +73,10 @@ function StatusBar({
   const approvalMode = useWorkspaceStore((s) => s.approvalMode);
   const gitInfo = useGitStore((s) => s.info);
   const gitStatus = useGitStore((s) => s.status);
-  const gitOpen = useGitStore((s) => s.open);
+  const dockOpen = useDockStore((s) => s.open);
+  const dockTab = useDockStore((s) => s.tab);
+  const gitOpen = dockOpen && dockTab === 'git';
+  const contextOpen = dockOpen && dockTab === 'context';
 
   const model = active.model || currentModel;
   const provider = active.provider ?? currentProvider;
@@ -270,6 +277,21 @@ function StatusBar({
       </span>
 
       <span className="sb-right">
+        {onContextClick ? (
+          <>
+            <button
+              type="button"
+              className={`sb-item btn-reset clickable sb-context${contextOpen ? ' open' : ''}`}
+              title={t('status.contextTitle')}
+              aria-label={t('status.contextTitle')}
+              onClick={onContextClick}
+            >
+              <Icon name="bar-chart" size="sm" />
+              <span className="sb-context-count">{fmtCount(inTok + outTok)}</span>
+            </button>
+            <span className="sb-sep" aria-hidden="true" />
+          </>
+        ) : null}
         {onGitClick && gitInfo?.isRepo && gitStatus ? (
           <>
             <button

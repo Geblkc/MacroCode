@@ -39,6 +39,21 @@ const FINAL_ANSWER_PROMPT =
   '[SYSTEM] Step budget reached. Do not call any more tools. Using only the information ' +
   'already gathered, write your final answer to the user now.';
 
+/**
+ * Aynı turda birden fazla gelince paralel koşulabilen salt-okunur araçlar.
+ *
+ * Plan/ask modlarında keşif çoğunlukla bu araçlarla yapılır; sıralı await
+ * yerine `Promise.all` ile çalıştırıp sonuçları **çağrı sırasında** yazarak
+ * provider protokolü (tool_use ↔ tool_result) korunur. `exec_readonly`
+ * canlı çıktı akışı nedeniyle bu listede değildir.
+ */
+export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set([
+  'read_file',
+  'list_dir',
+  'grep',
+  'glob',
+]);
+
 export interface AgentHistoryItem {
   role: string;
   content: string;
@@ -300,12 +315,13 @@ async function defaultRunTool(
   if (typeof call.name === 'string' && call.name.startsWith('mcp:')) {
     return runMcpTool(call);
   }
-  if (call.name === 'exec') {
+  if (call.name === 'exec' || call.name === 'exec_readonly') {
     return toolExec(root, call, mode, {
       approved: opts?.approved,
       extraAllow: opts?.extraAllow,
       onStream: opts?.onStream,
       maxTimeoutMs: opts?.maxTimeoutMs,
+      readOnly: call.name === 'exec_readonly',
     });
   }
   throw new Error(`bilinmeyen araç: ${call.name}`);
@@ -759,6 +775,35 @@ export function createAgentRun(
       });
       const nextPending: PendingEntry[] = [];
       const effectiveDisallow = modeDisallow();
+      /**
+       * Bu turda paralelleştirilebilir okumalar. Sonuçlar daha sonra **çağrı
+       * sırasıyla** yazılır; UI aynı turda gelen 5 okumayı tek tek beklemez.
+       */
+      const deferredReads: ToolCall[] = [];
+      const flushDeferredReads = async (): Promise<void> => {
+        if (deferredReads.length === 0) return;
+        const calls = deferredReads.splice(0, deferredReads.length);
+        if (aborted || deps.signal?.aborted) return;
+        const results = await Promise.all(
+          calls.map(async (call) => {
+            try {
+              return { call, out: await executeTool(deps, mode, call, msgs) };
+            } catch (e) {
+              return { call, error: e instanceof Error ? e : new Error(String(e)) };
+            }
+          }),
+        );
+        for (const r of results) {
+          if (aborted || deps.signal?.aborted) break;
+          if (r.error) {
+            const out = await emitToolResult(r.call, false, r.error.message);
+            audit(deps, r.call, 'allowed-auto', out);
+          } else {
+            const out = await emitToolResult(r.call, true, r.out);
+            audit(deps, r.call, 'allowed-auto', out);
+          }
+        }
+      };
       for (let i = 0; i < toolCalls.length; i++) {
         const call = toolCalls[i];
         if (aborted || deps.signal?.aborted) break;
@@ -773,6 +818,8 @@ export function createAgentRun(
           repeatCount = 1;
         }
         if (repeatCount >= LOOP_GUARD_THRESHOLD) {
+          // Önce bu turda biriken okumaları yaz, sonra kalan çağrıları atla.
+          await flushDeferredReads();
           deps.onEvent({
             k: 'notice',
             text: t('agent.loopGuardNotice', { count: LOOP_GUARD_THRESHOLD }),
@@ -842,6 +889,12 @@ export function createAgentRun(
           }
           continue;
         }
+        // Salt-okunur okumaları aynı turda paralel koş; sonuçlar döngü sonunda
+        // çağrı sırasıyla yazılır. Test enjeksiyonu (`runToolImpl`) sıralı kalır.
+        if (!deps.runToolImpl && PARALLEL_READ_TOOLS.has(call.name)) {
+          deferredReads.push(call);
+          continue;
+        }
         try {
           // Faz 9 P9.0 (B2): onaysız yazma yolunda (`auto-edit`) `propose_patch` /
           // `edit_file` yalnızca *pending patch* üretir; asıl yazma `applyPendingPatch`
@@ -864,6 +917,7 @@ export function createAgentRun(
           audit(deps, call, 'allowed-auto', out);
         }
       }
+      await flushDeferredReads();
       if (nextPending.length > 0) {
         pending = nextPending;
         return { kind: 'needs-approval', pending: pending.map((p) => p.call) };

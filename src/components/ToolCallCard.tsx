@@ -36,12 +36,13 @@ function formatMs(ms: number): string {
 export default function ToolCallCard({ tool }: Props) {
   const t = useT();
   // Çalışan exec otomatik açılır → canlı çıktı görünür olur.
-  const [open, setOpen] = useState(() => tool.name === 'exec' && tool.status === 'run');
+  const isExecTool = tool.name === 'exec' || tool.name === 'exec_readonly';
+  const [open, setOpen] = useState(() => isExecTool && tool.status === 'run');
   const hasOutput = !!tool.output && tool.output.trim().length > 0;
   const failed = tool.status === 'err';
   const awaiting = tool.awaitingApproval === true;
   const running = tool.status === 'run' && !awaiting;
-  const canCancel = running && tool.name === 'exec';
+  const canCancel = running && (tool.name === 'exec' || tool.name === 'exec_readonly');
   const statusLabel = awaiting
     ? t('approval.pending')
     : running

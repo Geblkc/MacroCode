@@ -8,7 +8,12 @@ vi.mock('../db', async (importOriginal) => {
   return { ...actual, appendAudit: (...args: unknown[]) => auditMock(...args) };
 });
 
-import { createAgentRun, LOOP_GUARD_THRESHOLD, toProviderMessages } from './agent';
+import {
+  createAgentRun,
+  LOOP_GUARD_THRESHOLD,
+  PARALLEL_READ_TOOLS,
+  toProviderMessages,
+} from './agent';
 import type { AgentDeps, AgentHistoryItem } from './agent';
 import type { AgentEvent } from './types';
 import { CORE_TOOLS } from './toolspec';
@@ -27,6 +32,23 @@ async function runAgentCompat(
 }
 
 describe('Faz F — agent loop', () => {
+  it('salt-okunur okumalar paralel hattan, yazma/exec sıralı yoldan geçer', () => {
+    for (const name of ['read_file', 'list_dir', 'grep', 'glob']) {
+      expect(PARALLEL_READ_TOOLS.has(name)).toBe(true);
+    }
+    for (const name of [
+      'exec',
+      'exec_readonly',
+      'write_file',
+      'edit_file',
+      'plan',
+      'todo',
+      'mcp:x',
+    ]) {
+      expect(PARALLEL_READ_TOOLS.has(name)).toBe(false);
+    }
+  });
+
   it('text-only akışta tek turda biter', async () => {
     const events: AgentEvent[] = [];
     const r = await runAgentCompat('merhaba', [], {

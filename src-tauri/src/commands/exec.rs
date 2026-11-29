@@ -803,6 +803,69 @@ fn allow_table() -> Result<serde_json::Map<String, serde_json::Value>, String> {
         .ok_or_else(|| err("allowlist obje değil"))
 }
 
+/// `_readOnly` tablosu: plan/ask modlarının `exec_readonly` ile onaysız
+/// çalıştırabileceği komutlar (TS `policy.ts` ile aynı kaynak).
+fn read_only_table() -> &'static serde_json::Map<String, serde_json::Value> {
+    static TABLE: OnceLock<serde_json::Map<String, serde_json::Value>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        serde_json::from_str::<serde_json::Value>(ALLOWLIST_JSON)
+            .ok()
+            .and_then(|v| v.get("_readOnly")?.as_object().cloned())
+            .unwrap_or_default()
+    })
+}
+
+/// Salt-okunur komutta onayla bile kabul edilmeyen bayraklar (TS policy aynası).
+const READ_ONLY_FORBIDDEN_FLAGS: [&str; 15] = [
+    "--output",
+    "--no-index",
+    "--ext-diff",
+    "--textconv",
+    "--exec-path",
+    "-delete",
+    "-fprint",
+    "-fprintf",
+    "-fls",
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "--pre",
+    "--pre-glob",
+];
+
+fn read_only_flag_violation(args: &[String]) -> Result<(), String> {
+    for a in args {
+        for flag in READ_ONLY_FORBIDDEN_FLAGS {
+            if a == flag || a.starts_with(&format!("{flag}=")) {
+                return Err(err(format!("salt-okunur komutta yasaklı bayrak: {a}")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Komut + argüman `_readOnly` tablosundaki bir önekle eşleşiyor mu?
+fn read_only_allows(cmd: &str, args: &[String]) -> bool {
+    let Some(entry) = read_only_table().get(cmd.trim()) else {
+        return false;
+    };
+    let Some(prefixes) = entry.as_array() else {
+        return false;
+    };
+    if prefixes.is_empty() {
+        return true;
+    }
+    prefixes.iter().any(|p| {
+        p.as_array().is_some_and(|want| {
+            want.iter().enumerate().all(|(i, w)| {
+                w.as_str()
+                    .is_some_and(|s| args.get(i).is_some_and(|a| a == s))
+            })
+        })
+    })
+}
+
 /// O7 — allowlist.json `_predicates` bölümü: komut başına "bu flagler keyfi
 /// süreç başlatır" listesi (tek kaynak; TS `policy.ts` aynı tabloyu okur).
 fn predicate_table() -> &'static serde_json::Map<String, serde_json::Value> {
@@ -1016,10 +1079,19 @@ fn check_cmd(
     args: &[String],
     extra: &ExtraAllow,
     allow_unlisted: bool,
+    read_only: bool,
 ) -> Result<(), String> {
     let c = cmd.trim();
     if c.is_empty() {
         return Err(err("komut boş olamaz"));
+    }
+    // `exec_readonly` (plan/ask): onaysız yol yalnızca `_readOnly` tablosunu
+    // kabul eder. Aşağıdaki sert kontroller (predicate/jail) yine çalışır.
+    if read_only {
+        read_only_flag_violation(args)?;
+        if !read_only_allows(c, args) {
+            return Err(err(format!("salt-okunur araç allowlist dışı komut: {c}")));
+        }
     }
     // Tehlikeli argümanlar: shell operatörleri ve mutlak kaçışlar ham string olarak gelmemeli.
     // (args dizisi kullanıldığı için shell parse edilmez; yine de savunma amaçlı kontrol.)
@@ -1068,6 +1140,11 @@ fn check_cmd(
         }
     }
     let table = allow_table()?;
+    // Salt-okunur çağrı yalnızca `_readOnly` tablosundan geçebilir; kullanıcı
+    // ek allowlist'iyle genişletilmez (plan/ask garantisi).
+    if read_only {
+        return Ok(());
+    }
     // Kullanıcı açıkça onayladıysa allowlist kontrolü ATLANIR (yalnızca bu
     // çağrı için): izin listesinde olmayan komutlar da onay kartından
     // geçerek çalıştırılabilir. Yukarıdaki sert kontroller (rm kuralları,
@@ -1079,11 +1156,11 @@ fn check_cmd(
     if extra_allows(extra, c, args) {
         return Ok(());
     }
-    // `_note`/`_predicates` meta anahtarları komut değildir.
-    let entry = table.get(c).filter(|_| c != "_note" && c != "_predicates");
+    // `_note`/`_predicates`/`_readOnly` meta anahtarları komut değildir.
+    let entry = table.get(c).filter(|_| !c.starts_with('_'));
     match entry {
         None => {
-            let mut cmds: Vec<&String> = table.keys().filter(|k| *k != "_note").collect();
+            let mut cmds: Vec<&String> = table.keys().filter(|k| !k.starts_with('_')).collect();
             cmds.sort();
             Err(err(format!(
                 "yasaklı komut: {c} · allowlist: {}",
@@ -1162,8 +1239,9 @@ fn prepare_exec(
     root: &str,
     extra: &ExtraAllow,
     allow_unlisted: bool,
+    read_only: bool,
 ) -> Result<PathBuf, String> {
-    check_cmd(cmd, args, extra, allow_unlisted)?;
+    check_cmd(cmd, args, extra, allow_unlisted, read_only)?;
     let (base, dir) = resolve_jailed_cwd(root, cwd)?;
 
     // O7 (Y2) — exec dosya argümanlarında **symlink çözümü**:
@@ -1693,6 +1771,7 @@ fn finalize_exec_files(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn exec_cmd(
     cmd: String,
     args: Vec<String>,
@@ -1706,6 +1785,8 @@ pub async fn exec_cmd(
     // Kullanıcı açıkça onayladıysa allowlist kontrolü atlanır (yalnızca bu
     // çağrı için). TS katmanı yalnızca onay yolundan `true` geçirir.
     allow_unlisted: Option<bool>,
+    // `exec_readonly` onaysız yolu: yalnızca `_readOnly` tablosu kabul edilir.
+    read_only: Option<bool>,
 ) -> Result<ExecOut, String> {
     let extra = extra_allow.unwrap_or_default();
     let dir = prepare_exec(
@@ -1715,6 +1796,7 @@ pub async fn exec_cmd(
         &root,
         &extra,
         allow_unlisted.unwrap_or(false),
+        read_only.unwrap_or(false),
     )?;
 
     let timeout = resolve_timeout(timeout_ms);
@@ -1849,6 +1931,8 @@ pub async fn exec_cmd_stream(
     // Kullanıcı açıkça onayladıysa allowlist kontrolü atlanır (yalnızca bu
     // çağrı için). TS katmanı yalnızca onay yolundan `true` geçirir.
     allow_unlisted: Option<bool>,
+    // `exec_readonly` onaysız yolu: yalnızca `_readOnly` tablosu kabul edilir.
+    read_only: Option<bool>,
     on_event: Channel<ExecEvent>,
     state: tauri::State<'_, ExecState>,
 ) -> Result<ExecOut, String> {
@@ -1864,6 +1948,7 @@ pub async fn exec_cmd_stream(
         &root,
         &extra,
         allow_unlisted.unwrap_or(false),
+        read_only.unwrap_or(false),
     )?;
     let timeout = resolve_timeout(timeout_ms);
 
@@ -2046,7 +2131,12 @@ mod tests {
 
     /// Ek allowlist olmadan kontrol (yerleşik tablo).
     fn check_cmd2(cmd: &str, args: &[String]) -> Result<(), String> {
-        check_cmd(cmd, args, &serde_json::Map::new(), false)
+        check_cmd(cmd, args, &serde_json::Map::new(), false, false)
+    }
+
+    /// `exec_readonly`: yalnızca `_readOnly` tablosu onaysız geçer.
+    fn check_cmd_ro(cmd: &str, args: &[String]) -> Result<(), String> {
+        check_cmd(cmd, args, &serde_json::Map::new(), false, true)
     }
 
     /// P0.2 — timeout üst sınırı 600 sn'ye çıkarıldı; alt sınır 1 sn korunur.
@@ -2096,6 +2186,7 @@ mod tests {
             root.clone(),
             Some(5_000),
             root,
+            None,
             None,
             None,
         ))
@@ -2763,11 +2854,18 @@ mod tests {
     #[test]
     fn o7_ek_allowlist_predicateleri_asamaz() {
         let ex = extra(&[("find", &[&["-name"]]), ("rg", &[])]);
-        assert!(check_cmd("find", &args(&["-name", "x", "-exec", "id"]), &ex, false).is_err());
-        assert!(check_cmd("rg", &args(&["--pre", "kotu.sh", "d"]), &ex, false).is_err());
+        assert!(check_cmd(
+            "find",
+            &args(&["-name", "x", "-exec", "id"]),
+            &ex,
+            false,
+            false
+        )
+        .is_err());
+        assert!(check_cmd("rg", &args(&["--pre", "kotu.sh", "d"]), &ex, false, false).is_err());
         // Temiz argümanlar yine geçer.
-        assert!(check_cmd("find", &args(&["-name", "x"]), &ex, false).is_ok());
-        assert!(check_cmd("rg", &args(&["desen"]), &ex, false).is_ok());
+        assert!(check_cmd("find", &args(&["-name", "x"]), &ex, false, false).is_ok());
+        assert!(check_cmd("rg", &args(&["desen"]), &ex, false, false).is_ok());
     }
 
     /// O7 senkronu — `rm` kısa bayrak kümesi char-üyeliğiyle denetlenir
@@ -2904,11 +3002,11 @@ mod tests {
     fn faz8_l3_kullanici_allowlisti_gecerer() {
         let ex = extra(&[("docker", &[&["ps"]]), ("mytool", &[])]);
         // Kullanıcının eklediği komut + prefix eşleşmesi → geçer.
-        assert!(check_cmd("docker", &args(&["ps"]), &ex, false).is_ok());
+        assert!(check_cmd("docker", &args(&["ps"]), &ex, false, false).is_ok());
         // Prefix eşleşmiyorsa reddedilir.
-        assert!(check_cmd("docker", &args(&["rm", "-rf"]), &ex, false).is_err());
+        assert!(check_cmd("docker", &args(&["rm", "-rf"]), &ex, false, false).is_err());
         // Boş liste = serbest argüman.
-        assert!(check_cmd("mytool", &args(&["-x", "1"]), &ex, false).is_ok());
+        assert!(check_cmd("mytool", &args(&["-x", "1"]), &ex, false, false).is_ok());
         // Ek tablo olmadan aynı komut reddedilir.
         assert!(check_cmd2("docker", &args(&["ps"])).is_err());
     }
@@ -2917,9 +3015,9 @@ mod tests {
     fn faz8_l3_yerlesik_ve_ek_tablo_birlestirilir() {
         // Yerleşik "npm" tablosu prefix eşleşmesi yapıyor; ek tablo da birleşir.
         let ex = extra(&[("npm", &[&["run", "build:ozel"]])]);
-        assert!(check_cmd("npm", &args(&["run", "build"]), &ex, false).is_ok()); // yerleşik
-        assert!(check_cmd("npm", &args(&["run", "build:ozel"]), &ex, false).is_ok()); // ek
-        assert!(check_cmd("npm", &args(&["install"]), &ex, false).is_err());
+        assert!(check_cmd("npm", &args(&["run", "build"]), &ex, false, false).is_ok()); // yerleşik
+        assert!(check_cmd("npm", &args(&["run", "build:ozel"]), &ex, false, false).is_ok()); // ek
+        assert!(check_cmd("npm", &args(&["install"]), &ex, false, false).is_err());
     }
 
     /// L1 — kullanıcı ek-allowlist'i dosya argümanı jail'ini GEÇEMEZ
@@ -2927,13 +3025,13 @@ mod tests {
     #[test]
     fn l1_ek_allowlist_dosya_argumani_jailini_asamaz() {
         let ex = extra(&[("touch", &[]), ("cat", &[])]);
-        assert!(check_cmd("touch", &args(&["/etc/pwned"]), &ex, false).is_err());
-        assert!(check_cmd("touch", &args(&["../kacis.txt"]), &ex, false).is_err());
-        assert!(check_cmd("touch", &args(&[".env"]), &ex, false).is_err());
-        assert!(check_cmd("cat", &args(&["../../.ssh/id_rsa"]), &ex, false).is_err());
+        assert!(check_cmd("touch", &args(&["/etc/pwned"]), &ex, false, false).is_err());
+        assert!(check_cmd("touch", &args(&["../kacis.txt"]), &ex, false, false).is_err());
+        assert!(check_cmd("touch", &args(&[".env"]), &ex, false, false).is_err());
+        assert!(check_cmd("cat", &args(&["../../.ssh/id_rsa"]), &ex, false, false).is_err());
         // Meşru kullanım etkilenmez.
-        assert!(check_cmd("touch", &args(&["yeni.txt"]), &ex, false).is_ok());
-        assert!(check_cmd("cat", &args(&["src/app.ts"]), &ex, false).is_ok());
+        assert!(check_cmd("touch", &args(&["yeni.txt"]), &ex, false, false).is_ok());
+        assert!(check_cmd("cat", &args(&["src/app.ts"]), &ex, false, false).is_ok());
     }
 
     /// H2 — dosya argümanı jail'i de büyük/küçük harf duyarlı (exec.rs daha
@@ -2951,7 +3049,7 @@ mod tests {
     fn faz8_l3_ek_tablo_dangerous_komutlari_acmaz() {
         // `rm` ek tabloda olsa bile -f/-r reddedilir (kurallar değişmez).
         let ex = extra(&[("rm", &[&["-rf"]])]);
-        assert!(check_cmd("rm", &args(&["-rf", "x"]), &ex, false).is_err());
+        assert!(check_cmd("rm", &args(&["-rf", "x"]), &ex, false, false).is_err());
     }
 
     /// Kullanıcı onayı: izin listesinde olmayan komut (ör. `bash`) onay
@@ -2962,17 +3060,24 @@ mod tests {
     fn kullanici_onayi_izin_listesi_disi_komutu_acabilir() {
         let ex = extra(&[]);
         // Onaysız: reddedilir.
-        assert!(check_cmd("bash", &args(&["-lc", "ls"]), &ex, false).is_err());
+        assert!(check_cmd("bash", &args(&["-lc", "ls"]), &ex, false, false).is_err());
         // Onaylı: allowlist kontrolü atlanır.
-        assert!(check_cmd("bash", &args(&["-lc", "ls"]), &ex, true).is_ok());
+        assert!(check_cmd("bash", &args(&["-lc", "ls"]), &ex, true, false).is_ok());
         // Prefix eşleşmeyen yerleşik komut da onayla açılır (ör. `cargo run`).
-        assert!(check_cmd("cargo", &args(&["run"]), &ex, false).is_err());
-        assert!(check_cmd("cargo", &args(&["run"]), &ex, true).is_ok());
+        assert!(check_cmd("cargo", &args(&["run"]), &ex, false, false).is_err());
+        assert!(check_cmd("cargo", &args(&["run"]), &ex, true, false).is_ok());
         // Sert kilitler onayla da geçmez.
-        assert!(check_cmd("rm", &args(&["-rf", "x"]), &ex, true).is_err());
-        assert!(check_cmd("find", &args(&["-name", "x", "-exec", "id"]), &ex, true).is_err());
-        assert!(check_cmd("rg", &args(&["--pre", "kotu.sh", "d"]), &ex, true).is_err());
-        assert!(check_cmd("touch", &args(&["/etc/pwned"]), &ex, true).is_err());
+        assert!(check_cmd("rm", &args(&["-rf", "x"]), &ex, true, false).is_err());
+        assert!(check_cmd(
+            "find",
+            &args(&["-name", "x", "-exec", "id"]),
+            &ex,
+            true,
+            false
+        )
+        .is_err());
+        assert!(check_cmd("rg", &args(&["--pre", "kotu.sh", "d"]), &ex, true, false).is_err());
+        assert!(check_cmd("touch", &args(&["/etc/pwned"]), &ex, true, false).is_err());
     }
 
     #[test]
@@ -3000,6 +3105,25 @@ mod tests {
         assert!(check_cmd2("pip", &args(&["install", "paket"])).is_ok());
         assert!(check_cmd2("pip", &args(&["uninstall", "paket"])).is_err());
     }
+    #[test]
+    fn salt_okunur_kapi_yalnizca_inceleme_komutlarini_gecirir() {
+        // Güvenli inceleme: onaysız geçer.
+        assert!(check_cmd_ro("ls", &args(&["-la"])).is_ok());
+        assert!(check_cmd_ro("git", &args(&["status"])).is_ok());
+        assert!(check_cmd_ro("git", &args(&["log", "--oneline", "-5"])).is_ok());
+        assert!(check_cmd_ro("rg", &args(&["desen", "src"])).is_ok());
+        // Yan etkili allowlist komutları bu yolda reddedilir (onay ayrı yol).
+        assert!(check_cmd_ro("npm", &args(&["test"])).is_err());
+        assert!(check_cmd_ro("git", &args(&["add", "."])).is_err());
+        assert!(check_cmd_ro("mkdir", &args(&["tmp"])).is_err());
+        // Kaçış bayrakları ve allowlist dışı komutlar.
+        assert!(check_cmd_ro("find", &args(&[".", "-delete"])).is_err());
+        assert!(check_cmd_ro("git", &args(&["diff", "--no-index", "/etc/passwd", "x"])).is_err());
+        assert!(check_cmd_ro("git", &args(&["log", "--output=/tmp/x"])).is_err());
+        assert!(check_cmd_ro("curl", &args(&["x"])).is_err());
+        assert!(check_cmd_ro("rm", &args(&["-i", "x"])).is_err());
+    }
+
     #[tokio::test]
     async fn pump_disk_sinirini_asinca_boruyu_yine_bosaltir() {
         use tokio::io::{duplex, AsyncWriteExt};

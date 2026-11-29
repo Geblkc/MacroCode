@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useT } from '../../lib/i18n';
 import { showToast } from '../../lib/toast';
 import { asGitError, errorKey } from '../../lib/git/errors';
@@ -19,12 +19,14 @@ interface Props {
 
 const POLL_MS = 6000;
 
+/**
+ * Git içeriği — dock kabuğu (`RightDock`) içinde render edilir.
+ * Panel başlığı, kapatma ve yeniden boyutlandırma dock'a aittir.
+ */
 export default function GitPanel({ confirm }: Props) {
   const t = useT();
   const root = useWorkspaceStore((s) => s.root);
 
-  const open = useGitStore((s) => s.open);
-  const width = useGitStore((s) => s.width);
   const tab = useGitStore((s) => s.tab);
   const info = useGitStore((s) => s.info);
   const status = useGitStore((s) => s.status);
@@ -33,8 +35,6 @@ export default function GitPanel({ confirm }: Props) {
   const loading = useGitStore((s) => s.loading);
   const error = useGitStore((s) => s.error);
 
-  const setOpen = useGitStore((s) => s.setOpen);
-  const setWidth = useGitStore((s) => s.setWidth);
   const setTab = useGitStore((s) => s.setTab);
   const refresh = useGitStore((s) => s.refresh);
   const selectFile = useGitStore((s) => s.selectFile);
@@ -44,11 +44,8 @@ export default function GitPanel({ confirm }: Props) {
   const push = useGitStore((s) => s.push);
   const init = useGitStore((s) => s.init);
 
-  const panelRef = useRef<HTMLElement>(null);
-
-  // Açıkken ilk yükleme + görünürken periyodik yenileme.
+  // Görünürken ilk yükleme + periyodik yenileme.
   useEffect(() => {
-    if (!open) return;
     void refresh(root);
     const tick = () => {
       if (document.visibilityState === 'visible') void refresh(root);
@@ -62,27 +59,7 @@ export default function GitPanel({ confirm }: Props) {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [open, root, refresh]);
-
-  const startResize = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      const onMove = (ev: PointerEvent) => {
-        setWidth(window.innerWidth - ev.clientX);
-      };
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        document.body.classList.remove('git-resizing');
-      };
-      document.body.classList.add('git-resizing');
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    },
-    [setWidth],
-  );
-
-  if (!open) return null;
+  }, [root, refresh]);
 
   const fail = (e: unknown) => {
     const err = asGitError(e);
@@ -153,41 +130,20 @@ export default function GitPanel({ confirm }: Props) {
   const files = status?.files.length ?? 0;
 
   return (
-    <aside className="git-panel" style={{ width }} aria-label={t('git.title')} ref={panelRef}>
-      <div
-        className="git-resize"
-        onPointerDown={startResize}
-        role="separator"
-        aria-orientation="vertical"
-        title={t('git.resize')}
-      />
-
-      <div className="git-head">
-        <div className="git-head-title">
+    <>
+      {canRemote && status ? (
+        <div className="git-branch-bar">
           <Icon name="branch" size="sm" />
-          <span>{t('git.title')}</span>
-          {canRemote && status ? (
-            <span className="git-branch-badge" title={status.upstream ?? status.branch}>
-              {status.branch || 'HEAD'}
-              {status.ahead > 0 ? ` ↑${status.ahead}` : ''}
-              {status.behind > 0 ? ` ↓${status.behind}` : ''}
-            </span>
-          ) : null}
+          <span className="git-branch-badge" title={status.upstream ?? status.branch}>
+            {status.branch || 'HEAD'}
+            {status.ahead > 0 ? ` ↑${status.ahead}` : ''}
+            {status.behind > 0 ? ` ↓${status.behind}` : ''}
+          </span>
+          <span className={`git-branch-dirty${files > 0 ? ' dirty' : ''}`}>
+            {files > 0 ? t('status.gitDirty', { count: files }) : t('git.cleanTitle')}
+          </span>
         </div>
-        <div className="git-head-actions">
-          <button
-            className="icon-btn"
-            title={t('common.refresh')}
-            onClick={() => void refresh(root)}
-            disabled={loading}
-          >
-            <Icon name="refresh" size="sm" />
-          </button>
-          <button className="icon-btn" title={t('git.close')} onClick={() => setOpen(false)}>
-            <Icon name="x" size="sm" />
-          </button>
-        </div>
-      </div>
+      ) : null}
 
       {canRemote ? (
         <div className="git-toolbar">
@@ -263,6 +219,6 @@ export default function GitPanel({ confirm }: Props) {
           </>
         )}
       </div>
-    </aside>
+    </>
   );
 }

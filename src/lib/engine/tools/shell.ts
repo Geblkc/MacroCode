@@ -182,9 +182,16 @@ export async function toolExec(
     onStream?: (stream: ExecStream, data: string) => void;
     /** P0.2: ayarlardan genel timeout üst sınırı (ms). */
     maxTimeoutMs?: number;
+    /**
+     * `exec_readonly` yolu: güvenli salt-okunur komutlar onaysız, yan etkili
+     * allowlist komutları onaylı çalışır. Rust'a `readOnly` bayrağı geçirilir
+     * (çift savunma: onaysız yolda yalnızca `_readOnly` tablosu kabul edilir).
+     */
+    readOnly?: boolean;
   },
 ): Promise<string> {
-  const d = decideTool('exec', call.args, mode, opts?.extraAllow ?? {});
+  const toolName = opts?.readOnly ? 'exec_readonly' : 'exec';
+  const d = decideTool(toolName, call.args, mode, opts?.extraAllow ?? {});
   if (!d.allowed) throw new Error(d.reason ?? t('tool.forbiddenCommand'));
   if (!d.autoApproved && !opts?.approved) {
     throw new Error(`onay gerekli: ${strArg(call.args, 'cmd')} · /apply ile onayla`);
@@ -192,7 +199,8 @@ export async function toolExec(
   // İzin listesinde olmayan komut: yalnızca kullanıcı açıkça onayladığında
   // çalışır. Rust tarafı bu bayrakla allowlist kontrolünü atlar (yalnızca
   // o çağrı için; rm/predicate/jail kontrolleri yine de çalışır).
-  const allowUnlisted = !!d.unlisted && !!opts?.approved;
+  // `exec_readonly` allowlist dışı komutları hiç kabul etmez.
+  const allowUnlisted = !opts?.readOnly && !!d.unlisted && !!opts?.approved;
   const cmd = strArg(call.args, 'cmd', '');
   const rawArgs = Array.isArray(call.args.args)
     ? (call.args.args as unknown[]).filter((a): a is string => typeof a === 'string')
@@ -218,6 +226,9 @@ export async function toolExec(
       root,
       extraAllow,
       allowUnlisted,
+      // Onaysız salt-okunur yol: Rust yalnızca `_readOnly` tablosundaki
+      // komutları kabul eder (TS policy atlatılsa bile).
+      readOnly: !!opts?.readOnly && !opts?.approved,
     },
     opts?.onStream,
   );

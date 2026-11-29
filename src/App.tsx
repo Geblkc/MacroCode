@@ -10,11 +10,13 @@ import StatsScreen from './components/StatsScreen';
 import SessionHistoryModal from './components/SessionHistoryModal';
 import ConfirmDialog from './components/ConfirmDialog';
 import SnapshotsModal from './components/SnapshotsModal';
-import GitPanel from './components/git/GitPanel';
+import RightDock from './components/dock/RightDock';
 import ToastHost from './components/Toast';
 import { useStream } from './hooks/useStream';
 import { getActiveAgentRun, useAgent } from './hooks/useAgent';
 import { resetKeyHistory } from './hooks/useKeyHistory';
+import { cycleAgentMode } from './lib/engine/agentModes';
+import { toast } from './lib/toast';
 import { useWorkspaceStore } from './store/workspace';
 import { listSkills } from './lib/engine/skills';
 import { applyPendingPatch, listPending, undoLastPatch } from './lib/engine/tools/patch';
@@ -48,6 +50,7 @@ import {
 import { runGitCommand } from './lib/git/commands';
 import { gitApi } from './lib/git/api';
 import { useGitStore } from './store/git';
+import { useDockStore } from './store/dock';
 import { copyText } from './lib/clipboard';
 import {
   createSessionPersister,
@@ -1287,7 +1290,7 @@ export default function App() {
             root: useWorkspaceStore.getState().root,
             api: gitApi,
             push: (line) => pushExtra(sessionId, line),
-            openPanel: () => useGitStore.getState().setOpen(true),
+            openPanel: () => useDockStore.getState().openAt('git'),
             confirm: askConfirm,
           });
           if (handled) {
@@ -1752,9 +1755,36 @@ export default function App() {
   // Modifier'lı olduğu için IME'den bağımsız; modallar açıkken pasif.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || statsOpen || historyOpen || snapshotsOpen) return;
+      if (settingsOpen || statsOpen || historyOpen || snapshotsOpen || confirmReq !== null) return;
       // IME bestesi sırasında kısayollar tetiklenmez (Faz 4).
       if (e.isComposing) return;
+      // Shift+Tab mod döngüsü: ask → plan → build (Alt ile geriye).
+      // `Ctrl+Shift+Tab` oturum gezinmesine aittir; burada yalnız modifiersız
+      // Shift+Tab yakalanır. Streaming/bekleyen onay varken mod kilitlidir.
+      if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        const { activeSessionId, sessions, setAgentMode } = useSessionStore.getState();
+        if (!activeSessionId) return;
+        const activeSession = sessions.find((s) => s.id === activeSessionId);
+        if (!activeSession) return;
+        e.preventDefault();
+        const pending = pendingBySession[activeSessionId]?.length ?? 0;
+        if (pending > 0) {
+          toast.info(t('commands.modeLocked'));
+          return;
+        }
+        if (streaming) {
+          toast.info(t('commands.modeUnavailable'));
+          return;
+        }
+        const next = cycleAgentMode(activeSession.agentMode ?? 'build', e.altKey ? -1 : 1);
+        setAgentMode(activeSessionId, next);
+        toast.info(
+          t('mode.switched', {
+            mode: t(next === 'build' ? 'mode.build' : next === 'plan' ? 'mode.plan' : 'mode.ask'),
+          }),
+        );
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       // Ctrl+C: metin seçiliyse kopyalamaya bırak; seçim yok ve akış
@@ -1790,7 +1820,17 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, statsOpen, historyOpen, snapshotsOpen, streaming, abort]);
+  }, [
+    settingsOpen,
+    statsOpen,
+    historyOpen,
+    snapshotsOpen,
+    confirmReq,
+    streaming,
+    pendingBySession,
+    abort,
+    t,
+  ]);
 
   // Faz 2: memo'lu Sidebar/StatusBar'ın prop kimlikleri streaming sırasında
   // değişmesin (aksi halde memo anlamsız kalır).
@@ -1821,7 +1861,8 @@ export default function App() {
   }, []);
   const statusWorkspaceClick = useCallback(() => void runRootCommand(''), [runRootCommand]);
   const statusCompact = useCallback(() => handleSendRef.current?.('/compact'), []);
-  const statusGitClick = useCallback(() => useGitStore.getState().toggle(), []);
+  const statusGitClick = useCallback(() => useDockStore.getState().toggleAt('git'), []);
+  const statusContextClick = useCallback(() => useDockStore.getState().toggleAt('context'), []);
 
   return (
     <div className="app">
@@ -1893,7 +1934,7 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
           />
         </div>
-        <GitPanel confirm={askConfirm} />
+        <RightDock confirm={askConfirm} />
       </div>
       <StatusBar
         pendingCount={activeId ? (pendingBySession[activeId]?.length ?? 0) : 0}
@@ -1902,6 +1943,7 @@ export default function App() {
         onWorkspaceClick={statusWorkspaceClick}
         onCompact={streaming ? undefined : statusCompact}
         onGitClick={statusGitClick}
+        onContextClick={statusContextClick}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />

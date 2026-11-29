@@ -1,9 +1,10 @@
 /**
  * Git paneli durumu — Zustand.
  *
- * Yalnızca görünüm tercihleri (open/width/tab) persist edilir; repo verisi
- * (yol, branch, diff) localStorage'a yazılmaz. Her async istek bir nesil
- * sayacıyla korunur: eski yanıtlar yeni state'i ezmez.
+ * Panel yerleşimi (open/width) `store/dock.ts` içindedir; burada yalnız Git
+ * içeriğinin sekmesi persist edilir. Repo verisi (yol, branch, diff)
+ * localStorage'a yazılmaz. Her async istek bir nesil sayacıyla korunur: eski
+ * yanıtlar yeni state'i ezmez.
  */
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -21,18 +22,7 @@ import type {
 } from '../lib/git/types';
 import { useWorkspaceStore } from './workspace';
 
-export const GIT_MIN_WIDTH = 280;
-export const GIT_MAX_WIDTH = 560;
-export const GIT_DEFAULT_WIDTH = 340;
-
-export function clampGitWidth(px: number): number {
-  if (!Number.isFinite(px)) return GIT_DEFAULT_WIDTH;
-  return Math.min(GIT_MAX_WIDTH, Math.max(GIT_MIN_WIDTH, Math.round(px)));
-}
-
 interface GitStore {
-  open: boolean;
-  width: number;
   tab: GitTab;
 
   info: GitRepoInfo | null;
@@ -47,9 +37,6 @@ interface GitStore {
   /** Refresh'in hangi workspace için yapıldığı (root değişimini yakalar). */
   lastRoot: string;
 
-  setOpen: (v: boolean) => void;
-  toggle: () => void;
-  setWidth: (px: number) => void;
   setTab: (tab: GitTab) => void;
   reset: () => void;
 
@@ -145,8 +132,6 @@ export const useGitStore = create<GitStore>()(
       };
 
       return {
-        open: false,
-        width: GIT_DEFAULT_WIDTH,
         tab: 'changes',
 
         info: null,
@@ -160,9 +145,6 @@ export const useGitStore = create<GitStore>()(
         error: null,
         lastRoot: '',
 
-        setOpen: (open) => set({ open }),
-        toggle: () => set((s) => ({ open: !s.open })),
-        setWidth: (px) => set({ width: clampGitWidth(px) }),
         setTab: (tab) => {
           set({ tab });
           if (tab === 'history' && get().log.length === 0 && get().status) {
@@ -348,7 +330,7 @@ export const useGitStore = create<GitStore>()(
       storage: createJSONStorage(() =>
         typeof localStorage !== 'undefined' ? localStorage : noopStorage,
       ),
-      partialize: (s) => ({ open: s.open, width: s.width, tab: s.tab }),
+      partialize: (s) => ({ tab: s.tab }),
     },
   ),
 );

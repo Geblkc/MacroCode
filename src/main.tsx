@@ -14,6 +14,8 @@ import './styles/markdown.css';
 import './styles/agent.css';
 import './styles/settings.css';
 import './styles/git.css';
+import './styles/dock.css';
+import './styles/context.css';
 import './styles/stats.css';
 import './styles/session-history.css';
 import './styles/toast.css';

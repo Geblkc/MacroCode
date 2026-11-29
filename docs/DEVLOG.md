@@ -2,10 +2,39 @@
 
 > Bu dosya, MacroCode projesinde **yapılan tüm işlemlerin tarihli kaydıdır**.
 > Güncel mimari için bkz. `ARCHITECTURE.md` (o dosya tarihsiz, sadece mevcut durumu anlatır).
-> Son güncelleme: 2026-11-28
+> Son güncelleme: 2026-11-29
 
 **Kural:** Koda dokunan her işlem buraya tarih + kapsam + doğrulama ile eklenir.
 `ARCHITECTURE.md`'ye sadece mimari sonucu yansıtılır.
+
+---
+
+## 2026-11-29 — Plan/Ask modu akıcılığı: salt-okunur exec, mod kısayolu, paralel okuma
+
+- **Shift+Tab mod döngüsü:** `agentModes.cycleAgentMode` saf fonksiyonu ile sıra
+  `ask → plan → build` (Alt+Shift+Tab geriye). `App.tsx` global keydown; modallar,
+  `ConfirmDialog`, IME ve `Ctrl/Meta+Shift+Tab` (oturum gezinmesi) pasif;
+  streaming/bekleyen onay varken `commands.modeLocked`/`modeUnavailable` toast.
+  `ModeSelector` açılır menüsünde `mode.cycleHint` (5 dil).
+- **`exec_readonly` aracı** (CORE_TOOLS → ToolName): `plan`/`ask` araç setinde
+  `exec` yerine sunulur. `allowlist.json` yeni `_readOnly` bölümü tek kaynak:
+  git status/log/diff/show/rev-parse/ls-files, ls/pwd/echo/cat/head/tail/wc/
+  which/find/rg, npm ls/--version, node/cargo --version → **onaysız**; diğer
+  allowlist komutları (npm test/run build, git add, mkdir…) → **kullanıcı
+  onayı**; allowlist dışı → red. `--output`, `--no-index`, `--ext-diff`,
+  `--textconv`, `-delete`, `-fprint*`, `-exec*`, `--pre*` onayla da geçmez.
+  Rust `exec.rs` `read_only` bayrağıyla aynı tabloyu spawn öncesi doğrular
+  (çift savunma). Approval kartı, tool kartı, iptal düğmesi ve preview helper
+  exec_readonly için de `exec` gibi çalışır.
+- **Gecikme:** aynı turdaki bağımsız `read_file`/`list_dir`/`grep`/`glob`
+  çağrıları `Promise.all` ile paralel, sonuçlar `tool_use` sırasında yazılır
+  (`tool_use ↔ tool_result` eşleşmesi korunur). `plan`/`ask` prompt'ları okumaları
+  tek turda toplama ve tekrar okumama talimatı aldı. `agent.run.*` loglarına
+  `mode`, tur sayısı ve süre eklendi.
+- Testler: `agentModes` (+cycle, +araçsız prompt), `policy` (+9), `toolspec`,
+  `approvalDetail`, `agent`, `i18n`, Rust `salt_okunur_kapi_*`. Doğrulama:
+  `npm test` 905/905 (97 dosya), `npx tsc --noEmit` temiz,
+  `cargo test --lib` 153/153, `cargo fmt --check` + `cargo clippy --lib -D warnings` temiz.
 
 ---
 

@@ -50,7 +50,8 @@ export function toolTarget(name: string, args: Record<string, unknown> | undefin
       const path = str(a, 'path');
       return clamp(path ? `${pattern} · ${path}` : pattern);
     }
-    case 'exec': {
+    case 'exec':
+    case 'exec_readonly': {
       const cmd = str(a, 'cmd');
       const argv = Array.isArray(a.args)
         ? a.args.filter((x): x is string => typeof x === 'string')

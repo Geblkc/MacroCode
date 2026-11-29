@@ -23,6 +23,15 @@ describe('L4 — onay kartı tam argüman görünürlüğü', () => {
     expect(d.bodyChars).toBe(d.summary.length);
   });
 
+  it('exec_readonly de tam komut satırını verir', () => {
+    const d = formatApprovalDetail(
+      call('exec_readonly', { cmd: 'npm', args: ['test', '--', 'filtre'] }),
+    );
+    expect(d.summary).toBe('npm test -- filtre');
+    expect(d.body).toBeNull();
+    expect(d.collapsible).toBe(false);
+  });
+
   it('write_file: yol özeti + tam içerik gövdesi (kırpma yok)', () => {
     const content = 'a'.repeat(APPROVAL_BODY_PREVIEW_CHARS + 500);
     const d = formatApprovalDetail(call('write_file', { path: 'src/uzun.ts', content }));

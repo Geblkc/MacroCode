@@ -272,6 +272,8 @@ export const useSessionStore = create<SessionStore>()(
 
       appendToolCalls: (sessionId, assistantId, calls) =>
         set((s) => ({
+          // Bağlam paneli araç çağrısını sonuç beklemeden görsün.
+          usageRevision: s.usageRevision + 1,
           sessions: s.sessions.map((sess) => {
             if (sess.id !== sessionId) return sess;
             return {

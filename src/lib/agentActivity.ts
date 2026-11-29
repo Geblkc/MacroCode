@@ -23,6 +23,7 @@ export const AGENT_TOOL_LABEL: Record<string, TranslationKey> = {
   edit_file: 'tool.name.editFile',
   propose_patch: 'tool.name.proposePatch',
   exec: 'tool.name.exec',
+  exec_readonly: 'tool.name.execReadonly',
   grep: 'tool.name.grep',
   glob: 'tool.name.glob',
   list_dir: 'tool.name.listDir',

@@ -45,7 +45,11 @@
 > ikinci savunma hattı disallow listesi `engine/agentModes.ts`'te, UI
 > `ModeSelector.tsx` (InputBar rozeti) + StatusBar etiketi, komutlar
 > `/mode`·`/build`·`/plan`·`/ask`; sağlayıcı hatalarında 402/bakiye ve JSON
-> gövde mesajı ayrıştırma (`httpErrorMessage`).
+> gövde mesajı ayrıştırma (`httpErrorMessage`). Modlar artık `exec_readonly`
+> aracıyla salt-okunur kabuk incelemesi yapabilir (güvenli komutlar onaysız;
+> test/kurulum/yazma komutları onaylı, allowlist dışı reddedilir), `Shift+Tab`
+> ile `ask → plan → build` döngüsü kullanılabilir. Aynı turdaki bağımsız
+> okumalar paralel çalışır.
 
 ---
 
@@ -1209,6 +1213,15 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
   geçerli. Mod araç süzme + sistem promptu talimatı `lib/engine/agentModes.ts`'te
   (bkz. § motor). Kalıcı kayıttan gelen mod `normalizeAgentMode` ile doğrulanır
   (DB `parseSession`, localStorage persist `merge`, JSON import).
+  `Shift+Tab` (ve geri için `Alt+Shift+Tab`) modları `ask → plan → build`
+  sırasında döndürür; `cycleAgentMode` saf fonksiyonu `agentModes.ts`'tedir,
+  streaming/bekleyen onay varken kısayol kilitli ve toast ile bildirilir.
+  Açılır menüde aynı kısayol ipucu (`mode.cycleHint`) gösterilir.
+  `plan`/`ask` modlarında `exec` yerine `exec_readonly` sunulur: `_readOnly`
+  tablosundaki komutlar (git status/log/diff/show, ls/cat/head/tail/wc/rg/find…)
+  onaysız, diğer allowlist komutları (npm test, git add, mkdir…) onaylı
+  çalışır, allowlist dışı komutlar reddedilir. TS `policy.ts` ve Rust
+  `exec.rs::check_cmd(read_only)` aynı tabloyu kullanır.
 
 ### 11.7 `useKeyHistory.ts`
 
@@ -1693,7 +1706,8 @@ sistem Node'u yoksa `npm run build/test` böyle koşar.
 | Alt-agent | `engine/subagent.ts` (`runSubagent` + `SUBAGENT_BLOCKED_TOOLS`) + `agent.ts` (`runSubagentTool`) |
 | Görev listesi | `engine/tools/todo.ts` (`deriveTodoState` + `planStepIds`) + `Terminal.tsx` (görev paneli) |
 | Onay modu | `/approval` (`App.tsx`) + `store/workspace.ts` (`approvalMode`) + `engine/policy.ts` (`decideTool`) |
-| Agent modu (build/plan/ask) | `engine/agentModes.ts` (`AGENT_MODES`/`isValidAgentMode`/`normalizeAgentMode` + izin/yasak listeleri) + `commands.ts` (`parseAgentModeCommand`) + `App.tsx` `CommandContext` enjeksiyonu + `ModeSelector.tsx` |
+| Agent modu (build/plan/ask) | `engine/agentModes.ts` (`AGENT_MODES`/`isValidAgentMode`/`normalizeAgentMode`/`cycleAgentMode` + izin/yasak listeleri) + `commands.ts` (`parseAgentModeCommand`) + `App.tsx` (`CommandContext` enjeksiyonu + Shift+Tab) + `ModeSelector.tsx` |
+| Salt-okunur komut aracı | `engine/toolspec.ts` (`exec_readonly`) + `engine/agentModes.ts` (izinli listeler) + `engine/policy.ts` (`_readOnly`/`decideTool`) + `allowlist.json` + Rust `exec.rs` (`read_only` kapısı) |
 | Repo bağlamı | `engine/repoContext.ts` (harita/anahtar dosya/hafıza) + Rust `list_tree`/`memory_read`/`memory_append` + `/note` + `/context` |
 | Blok listeleri | `engine/blocks.json` (tek kaynak) + `policy.ts`/`context.ts` (TS) + `fs.rs` (Rust `include_str!`) |
 | Log/gözlemlenebilirlik | `lib/logger.ts` (`logInfo/logWarn/logError` + redaksiyon) + `/log` komutu |
