@@ -536,6 +536,9 @@ export const en: Record<TranslationKey, Message> = {
   'settings.mcp.note':
     'Tools enter the agent as mcp:server:tool and always ask for approval. Secrets are stored in the OS keychain where available.',
   'settings.mcp.empty': 'no servers yet — add one below.',
+  'settings.mcp.timeout': 'MCP request timeout (seconds)',
+  'settings.mcp.timeoutNote':
+    'Progress notifications reset the timer; the overall cap is 10 minutes. Range: 5–600 seconds.',
   'settings.mcp.add': '+ add server',
   'settings.mcp.name': 'server name',
   'settings.mcp.active': 'active',

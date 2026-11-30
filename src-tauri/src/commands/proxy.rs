@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::ipc::Channel;
 use tauri::State;
 
+use super::net_error::error_chain;
+
 /// İş 2 — CSP `connect-src` bypass.
 ///
 /// WebView `fetch` yalnızca `tauri.conf.json` içindeki hostlara gidebilir. Özel uç,
@@ -18,8 +20,10 @@ use tauri::State;
 /// - `{"k":"data","text":"..."}` — gövde parçası (satır bazlı, kayıp UTF-8 kabul)
 /// - `{"k":"done"}` — gövde bitti
 ///
-/// Hata sözleşmesi `stream_anthropic` ile aynı: ağ → `Err("ag hatasi: …")`,
+/// Hata sözleşmesi `stream_anthropic` ile aynı: yanıt başlamadan önce ağ hatası
+/// → `Err("ag hatasi: …")`, gövde okunurken kopma → `Err("akış hatası: …")`.
 /// HTTP hata durumu meta içinde taşınır (istekçi `res.ok`'dan okur).
+/// Her iki etiket de gerçek nedeni `source()` zinciriyle birlikte taşır.
 
 #[derive(Default)]
 pub struct ProxyState {
@@ -60,8 +64,17 @@ const BLOCKED_HEADERS: [&str; 6] = [
 ];
 /// Maksimum yanıt gövdesi (bayt) — sonsuz akış koruması.
 const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
-/// İstek zaman aşımı (saniye).
-const REQUEST_TIMEOUT_SECS: u64 = 120;
+/// İlk bağlantı (DNS + TCP + TLS) zaman aşımı (saniye).
+const CONNECT_TIMEOUT_SECS: u64 = 10;
+/// İlk yanıt başlığı ve akış sırasında iki chunk arası izin verilen en uzun
+/// sessizlik (saniye). reqwest `read_timeout`'u her okuma işlemine uygulanır;
+/// yani hem header beklemesini hem de SSE boşluklarını kapsar.
+///
+/// **Toplam istek timeout'u bilinçli olarak YOK** (bkz. `stream.rs`): SSE
+/// akışları uzun sürebilir. Eskiden burada 120 sn'lik `.timeout()` vardı ve
+/// uzun cevaplar yarıda `error decoding response body` ile kesiliyordu.
+/// 300 sn, yavaş/yerel çıkarım ile takılmış akış arasındaki makul sınırdır.
+const READ_TIMEOUT_SECS: u64 = 300;
 
 /// B3 — IPv6 içine **gömülü IPv4**'ü çıkarır (varsa). Üç biçim kapatılır:
 /// - IPv4-mapped `::ffff:a.b.c.d`
@@ -254,7 +267,8 @@ fn proxy_client() -> Result<&'static reqwest::Client, String> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+                .connect_timeout(std::time::Duration::from_secs(CONNECT_TIMEOUT_SECS))
+                .read_timeout(std::time::Duration::from_secs(READ_TIMEOUT_SECS))
                 .redirect(redirect_policy())
                 .dns_resolver(Arc::new(GuardResolve))
                 .build()
@@ -309,7 +323,10 @@ pub async fn proxy_fetch(
     if let Some(b) = body {
         req = req.body(b);
     }
-    let res = req.send().await.map_err(|e| format!("ag hatasi: {e}"))?;
+    let res = req
+        .send()
+        .await
+        .map_err(|e| format!("ag hatasi: {}", error_chain(&e)))?;
 
     let status = res.status().as_u16();
     let mut hdrs = serde_json::Map::new();
@@ -332,7 +349,10 @@ pub async fn proxy_fetch(
         if cancel.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let bytes = item.map_err(|e| format!("ag hatasi: {e}"))?;
+        // Akış başladıktan sonra kopan/gövdesi bozulan bağlantı: frontend bunu
+        // `mid-stream` olarak etiketler. (Eskiden burada da `ag hatasi:` vardı ve
+        // kaynak zinciri kayboluyordu.)
+        let bytes = item.map_err(|e| format!("akış hatası: {}", error_chain(&e)))?;
         total_bytes += bytes.len();
         if total_bytes > MAX_RESPONSE_BYTES {
             let _ =
@@ -376,6 +396,19 @@ mod tests {
         assert!(check_url("file:///etc/passwd").is_err());
         assert!(check_url("data:text/plain,x").is_err());
         assert!(check_url("").is_err());
+    }
+
+    /// SSE akışı için toplam istek timeout'u KONMAZ (2 dakikayı aşan cevaplar
+    /// yarıda kesiliyordu); yalnızca bağlantı ve chunk-arası boşluk sınırlanır.
+    #[test]
+    fn sse_icin_toplam_timeout_yok() {
+        let source = include_str!("proxy.rs");
+        // Test kendi metnini eşlemesin diye iğne parçalardan kurulur.
+        let total_timeout_call = format!(".timeout({}", "std::time::Duration::from_secs(REQUEST_");
+        assert!(!source.contains(&total_timeout_call));
+        assert!(source
+            .contains(".connect_timeout(std::time::Duration::from_secs(CONNECT_TIMEOUT_SECS))"));
+        assert!(source.contains(".read_timeout(std::time::Duration::from_secs(READ_TIMEOUT_SECS))"));
     }
 
     #[test]

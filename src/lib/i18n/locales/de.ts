@@ -544,6 +544,9 @@ export const de: Record<TranslationKey, Message> = {
   'settings.mcp.note':
     'Werkzeuge gelangen als mcp:server:werkzeug zum Agenten und fragen immer nach Freigabe. Geheimnisse werden nach Möglichkeit im Schlüsselbund des Betriebssystems gespeichert.',
   'settings.mcp.empty': 'noch keine Server — unten hinzufügen.',
+  'settings.mcp.timeout': 'MCP-Anfrage-Timeout (Sekunden)',
+  'settings.mcp.timeoutNote':
+    'Fortschrittsmeldungen setzen den Timer zurück; Gesamtlimit 10 Minuten. Bereich: 5–600 Sekunden.',
   'settings.mcp.add': '+ Server hinzufügen',
   'settings.mcp.name': 'Servername',
   'settings.mcp.active': 'aktiv',

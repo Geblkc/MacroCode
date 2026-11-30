@@ -113,6 +113,7 @@ function blankDraft(): Draft {
     mcps: [],
     customAllowList: [],
     execTimeoutMs: 300_000,
+    mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,
     auditEnabled: true,
     // Store varsayılanlarıyla aynı: yüksek kontrast + Inter arayüz fontu açık.
@@ -194,6 +195,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     next.cachePrompts = s.cachePrompts;
     next.customAllowList = [...s.customAllowList];
     next.execTimeoutMs = s.execTimeoutMs;
+    next.mcpTimeoutMs = s.mcpTimeoutMs;
     next.agentMaxSteps = s.agentMaxSteps;
     next.auditEnabled = s.auditEnabled;
     next.contrast = s.contrast;
@@ -756,6 +758,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setCachePrompts(draft.cachePrompts);
     s.setCustomAllowList(draft.customAllowList);
     s.setExecTimeoutMs(draft.execTimeoutMs);
+    s.setMcpTimeoutMs(draft.mcpTimeoutMs);
     s.setAgentMaxSteps(draft.agentMaxSteps);
     s.setAuditEnabled(draft.auditEnabled);
     s.setContrast(draft.contrast);
@@ -1046,6 +1049,8 @@ export default function SettingsModal({ open, onClose }: Props) {
               <TabPanel id="mcp" active={tab === 'mcp'}>
                 <McpTab
                   mcps={draft.mcps}
+                  mcpTimeoutMs={draft.mcpTimeoutMs}
+                  onPatch={patch}
                   onPatchMcp={patchMcp}
                   onAddMcp={addMcp}
                   onRemoveMcp={removeMcp}

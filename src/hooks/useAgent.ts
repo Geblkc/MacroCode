@@ -640,7 +640,12 @@ export function useAgent() {
 
       try {
         // Faz 5: MCP bağlamı + araçları (düşen sunucu sessizce atlanır).
-        configureMcp({ servers: settings.mcpServers, secrets: settings.mcpSecrets, root: ws.root });
+        configureMcp({
+          servers: settings.mcpServers,
+          secrets: settings.mcpSecrets,
+          root: ws.root,
+          timeoutMs: settings.mcpTimeoutMs,
+        });
         let extraTools: ToolDefinition[] = [];
         try {
           extraTools = await mcpToolsForAgent();
@@ -1136,6 +1141,7 @@ export function useAgent() {
             servers: settings.mcpServers,
             secrets: settings.mcpSecrets,
             root: ws.root,
+            timeoutMs: settings.mcpTimeoutMs,
           });
           extraTools = await mcpToolsForAgent();
         } catch {

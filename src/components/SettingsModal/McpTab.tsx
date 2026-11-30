@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useT } from '../../lib/i18n';
 import Switch from '../Switch';
 import { Icon } from '../icons';
-import type { McpDiscovery, McpDraft } from './types';
+import type { Draft, McpDiscovery, McpDraft } from './types';
 import { maskEnvText } from './types';
 
 interface Props {
   mcps: McpDraft[];
+  mcpTimeoutMs: number;
+  onPatch: (p: Partial<Draft>) => void;
   onPatchMcp: (key: string, p: Partial<McpDraft>) => void;
   onAddMcp: () => void;
   onRemoveMcp: (key: string) => void;
@@ -27,6 +29,23 @@ export default function McpTab(props: Props) {
     <div>
       <div className="modal-section-title">{t('settings.mcp.section')}</div>
       <div className="field-note mb-2">{t('settings.mcp.note')}</div>
+      <div className="field">
+        <label className="field-label">{t('settings.mcp.timeout')}</label>
+        <input
+          className="input"
+          type="number"
+          min={5}
+          max={600}
+          step={5}
+          value={Math.round(props.mcpTimeoutMs / 1000)}
+          onChange={(e) =>
+            props.onPatch({
+              mcpTimeoutMs: Math.max(5, Math.min(600, Number(e.target.value) || 120)) * 1000,
+            })
+          }
+        />
+        <span className="field-note">{t('settings.mcp.timeoutNote')}</span>
+      </div>
       {live.length === 0 && <div className="field-note">{t('settings.mcp.empty')}</div>}
       {live.map((c) => {
         const info = props.discovered[c.key];

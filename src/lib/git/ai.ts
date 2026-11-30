@@ -7,7 +7,7 @@
  */
 import { getProvider, getProviderForModel, resolveModels } from '../providers';
 import { DEFAULT_OLLAMA_URL } from '../providers/ollama';
-import { withRetry } from '../providers/common';
+import { streamWithRetryText } from '../providers/common';
 import { providerNeedsKey, useSettingsStore } from '../../store/settings';
 import { t } from '../i18n/core';
 import { COMMIT_SYSTEM_PROMPT, normalizeCommitMessage } from './commitMessage';
@@ -25,17 +25,15 @@ export async function generateCommitMessage(prompt: string): Promise<string> {
   }
 
   const override = s.baseUrlOverride[provider]?.trim();
-  let out = '';
-  await withRetry(
-    () =>
+  // Akış ortası kopan denemenin kısmi mesajı retry'da tekrar yazılmasın.
+  const out = await streamWithRetryText(
+    (onChunk) =>
       getProvider(provider).stream({
         apiKey,
         model,
         systemPrompt: COMMIT_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: prompt }],
-        onChunk: (c) => {
-          if (c.text) out += c.text;
-        },
+        onChunk,
         ...(override ? { baseUrl: override } : {}),
         registry: resolveModels(s.customModels),
       }),

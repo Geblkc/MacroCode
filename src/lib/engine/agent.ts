@@ -514,6 +514,7 @@ async function streamOneTurn(
     deps.onAttemptRollback?.(s.ui);
   };
   const runAttempt = async () => {
+    const startedAt = Date.now();
     try {
       return await runStream();
     } catch (e) {
@@ -523,7 +524,11 @@ async function streamOneTurn(
           model: deps.model,
           phase: e instanceof NetworkStreamError ? e.phase : 'before-response',
           hadContent: moved,
+          // Teşhis: bağlantının ne kadar süre ayakta kaldığı (120 sn'lik
+          // proxy timeout'u gibi uygulama kaynaklı kesmeleri ağdan ayırır).
+          elapsedMs: Date.now() - startedAt,
           error: e instanceof Error ? e.message : String(e),
+          ...(e instanceof NetworkStreamError && e.causeMessage ? { cause: e.causeMessage } : {}),
         });
       }
       throw e;

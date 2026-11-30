@@ -7,6 +7,7 @@ import {
   httpErrorMessage,
   isInsufficientBalanceMessage,
   isNetworkError,
+  streamWithRetryText,
   throwIfHttpError,
 } from './common';
 import { setLocale } from '../i18n/core';
@@ -196,5 +197,71 @@ describe('feedSSELines — ağ hatası sınıflandırması', () => {
     expect(isNetworkError(new DOMException('aborted', 'AbortError'))).toBe(false);
     expect(isNetworkError(new Error('x'))).toBe(false);
     expect(isNetworkError(new ProviderError('x', 500))).toBe(false);
+  });
+});
+
+describe('streamWithRetryText — deneme başına tampon', () => {
+  it('akış ortası kopan denemenin kısmi metni yeni denemeye taşınmaz', async () => {
+    let attempt = 0;
+    const out = await streamWithRetryText(
+      async (onChunk) => {
+        attempt++;
+        if (attempt === 1) {
+          onChunk({ text: 'yarım ', done: false });
+          throw new NetworkStreamError('connection reset', 'mid-stream');
+        }
+        onChunk({ text: 'tam cevap', done: false });
+      },
+      { retries: 2, sleepImpl: async () => {} },
+    );
+    expect(out).toBe('tam cevap');
+    expect(attempt).toBe(2);
+  });
+
+  it('tüm denemeler başarısızsa hata fırlar', async () => {
+    const err = await streamWithRetryText(
+      async (onChunk) => {
+        onChunk({ text: 'kısmi', done: false });
+        throw new NetworkStreamError('reset', 'mid-stream');
+      },
+      { retries: 1, sleepImpl: async () => {} },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkStreamError);
+  });
+});
+
+describe('feedSSELines — boşta kalma zaman aşımı', () => {
+  it('bayt gelmezse verilen eşikte mid-stream NetworkStreamError atar', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start() {
+        // Hiç veri yok, akış açık kalıyor (half-open bağlantı).
+      },
+    });
+    const err = await feedSSELines(body, () => {}, undefined, 20).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkStreamError);
+    expect((err as NetworkStreamError).phase).toBe('mid-stream');
+    expect((err as Error).message).toContain('veri almadı');
+  });
+
+  it('veri akarken sayaç sıfırlanır, erken kesilmez', async () => {
+    const seen: string[] = [];
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(enc.encode('data: {"n":1}\n'));
+        await new Promise((r) => setTimeout(r, 25));
+        controller.enqueue(enc.encode('data: {"n":2}\n'));
+        controller.close();
+      },
+    });
+    await feedSSELines(
+      body,
+      (p) => {
+        seen.push(p);
+      },
+      undefined,
+      60,
+    );
+    expect(seen).toEqual(['{"n":1}', '{"n":2}']);
   });
 });

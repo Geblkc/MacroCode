@@ -288,7 +288,7 @@ MacroCode/
 │   │   │   └── tools/{fs,patch,shell,write,todo}.ts  # Rust komutlarına invoke köprüleri (todo saf/yerele; shell toolExec approved+extraAllow bayrağı, Y2)
 │   │   └── providers/
 │   │       ├── index.ts         # PROVIDER_DEFS/IDS, PROVIDERS, ALL_MODELS, capability lookup, suggestProvider, REMOVED_MODEL_MAP
-│   │       ├── common.ts        # AIProvider arayüzü, feedSSELines, ProviderError, formatProviderError, TokenUsage, mergeUsage/sumUsage, systemTextOf/withoutSystemMessages
+│   │       ├── common.ts        # AIProvider arayüzü, feedSSELines (+idle watchdog), SSE_IDLE_TIMEOUT_MS, withRetry/streamWithRetryText, ProviderError, formatProviderError, TokenUsage, mergeUsage/sumUsage, systemTextOf/withoutSystemMessages
 │   │       ├── promptCache.ts   # Faz 11: cache_control (Anthropic) + prompt_cache_key (OpenAI-uyumlu) + eşik kuralları
 │   │       ├── openaiCompatible.ts  # openai/openrouter/deepseek/xai fabrika (+ ayar baseUrl override)
 │   │       ├── custom.ts        # Özel uç: makeEndpointId/parseEndpointModels/buildCustomProvider (kayıtsız, sohbetlik)
@@ -703,12 +703,16 @@ interface AIProvider {
 `isNetworkError(e)` retry kararında kullanılır (AbortError/ProviderError için `false`).
 `TokenUsage` negatif/NaN'ı 0'lar, ikisi de 0 ise `undefined` döner.
 
-### 7.2 `feedSSELines(body, onPayload, signal)` — Tek SSE Okuyucu
+### 7.2 `feedSSELines(body, onPayload, signal, idleTimeoutMs?)` — Tek SSE Okuyucu
 
 - `data: {...}` (OpenAI/Gemini/Anthropic) **ve** çıplak `{...}` (Ollama) satırları kabul edilir.
 - `:` yorum, `event:`, boş satırlar **atlanır**. `data: [DONE]` → durur.
 - `onPayload` `true` dönerse durur (Ollama `done:true`).
-- Abort → `reader.cancel()` + döngü kırar; `finally` listener temizler + `releaseLock()`.
+- Abort → `reader.cancel()` + döngü kırar; `finally` listener/sayaç temizler + `releaseLock()`.
+- **Boşta kalma watchdog'u:** `SSE_IDLE_TIMEOUT_MS` (300 sn, Rust `READ_TIMEOUT_SECS`
+  ile aynı) boyunca bayt gelmezse `reader.cancel()` + `NetworkStreamError('mid-stream')`.
+  Toplam akış süresi sınırı yoktur; WebView fetch'in belirsiz kendi timeout'una
+  güvenilmez. `idleTimeoutMs = 0` testlerde devre dışı bırakır.
 - `reader.read()` hatası `signal.aborted` değilse `NetworkStreamError('mid-stream')` olur
   (ham TypeError değil) — sebep logda `causeMessage` olarak korunur.
 
@@ -737,9 +741,11 @@ UI tarafı `useAgent.ts::makeRunEventHandler` aynı görüntüyü store üzerind
 (`restoreMessageSnapshot`, `batcher.cancel()`, usage kuyruğu temizlenir). `ProviderError`
 (429/5xx) için eski kural korunur: kısmi çıktı varsa retry yapılmaz. Tüm denemeler
 başarısız olursa son kısmi çıktı ekranda kalır ve hata satırı yazılır.
-`logWarn('agent.stream.network', { provider, model, phase, hadContent, error })`
-`/log` komutuyla görülebilir (API anahtarları redakte edilir). Sohbet akışı
-(`useStream.ts`) aynı sözleşmeyi kullanır.
+`logWarn('agent.stream.network', { provider, model, phase, hadContent, elapsedMs, error, cause })`
+`/log` komutuyla görülebilir (API anahtarları redakte edilir). `elapsedMs` uygulama
+kaynaklı kesmeleri (ör. eski proxy toplam timeout'u) ağ kopmalarından ayırır;
+`cause` Rust/SSE source zincirini taşır. Sohbet akışı (`useStream.ts`) aynı
+sözleşmeyi kullanır.
 
 ### 7.4 Sağlayıcılar
 
@@ -938,6 +944,9 @@ const { sendAgent } = useAgent();
   çağrılarına aktarılır.
 - Retry: `withRetry` (yalnızca 429/≥500 + `TypeError`, 400/401/abort asla; baseMs*2^attempt+jitter,
   tavan 4000ms) `useStream` + agent `streamOneTurn` tek noktasından sarar; `fallbackModel` korunur.
+  Metin toplayan yardımcı çağrılar (özetleyici, AI commit mesajı) **`streamWithRetryText`**
+  kullanır: her deneme kendi tamponunu yazar, başarısız denemenin kısmi metni
+  bir sonraki denemeye taşınmaz (aksi halde özet/mesaj iki kez yazılırdı).
 - **Faz 9 (P9.1–P9.4) — repo bağlamı:** agent'ın system prompt'una `[proje]` bloğu
   eklenir: (a) **harita** — dosya listesi (öncelik sırası: package.json → README → src/ →
   src-tauri/src/ → diğerleri; modelin context penceresine göre ölçekli, tavan 8k karakter),
@@ -1464,11 +1473,30 @@ anahtar/token/JWT/URL-kimlik kalıplarını maskeler; `/log` kayıtları ve kal�
 - Faz 4 (K7): tool-use + vision + thinking destekler — gövde TS'de kurulur (`messages`/`tools`/`thinking`/`temperature`/`top_p` geçirilir), Rust saf proxy'dir. Ayrıştırma saf `StreamAcc` birikimine bölünmüştür (fixture testli).
 - Hata: `Err("http {status}: {snippet}")` → frontend `ProviderError`'a çevirir.
   Bağlantı hatası `Err("ag hatasi: …")` (yanıt öncesi) veya `Err("akış hatası: …")` (SSE ortası) →
-  frontend `NetworkStreamError` + `phase` ile sınıflandırır.
+  frontend `NetworkStreamError` + `phase` ile sınıflandırır. Her iki mesaj da
+  `net_error::error_chain()` ile gerçek nedeni (`source()` zinciri) taşır.
 - Paylaşımlı `reqwest::Client` 10 sn **connect timeout** kullanır (toplam istek timeout'u yok — SSE uzun sürebilir). İlk `.send()` ağ hatasında 250 ms sonra bir kez yeniden denenir; hiçbir byte okunmadığı için güvenlidir.
 - SSE: `text_delta` → text; `thinking_delta` → reasoning; `signature_delta`+`tool_use`/`input_json_delta` → final `thinking`/`tool_calls` listeleri; `message_start/message_delta` usage → usage event; `type:error` → `Err`.
 - `max_tokens` parametrelidir (frontend `min(maxOutput,16384)` gönderir, verilmezse 4096).
   Kanal kapanırsa (abort) akış durur; bozuk SSE satırı atlanır (fetch yoluyla aynı tolerans).
+
+**13.3b `commands/proxy.rs` — `proxy_fetch` (CSP dışı sağlayıcılar)**
+
+- EVREN, özel uç (`customEndpoints`), `baseUrlOverride` (Azure vb.) ve uzak Ollama
+  gibi `connect-src` dışı hostlar buradan geçer; gövde `Channel` ile WebView'e akar.
+- **Timeout kuralı `stream.rs` ile aynıdır:** toplam istek timeout'u **yoktur**
+  (eskiden 120 sn vardı; uzun cevaplar yarıda `error decoding response body` ile
+  kesiliyordu). Yalnızca `connect_timeout` (10 sn) + `read_timeout` (300 sn)
+  uygulanır. reqwest `read_timeout` her okuma işlemine uygulandığı için hem ilk
+  yanıt başlığını beklemeyi hem de iki SSE chunk arası sessizliği kapsar.
+- Hata sözleşmesi: yanıt öncesi `ag hatasi:`, gövde okunurken `akış hatası:`.
+  Mesaj gerçek nedeni `source()` zinciriyle taşır (`→ operation timed out` gibi) —
+  `reqwest::Response::bytes_stream()` tüm gövde hatalarını `Kind::Decode`'a
+  sardığı için Display metni tek başına yanıltıcıdır. `commands/net_error.rs`
+  içindeki `error_chain()` hem `proxy.rs` hem `stream.rs` tarafından kullanılır.
+- `rustFetch.ts` meta geldikten sonraki hataları `NetworkStreamError('mid-stream')`,
+  öncesini `before-response` olarak etiketler; `{k:'error'}` olayı da aynı yoldan
+  okuyucuya taşınır (eskiden `else` dalında `undefined` metne düşüyordu).
 
 ### 13.4 `capabilities/default.json`
 
@@ -1586,7 +1614,7 @@ override'ı — düz renkler, gölge yokluğu, `--fs-2xs/--fs-xs` büyütme. Sis
 7. Uzak özel Ollama URL'leri CSP `connect-src`'ye takılabilir.
 8. Bağlam: `useAgent` son 200 mesaj (güvenlik üst sınırı) + gönderim öncesi token bütçesi (`budgetFor`) — aşımda otomatik compaction (Faz 2); özet `engine/compactionMemo.ts` hafızasında tutulur (her tur yeniden özetlenmez); `/compact` ile elle kalıcı özetleme.
 9. `/root|/files|/skill` dalları `App.tsx`'tedir; `/apply` aktif run'da `resolve` yoluna bağlıdır.
-10. MCP: havuz istemcileri 5 dk tool-cache'ler; düşen sunucu sessizce atlanır (uyarı satırı düşer). stdio cwd workspace-root ile jail'lenir.
+10. MCP: havuz istemcileri 5 dk tool-cache'ler; düşen sunucu sessizce atlanır (uyarı satırı düşer). stdio cwd workspace-root ile jail'lenir. **Aşama 2 zaman aşımı:** boşta kalma sınırı varsayılan 120 sn (`settings.mcpTimeoutMs`, 5–600 sn); sunucu `notifications/progress` gönderdikçe sayaç sıfırlanır (stdio satır döngüsü, HTTP SSE artımlı okuma). Ayrıca 10 dk'lık mutlak toplam sınır vardır — sonsuz progress akışı oturumu kilitleyemez. Rust `mcp_read` üst sınırı 600 sn'ye çıkarıldı.
 11. HTTP MCP origin'leri CSP `connect-src` derleme-anıdır — yeni origin elle eklenip yeniden derlenir (README). **Faz 7 A5:** HTTP transport artık `fetchFor` kullanır → CSP dışı origin'ler Rust `proxy_fetch` köprüsünden geçer (derleme gerekmez).
 12. Faz 6: `customAllowList` satırlarında `rm` geçersiz sayılır; `decideTool`/`isExecAllowed` ek tabloyu `extraAllow` parametresiyle alır (saf fonksiyon, store'a dokunmaz). Audit yazımı ateşle-bırak (`void ... .catch`), akışı durdurmaz.
 13. **Faz 7 A1:** `sql:allow-execute` capability'de ZORUNLUDUR — yoksa `audit_log`/`pending_approvals`/`sessions` yazılmaz. DB açılamazsa `sqlError()` boot'ta `!` uyarısı olarak gösterilir (sessiz kalıcılık düşüşü yok).
@@ -1600,7 +1628,7 @@ override'ı — düz renkler, gölge yokluğu, `--fs-2xs/--fs-xs` büyütme. Sis
 19b. **SQLite kilit düzeltmesi:** `tauri-plugin-sql` bağlantı havuzunda frontend'den ayrı `BEGIN`/`COMMIT` çağrıları gönderilmez; oturum snapshot'ı Rust `db_save_sessions` komutuyla tek transaction'da yazılır. Audit/usage/onay yazmaları `db.ts` içindeki FIFO kuyruğunda sıralanır, WAL modu açılır ve `SQLITE_BUSY` için kısa retry yapılır. Onay kuyruğu kilitliyse localStorage/bellek yedeğine düşer; agent akışı kesilmez.
 20. **Faz 9:** repo bağlamı system prompt'a **her istekte** gider (token maliyeti) → harita modelin context penceresine göre ölçeklidir (pencere × %2, tavan 8k karakter); anahtar dosya 2k, kalıcı not 4k karakter ile sınırlıdır. `.macrocode/context.md` 64KB'da durur (Rust tarafında sınır).
 21. **Faz 9:** `list_tree` yalnızca dosya listesi verir (göreli yol); bloklu dizinler, secret dosyalar ve 256KB üstü dosyalar Rust tarafından elenir.
-22. **Faz 10 O2:** `proxy_fetch` yalnızca http/https + izinli metot/başlık; link-local/metadata IP'leri (169.254/16, fe80::/10, 0.0.0.0/8, 100.64/10) engellenir (alan adı **çözülerek** denetlenir). LAN (`192.168.x`, `10.x`) ve `localhost` serbesttir (Ollama). Timeout 120 sn, yanıt sınırı 32 MB.
+22. **Faz 10 O2:** `proxy_fetch` yalnızca http/https + izinli metot/başlık; link-local/metadata IP'leri (169.254/16, fe80::/10, 0.0.0.0/8, 100.64/10) engellenir (alan adı **çözülerek** denetlenir). LAN (`192.168.x`, `10.x`) ve `localhost` serbesttir (Ollama). **Toplam istek timeout'u yoktur** (SSE uzun sürebilir); 10 sn connect + 300 sn read timeout (header/chunk-arası) vardır. Yanıt sınırı 32 MB.
 23. **Faz 10 D1:** Anahtarlar OS anahtar zincirinde (Windows Credential Manager / macOS Keychain / Linux Secret Service); 0.x `keys.json` değerleri açılışta taşınır ve dosya silinir. Zincir yoksa `keys.json` Unix'te `0600` (yalnızca sahibi okur) olarak geri dönüşüm sağlar. `keyring` çağrıları `spawn_blocking` ile çalıştırılır.
 23a. **Ajan yedekleri:** `apply_patch` yedekleri `.macrocode/backups/` altına `<id>_<sanitize>.bak` olarak yazılır. Boşluk/unicode `_`'ye çevrilir; `.bak` uzantısı sayesinde proje test/lint araçları yedeği kaynak sanmaz. Geri alma `manifest.json` üzerinden `safe_backup_name` + jail doğrulamasıyla yapılır.
 24. **Faz 10 D2c:** blok listeleri `engine/blocks.json`'dan gelir (TS import, Rust `include_str!`) → TS/Rust kayması imkânsız; sözleşme testi `tauri-config.test.ts`.
@@ -1734,7 +1762,7 @@ sistem Node'u yoksa `npm run build/test` böyle koşar.
 | Repo bağlamı | `engine/repoContext.ts` (harita/anahtar dosya/hafıza) + Rust `list_tree`/`memory_read`/`memory_append` + `/note` + `/context` |
 | Blok listeleri | `engine/blocks.json` (tek kaynak) + `policy.ts`/`context.ts` (TS) + `fs.rs` (Rust `include_str!`) |
 | Log/gözlemlenebilirlik | `lib/logger.ts` (`logInfo/logWarn/logError` + redaksiyon) + `/log` komutu |
-| Proxy sertleştirme | `commands/proxy.rs` (method/header/IP/timeout/boyut kısıtları) + `rustFetch.ts` |
+| Proxy sertleştirme | `commands/proxy.rs` (method/header/IP/timeout/boyut kısıtları) + `commands/net_error.rs` (hata zinciri; `stream.rs` de kullanır) + `rustFetch.ts` |
 | CI | `.github/workflows/ci.yml` (tsc+vitest+build+fmt+**clippy**+cargo test) + `scripts/smoke-test.sh` |
 | Dağıtım | `scripts/build-linux.sh` (deb/rpm/AppImage → `bundles/`) + `scripts/release.sh` (sürüm bump) + `.github/workflows/release.yml` (Linux+Windows+macOS → GitHub Release) + `docs/PACKAGING.md` |
 | Prompt cache | `providers/promptCache.ts` (eşik + işaretleme) + `anthropic.ts` (`cache_control`) + `openaiCompatible.ts` (`prompt_cache_key`) + ayar `cachePrompts` |

@@ -543,6 +543,9 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.mcp.note':
     'Les outils entrent dans l’agent sous la forme mcp:serveur:outil et demandent toujours une approbation. Les secrets sont conservés, si disponible, dans le trousseau du système d’exploitation.',
   'settings.mcp.empty': 'aucun serveur pour le moment — ajoutez-en un ci-dessous.',
+  'settings.mcp.timeout': 'Délai des requêtes MCP (secondes)',
+  'settings.mcp.timeoutNote':
+    'Les notifications de progression réinitialisent le compteur ; limite totale de 10 minutes. Plage : 5–600 secondes.',
   'settings.mcp.add': '+ ajouter un serveur',
   'settings.mcp.name': 'nom du serveur',
   'settings.mcp.active': 'actif',

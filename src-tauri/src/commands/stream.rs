@@ -5,6 +5,14 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::ipc::Channel;
 
+use super::net_error::error_chain;
+
+/// Bağlantı hızlı başarısız olmalı (erişilemez host 10 sn'de düşer).
+const CONNECT_TIMEOUT_SECS: u64 = 10;
+/// Header/chunkarası okuma üst sınırı — `proxy.rs` ile aynı değer. Toplam
+/// istek timeout'u KONMAZ; SSE uzun sürebilir.
+const READ_TIMEOUT_SECS: u64 = 300;
+
 /// Faz 4: istemciyi her istekte yeniden kurmak TLS el sıkışması ve bağlantı
 /// havuzunu çöpe atıyordu. Süreç boyunca tek istemci paylaşılır. Redirect
 /// hâlâ tamamen kapalı (x-api-key'in cross-host'a taşınmaması için).
@@ -17,7 +25,8 @@ fn anthropic_client() -> Result<&'static reqwest::Client, String> {
                 .redirect(reqwest::redirect::Policy::none())
                 // Takılı bir soket akışı sonsuza kadar beklemesin. Toplam
                 // istek timeout'u KONMAZ — SSE akışı uzun sürebilir.
-                .connect_timeout(Duration::from_secs(10))
+                .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
+                .read_timeout(Duration::from_secs(READ_TIMEOUT_SECS))
                 .build()
                 .map_err(|e| format!("istemci kurulamadı: {e}"))
         })
@@ -283,7 +292,7 @@ async fn send_anthropic(
         .json(body)
         .send()
         .await
-        .map_err(|e| format!("ag hatasi: {e}"))
+        .map_err(|e| format!("ag hatasi: {}", error_chain(&e)))
 }
 
 /// Anthropic SSE proxy: WebView CORS'una takilmamak icin istek Rust'tan cikar,
@@ -376,7 +385,7 @@ pub async fn stream_anthropic(
     while let Some(item) = stream.next().await {
         // Akış başladıktan sonra kopan bağlantı: frontend `mid-stream` olarak
         // etiketler ve kısmi çıktıyı geri alıp turu yeniden dener.
-        let bytes = item.map_err(|e| format!("akış hatası: {e}"))?;
+        let bytes = item.map_err(|e| format!("akış hatası: {}", error_chain(&e)))?;
         buf.push_str(&String::from_utf8_lossy(&bytes));
         while let Some(nl) = buf.find('\n') {
             let line: String = buf.drain(..=nl).collect();

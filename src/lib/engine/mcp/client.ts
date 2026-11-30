@@ -15,6 +15,7 @@ import {
   type McpServerInfo,
   type McpTool,
 } from './protocol';
+import { MCP_DEFAULT_IDLE_TIMEOUT_MS, mcpTotalTimeoutMs } from './timeouts';
 
 export interface McpTransport {
   /** Tek JSON-RPC mesajı gönderir (satır sonu transporta aittir). */
@@ -25,10 +26,11 @@ export interface McpTransport {
 }
 
 export interface McpClientOptions {
+  /** Boşta kalma zaman aşımı (ms); transport progress ile sıfırlar. */
   timeoutMs?: number;
+  /** Mutlak toplam sınır (ms); transport bağımsız güvenlik ağı. */
+  maxTotalMs?: number;
 }
-
-const DEFAULT_TIMEOUT_MS = 15_000;
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -49,8 +51,12 @@ export class McpClient {
     private readonly opts: McpClientOptions = {},
   ) {}
 
-  private get timeoutMs(): number {
-    return this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  private get idleTimeoutMs(): number {
+    return this.opts.timeoutMs ?? MCP_DEFAULT_IDLE_TIMEOUT_MS;
+  }
+
+  private get totalTimeoutMs(): number {
+    return this.opts.maxTotalMs ?? mcpTotalTimeoutMs(this.idleTimeoutMs);
   }
 
   private async roundTrip(method: string, params?: unknown): Promise<unknown> {
@@ -58,10 +64,12 @@ export class McpClient {
     const id = this.nextId++;
     await withTimeout(
       this.transport.send(JSON.stringify(createRequest(id, method, params))),
-      this.timeoutMs,
+      this.idleTimeoutMs,
       `${method} gönderme`,
     );
-    const raw = await withTimeout(this.transport.read(), this.timeoutMs, `${method} yanıt`);
+    // Boşta kalma sınırı transport içinde progress ile sıfırlanır; buradaki
+    // toplam sınır yalnızca transport'ın kendi sınırı yoksa devreye girer.
+    const raw = await withTimeout(this.transport.read(), this.totalTimeoutMs, `${method} yanıt`);
     return unwrapResponse(parseResponse(raw), id);
   }
 

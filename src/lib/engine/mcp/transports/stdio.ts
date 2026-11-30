@@ -2,9 +2,13 @@
  * Faz 5 — stdio MCP transport (Rust subprocess köprüsü).
  * WebView'da subprocess yok; satır-tabanlı JSON-RPC Rust üzerinden akar.
  * App çıkışında tüm child'lar öldürülür (RunEvent::Exit kancası lib.rs'te).
+ *
+ * Aşama 2: `notifications/progress` gelince boşta kalma sayacı sıfırlanır;
+ * toplam süre ayrıca sınırlıdır (sonsuz progress akışı oturumu kilitlemez).
  */
 import { invoke } from '@tauri-apps/api/core';
-import { McpError, parseResponse, isResponseLike } from '../protocol';
+import { McpError, parseResponse, isResponseLike, isProgressNotification } from '../protocol';
+import { mcpReadBudget, MCP_DEFAULT_IDLE_TIMEOUT_MS, mcpTotalTimeoutMs } from '../timeouts';
 import type { McpTransport } from '../client';
 
 export interface StdioTransportOptions {
@@ -14,29 +18,57 @@ export interface StdioTransportOptions {
   env?: Record<string, string>;
   /** Workspace kökü (cwd jail için). */
   root?: string;
+  /** Boşta kalma zaman aşımı (ms); progress bildirimi sıfırlar. */
   timeoutMs?: number;
+  /** Mutlak toplam sınır (ms). */
+  maxTotalMs?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 15_000;
-
-/** Yanıt-benzeri satıra kadar okur (bildirim satırları atlanır). */
-async function readResponse(procId: string, timeoutMs: number, startedAt: number): Promise<string> {
+/** Yanıt-benzeri satıra kadar okur; bildirim satırları atlanır. */
+async function readResponse(
+  procId: string,
+  idleTimeoutMs: number,
+  totalTimeoutMs: number,
+): Promise<string> {
+  const totalStartedAt = Date.now();
+  let idleStartedAt = totalStartedAt;
   for (;;) {
-    const elapsed = Date.now() - startedAt;
-    if (elapsed >= timeoutMs) throw new McpError('mcp: stdio yanıt zaman aşımı');
-    const line = await invoke<string>('mcp_read', { id: procId, timeoutMs: timeoutMs - elapsed });
+    const budget = mcpReadBudget(
+      Date.now(),
+      idleStartedAt,
+      totalStartedAt,
+      idleTimeoutMs,
+      totalTimeoutMs,
+    );
+    if ('expired' in budget) {
+      throw new McpError(
+        budget.expired === 'total'
+          ? 'mcp: stdio toplam zaman aşımı'
+          : 'mcp: stdio yanıt zaman aşımı',
+      );
+    }
+    const line = await invoke<string>('mcp_read', {
+      id: procId,
+      timeoutMs: budget.budgetMs,
+    });
     const t = line.trim();
     if (!t) continue;
     try {
       const v = JSON.parse(t) as { id?: unknown; method?: unknown };
+      // İlerleme: boşta kalma sayacını sıfırla, okumaya devam et.
+      if (isProgressNotification(v)) {
+        idleStartedAt = Date.now();
+        continue;
+      }
       // id karışması kapatılır: sunucu İSTEĞİ (id + method) yanıt değildir;
       // desteklenmeyen istekler sessizce atlanır (tools/call yanıtı id eşleşmeli).
       if (isResponseLike(v)) {
         parseResponse(t);
         return t;
       }
-      // Bildirim satırı → atla, okumaya devam.
-    } catch {
+      // Diğer bildirim satırı → atla, boşta kalma sayacını SIFIRLAMA.
+    } catch (e) {
+      if (e instanceof McpError) throw e;
       // Bozuk satır → atla.
     }
   }
@@ -45,7 +77,8 @@ async function readResponse(procId: string, timeoutMs: number, startedAt: number
 export function createStdioTransport(opts: StdioTransportOptions): McpTransport {
   let procId: string | null = null;
   let closed = false;
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const idleTimeoutMs = opts.timeoutMs ?? MCP_DEFAULT_IDLE_TIMEOUT_MS;
+  const totalTimeoutMs = opts.maxTotalMs ?? mcpTotalTimeoutMs(idleTimeoutMs);
 
   async function ensureSpawn(): Promise<string> {
     if (procId) return procId;
@@ -72,9 +105,8 @@ export function createStdioTransport(opts: StdioTransportOptions): McpTransport 
     },
     async read(): Promise<string> {
       const id = await ensureSpawn();
-      const startedAt = Date.now();
       try {
-        return await readResponse(id, timeoutMs, startedAt);
+        return await readResponse(id, idleTimeoutMs, totalTimeoutMs);
       } catch (e) {
         if (e instanceof McpError) throw e;
         throw new McpError(`mcp: okuma hatası: ${e instanceof Error ? e.message : String(e)}`);

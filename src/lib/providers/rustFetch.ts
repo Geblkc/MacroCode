@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { isTauri as isTauriRuntime } from '../tauri';
 import { t } from '../i18n/core';
+import { NetworkStreamError } from './common';
 
 /**
  * İş 2 — CSP `connect-src` bypass.
@@ -56,9 +57,24 @@ export function fetchFor(url: string, injected?: typeof fetch): typeof fetch {
 type ProxyEvent =
   | { k: 'meta'; status: number; headers: Record<string, string> }
   | { k: 'data'; text: string }
+  | { k: 'error'; error: string }
   | { k: 'done' };
 
 let nextRequestId = 1;
+
+/**
+ * Rust proxy hata metnini fazıyla etiketler.
+ *
+ * `proxy.rs` yanıt başlamadan önce `ag hatasi:`, gövde okunurken
+ * `akış hatası:` öneki gönderir; kaynak zinciri de mesajın içindedir.
+ * Meta alındıktan sonra gelen her hata akış ortasıdır: kısmi çıktı vardır ve
+ * tur yeniden denenebilir. Her durumda hata `NetworkStreamError` olur, böylece
+ * UI "bilinmeyen hata" yerine ağ mesajını ve doğru fazı gösterir.
+ */
+function proxyError(msg: string, hasMeta: boolean): Error {
+  const midStream = hasMeta || msg.startsWith('akış hatası:');
+  return new NetworkStreamError(msg, midStream ? 'mid-stream' : 'before-response', msg);
+}
 
 /** Basit async kuyruk (Rust Channel → ReadableStream köprüsü). */
 class EventQueue<T> {
@@ -135,6 +151,11 @@ async function rustFetchImpl(input: RequestInfo | URL, init?: RequestInit): Prom
     } else if (ev.k === 'done') {
       queue.close();
       resolveMeta();
+    } else if (ev.k === 'error') {
+      // Rust `k:error` (ör. boyut sınırı) — okuyucuya faz etiketli hata olarak
+      // ulaşsın; eskiden `else` dalına düşüp kuyruğa `undefined` yazıyordu.
+      queue.fail(proxyError(ev.error, ref.meta !== null));
+      resolveMeta();
     } else {
       queue.push(ev.text);
     }
@@ -148,7 +169,8 @@ async function rustFetchImpl(input: RequestInfo | URL, init?: RequestInit): Prom
     })
     .catch((e: unknown) => {
       const msg = e instanceof Error ? e.message : String(e);
-      queue.fail(new TypeError(msg));
+      // Meta geldiyse akış ortası, gelmediyse yanıt öncesi ağ hatasıdır.
+      queue.fail(proxyError(msg, ref.meta !== null));
       resolveMeta();
     });
 

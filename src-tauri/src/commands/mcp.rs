@@ -239,7 +239,9 @@ async fn write_inner(state: &McpState, id: &str, data: &str) -> Result<(), Strin
 }
 
 async fn read_inner(state: &McpState, id: &str, timeout_ms: Option<u64>) -> Result<String, String> {
-    let timeout = Duration::from_millis(timeout_ms.unwrap_or(15_000).clamp(100, 60_000));
+    // Aşama 2: TS tarafı boşta kalma (varsayılan 120 sn) + toplam (10 dk)
+    // bütçesini parça parça geçirir; üst sınırı 600 sn'ye çıkardık.
+    let timeout = Duration::from_millis(timeout_ms.unwrap_or(15_000).clamp(100, 600_000));
     let proc = state.get(id)?;
     let mut p = proc.lock().await;
     // O7 — satır boyutu sınırı: `take()` 1 MB'ı aşan akışı keser; sınırı

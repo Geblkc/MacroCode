@@ -208,3 +208,16 @@ describe('settings — canlı API kataloğu', () => {
     expect(useSettingsStore.getState().liveErrors.openai).toBeUndefined();
   });
 });
+
+describe('settings — MCP timeout', () => {
+  it('varsayılan 120 sn, aralık 5–600 sn', () => {
+    const s = useSettingsStore.getState();
+    s.setMcpTimeoutMs(0);
+    expect(useSettingsStore.getState().mcpTimeoutMs).toBe(120_000);
+    s.setMcpTimeoutMs(1_000);
+    expect(useSettingsStore.getState().mcpTimeoutMs).toBe(5_000);
+    s.setMcpTimeoutMs(9_000_000);
+    expect(useSettingsStore.getState().mcpTimeoutMs).toBe(600_000);
+    s.setMcpTimeoutMs(120_000);
+  });
+});

@@ -43,6 +43,31 @@ describe('Faz 5 — HTTP transport', () => {
     });
     await expect(t.send('{"jsonrpc":"2.0","id":1}')).rejects.toThrow(/http 500/);
   });
+
+  it('SSE progress bildiriminden sonra eşleşen yanıt alınır', async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(
+          enc.encode(
+            'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1}}\n\n',
+          ),
+        );
+        ctrl.enqueue(enc.encode('data: {"jsonrpc":"2.0","id":1,"result":{"done":true}}\n\n'));
+        ctrl.close();
+      },
+    });
+    const fetchImpl = vi.fn(async () => new Response(body, { status: 200 }));
+    const t = createHttpTransport({
+      url: 'https://ornek/mcp',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      timeoutMs: 50,
+      maxTotalMs: 200,
+    });
+    await t.send('{"jsonrpc":"2.0","id":1,"method":"tools/call"}');
+    expect(await t.read()).toContain('"done":true');
+    await t.close();
+  });
 });
 
 describe('Faz 7 A5 — MCP transport fetch seçimi (CSP bypass)', () => {

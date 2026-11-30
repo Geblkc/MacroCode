@@ -543,6 +543,9 @@ export const es: Record<TranslationKey, Message> = {
   'settings.mcp.note':
     'Las herramientas entran al agente como mcp:servidor:herramienta y siempre piden aprobación. Los secretos se guardan, si está disponible, en el llavero del sistema operativo.',
   'settings.mcp.empty': 'todavía no hay servidores: añade uno abajo.',
+  'settings.mcp.timeout': 'Tiempo de espera de solicitudes MCP (segundos)',
+  'settings.mcp.timeoutNote':
+    'Las notificaciones de progreso reinician el temporizador; límite total de 10 minutos. Rango: 5–600 segundos.',
   'settings.mcp.add': '+ añadir servidor',
   'settings.mcp.name': 'nombre del servidor',
   'settings.mcp.active': 'activo',

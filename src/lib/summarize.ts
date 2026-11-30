@@ -5,7 +5,7 @@
 import { getProvider, getProviderForModel, resolveModels } from './providers';
 import { providerNeedsKey } from '../store/settings';
 import { DEFAULT_OLLAMA_URL } from './providers/ollama';
-import { withRetry } from './providers/common';
+import { streamWithRetryText } from './providers/common';
 import type { ApiKeys, CustomModel, Model, Provider } from '../types';
 
 export interface SummarizerSnapshot {
@@ -62,17 +62,16 @@ export function buildSummarizerPrompt(transcript: string): string {
 /** Transcript'i özetleyen async fonksiyon üretir (compaction'a enjekte edilir). */
 export function makeSummarizeFn(cfg: SummarizerConfig): (transcript: string) => Promise<string> {
   return async (transcript: string) => {
-    let out = '';
-    await withRetry(
-      () =>
+    // Deneme başına tampon: akış ortası kopan ilk denemenin kısmi metni
+    // ikinci denemeye eklenmez (eski kodda özet iki kez yazılıyordu).
+    const out = await streamWithRetryText(
+      (onChunk) =>
         getProvider(cfg.provider).stream({
           apiKey: cfg.apiKey,
           model: cfg.model,
           systemPrompt: SUMMARIZER_SYSTEM,
           messages: [{ role: 'user', content: buildSummarizerPrompt(transcript) }],
-          onChunk: (c) => {
-            if (c.text) out += c.text;
-          },
+          onChunk,
           ...(cfg.baseUrl ? { baseUrl: cfg.baseUrl } : {}),
           ...(cfg.registry ? { registry: cfg.registry } : {}),
         }),

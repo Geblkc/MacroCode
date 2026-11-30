@@ -87,6 +87,8 @@ export interface Draft {
   customAllowList: string[];
   /** P0.2: exec genel timeout üst sınırı (ms). */
   execTimeoutMs: number;
+  /** MCP boşta kalma timeout'u (ms); progress bildirimi sıfırlar. */
+  mcpTimeoutMs: number;
   /** Agent adım sınırı: 0 = sınırsız, 1–200 = güvenlik sönümü. */
   agentMaxSteps: number;
   auditEnabled: boolean;

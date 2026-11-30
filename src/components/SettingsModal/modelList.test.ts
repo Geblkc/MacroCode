@@ -37,6 +37,7 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     mcps: [],
     customAllowList: [],
     execTimeoutMs: 300_000,
+    mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,
     auditEnabled: true,
     contrast: 'high',

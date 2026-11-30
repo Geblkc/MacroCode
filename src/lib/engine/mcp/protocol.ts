@@ -78,6 +78,12 @@ export function isResponseLike(v: unknown): v is { id: unknown } {
   return !!v && typeof v === 'object' && 'id' in v && !('method' in v);
 }
 
+/** İlerleme bildirimi — boşta kalma zaman aşımını sıfırlar (Aşama 2). */
+export function isProgressNotification(v: unknown): boolean {
+  if (!v || typeof v !== 'object') return false;
+  return (v as { method?: unknown }).method === 'notifications/progress';
+}
+
 /** Ham metni JSON-RPC yanıtına çevirir; bozuksa McpError fırlatır. */
 export function parseResponse(text: string): JsonRpcResponse {
   let v: unknown;

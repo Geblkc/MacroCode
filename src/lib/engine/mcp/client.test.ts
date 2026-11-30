@@ -83,7 +83,7 @@ describe('Faz 5 — MCP istemcisi', () => {
       },
       async close(): Promise<void> {},
     };
-    const c = new McpClient(hanging, { timeoutMs: 20 });
+    const c = new McpClient(hanging, { timeoutMs: 20, maxTotalMs: 20 });
     await expect(c.listTools()).rejects.toThrow(/zaman aşımı/);
     await c.close();
     await expect(c.listTools()).rejects.toThrow(/kapalı/);

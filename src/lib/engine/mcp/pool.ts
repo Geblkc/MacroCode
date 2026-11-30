@@ -7,6 +7,7 @@ import { McpClient, type McpTransport } from './client';
 import { createHttpTransport } from './transports/http';
 import { createStdioTransport } from './transports/stdio';
 import { parseMcpName, toToolDefinitions } from './registry';
+import { MCP_DEFAULT_IDLE_TIMEOUT_MS, mcpTotalTimeoutMs } from './timeouts';
 import type { McpServerConfig } from '../../../types';
 import type { ToolCall, ToolDefinition } from '../types';
 
@@ -14,6 +15,8 @@ export interface McpContext {
   servers: McpServerConfig[];
   secrets: Record<string, Record<string, string>>;
   root?: string;
+  /** Boşta kalma zaman aşımı (ms); ayarlardan gelir, progress ile sıfırlanır. */
+  timeoutMs?: number;
 }
 
 interface PooledEntry {
@@ -55,7 +58,13 @@ function shortName(namespaced: string): string {
   return p ? p.tool : namespaced;
 }
 
+function mcpLimits(): { idleMs: number; totalMs: number } {
+  const idleMs = context.timeoutMs ?? MCP_DEFAULT_IDLE_TIMEOUT_MS;
+  return { idleMs, totalMs: mcpTotalTimeoutMs(idleMs) };
+}
+
 function transportFor(srv: McpServerConfig): McpTransport {
+  const { idleMs, totalMs } = mcpLimits();
   if (srv.transport === 'stdio') {
     return createStdioTransport({
       serverId: srv.id,
@@ -63,9 +72,11 @@ function transportFor(srv: McpServerConfig): McpTransport {
       args: srv.args ?? [],
       env: context.secrets[srv.id],
       root: context.root,
+      timeoutMs: idleMs,
+      maxTotalMs: totalMs,
     });
   }
-  return createHttpTransport({ url: srv.url ?? '' });
+  return createHttpTransport({ url: srv.url ?? '', timeoutMs: idleMs, maxTotalMs: totalMs });
 }
 
 function filterAllowed(srv: McpServerConfig, tools: ToolDefinition[]): ToolDefinition[] {
@@ -83,7 +94,11 @@ async function ensureListed(srv: McpServerConfig): Promise<PooledEntry> {
     pool.delete(srv.id);
     await cached.client.close().catch(() => {});
   }
-  const client = new McpClient(transportFor(srv));
+  const { idleMs, totalMs } = mcpLimits();
+  const client = new McpClient(transportFor(srv), {
+    timeoutMs: idleMs,
+    maxTotalMs: totalMs,
+  });
   try {
     await client.initialize();
     const tools = filterAllowed(srv, toToolDefinitions(srv.id, await client.listTools()));

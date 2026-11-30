@@ -532,6 +532,9 @@ export const tr = {
   'settings.mcp.note':
     'Araçlar mcp:sunucu:araç adıyla agent’a girer ve her zaman onay ister. Secret’lar mümkünse işletim sistemi anahtar zincirinde saklanır.',
   'settings.mcp.empty': 'henüz sunucu yok — aşağıdan ekle.',
+  'settings.mcp.timeout': 'MCP istek zaman aşımı (saniye)',
+  'settings.mcp.timeoutNote':
+    'Progress bildirimi gelince sayaç sıfırlanır; toplam sınır 10 dakikadır. Aralık: 5–600 saniye.',
   'settings.mcp.add': '+ sunucu ekle',
   'settings.mcp.name': 'sunucu adı',
   'settings.mcp.active': 'aktif',

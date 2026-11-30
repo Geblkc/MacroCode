@@ -4,6 +4,7 @@ pub mod fs;
 pub mod git;
 pub mod keystore;
 pub mod mcp;
+mod net_error;
 pub mod paths;
 mod proc_tree;
 pub mod proxy;

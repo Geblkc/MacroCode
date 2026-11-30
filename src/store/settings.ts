@@ -141,6 +141,8 @@ interface SettingsStore {
   customAllowList: string[];
   /** P0.2: exec için genel timeout üst sınırı (ms). */
   execTimeoutMs: number;
+  /** MCP istekleri için boşta kalma zaman aşımı (ms); progress sıfırlar. */
+  mcpTimeoutMs: number;
   /** Agent adım üst sınırı. `0` = sınırsız (varsayılan); 1–200 = güvenlik sönümü. */
   agentMaxSteps: number;
   /** Faz 6: denetim kaydı tutulsun mu (default true). */
@@ -211,6 +213,8 @@ interface SettingsStore {
   setCustomAllowList: (list: string[]) => void;
   /** P0.2: exec timeout üst sınırı (1 sn–600 sn aralığına kırpılır). */
   setExecTimeoutMs: (ms: number) => void;
+  /** MCP boşta kalma timeout'u (5 sn–600 sn aralığına kırpılır). */
+  setMcpTimeoutMs: (ms: number) => void;
   /** Agent adım sınırı (0 = sınırsız, 1–200 aralığına kırpılır). */
   setAgentMaxSteps: (n: number) => void;
   setAuditEnabled: (v: boolean) => void;
@@ -292,6 +296,7 @@ export const useSettingsStore = create<SettingsStore>()(
       mcpSecrets: {},
       customAllowList: [],
       execTimeoutMs: 300_000,
+      mcpTimeoutMs: 120_000,
       agentMaxSteps: 0,
       auditEnabled: true,
       // Görünüm varsayılanları: yüksek kontrast + Inter arayüz fontu AÇIK.
@@ -559,6 +564,11 @@ export const useSettingsStore = create<SettingsStore>()(
           execTimeoutMs: Math.max(1_000, Math.min(600_000, Math.round(ms || 300_000))),
         }),
 
+      setMcpTimeoutMs: (ms) =>
+        set({
+          mcpTimeoutMs: Math.max(5_000, Math.min(600_000, Math.round(ms || 120_000))),
+        }),
+
       setAgentMaxSteps: (n) =>
         set({ agentMaxSteps: Math.max(0, Math.min(200, Math.round(n || 0))) }),
 
@@ -717,6 +727,7 @@ export const useSettingsStore = create<SettingsStore>()(
               mcpSecrets: {},
               customAllowList: s.customAllowList,
               execTimeoutMs: s.execTimeoutMs,
+              mcpTimeoutMs: s.mcpTimeoutMs,
               agentMaxSteps: s.agentMaxSteps,
               auditEnabled: s.auditEnabled,
               contrast: s.contrast,

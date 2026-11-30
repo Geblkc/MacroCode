@@ -200,15 +200,26 @@ export async function throwIfHttpError(res: Response): Promise<void> {
 }
 
 /**
+ * WebView fetch ile okunan SSE akışlarında bayt gelmeden geçen süre üst sınırı.
+ * Rust taraftaki `READ_TIMEOUT_SECS` (proxy.rs / stream.rs) ile aynıdır: toplam
+ * istek timeout'u yoktur, yalnızca takılan akış kesilir. `0` → devre dışı.
+ */
+export const SSE_IDLE_TIMEOUT_MS = 300_000;
+
+/**
  * SSE / satir-bazli JSON akislarini okur.
  * - `data: {...}` satirlari (OpenAI/Gemini/Anthropic)
  * - Ciplak `{...}` satirlari (Ollama)
  * Her payload icin onPayload cagrilir; `true` donerse akis durur.
+ * `idleTimeoutMs` boyunca hiç bayt gelmezse `NetworkStreamError('mid-stream')`
+ * atılır (WebView fetch'in kendi belirsiz timeout'una güvenilmez). Toplam süre
+ * sınırı yoktur; yalnızca takılan akış kesilir.
  */
 export async function feedSSELines(
   body: ReadableStream<Uint8Array> | null,
   onPayload: (payload: string) => boolean | void,
   signal?: AbortSignal,
+  idleTimeoutMs = SSE_IDLE_TIMEOUT_MS,
 ): Promise<void> {
   if (!body) return;
   const reader = body.getReader();
@@ -219,6 +230,33 @@ export async function feedSSELines(
   signal?.addEventListener('abort', onAbort);
   let buf = '';
   let stopped = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleExpired = false;
+  const idleMessage = `akış ${Math.round(idleTimeoutMs / 1000)} sn boyunca veri almadı`;
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+  };
+  /** Boşta kalma sayaçlı okuma: veri gelince sıfırlanır, gelmezse akışı keser. */
+  const readWithIdle = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+    if (idleTimeoutMs <= 0) return reader.read();
+    idleExpired = false;
+    idleTimer = setTimeout(() => {
+      idleExpired = true;
+      // Bekleyen read()'i done:true ile çöz; finally'de releaseLock güvenli olsun.
+      void reader.cancel().catch(() => {});
+    }, idleTimeoutMs);
+    try {
+      const result = await reader.read();
+      if (idleExpired) throw new NetworkStreamError(idleMessage, 'mid-stream', idleMessage);
+      return result;
+    } catch (e) {
+      if (idleExpired) throw new NetworkStreamError(idleMessage, 'mid-stream', idleMessage);
+      throw e;
+    } finally {
+      clearIdleTimer();
+    }
+  };
 
   const pumpLine = (line: string) => {
     if (stopped) return;
@@ -240,7 +278,7 @@ export async function feedSSELines(
       if (signal?.aborted || stopped) break;
       let read: ReadableStreamReadResult<Uint8Array>;
       try {
-        read = await reader.read();
+        read = await readWithIdle();
       } catch (e) {
         // İptal zaten sessiz çıkış yoludur; ağ hatasını fazıyla etiketle.
         if (signal?.aborted) break;
@@ -269,8 +307,15 @@ export async function feedSSELines(
       for (const line of buf.split('\n')) pumpLine(line);
     }
   } finally {
+    clearIdleTimer();
     signal?.removeEventListener('abort', onAbort);
-    reader.releaseLock();
+    // Idle/abort sonrası bekleyen read varsa releaseLock() TypeError atabilir;
+    // temizlik hatası akış sonucunu bozmasın.
+    try {
+      reader.releaseLock();
+    } catch {
+      // zaten serbest bırakılmış / iptal edilmiş
+    }
   }
 }
 
@@ -531,6 +576,30 @@ function isRetryable(e: unknown): boolean {
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Akışlı bir isteği retry ile çalıştırır, yalnızca **başarılı** denemenin
+ * metnini döndürür.
+ *
+ * `summarize` / `git ai` gibi metin toplayıcı çağrılarda `out` dışarıda
+ * tutulursa akış ortası kopmada kısmi metin bir sonraki denemeye taşınır ve
+ * cevap iki kez yazılır. Agent/sohbet yollarındaki rollback'in sade karşılığı
+ * budur: her deneme kendi tamponunu kullanır, başarıya ulaşan tampon döner.
+ */
+export async function streamWithRetryText(
+  run: (onChunk: (chunk: StreamChunk) => void) => Promise<void>,
+  opts: RetryOptions = {},
+): Promise<string> {
+  let out = '';
+  await withRetry(async () => {
+    let attemptText = '';
+    await run((c) => {
+      if (c.text) attemptText += c.text;
+    });
+    out = attemptText;
+  }, opts);
+  return out;
+}
 
 export async function withRetry<T>(
   fn: (attempt: number) => Promise<T>,

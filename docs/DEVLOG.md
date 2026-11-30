@@ -2,12 +2,63 @@
 
 > Bu dosya, MacroCode projesinde **yapılan tüm işlemlerin tarihli kaydıdır**.
 > Güncel mimari için bkz. `ARCHITECTURE.md` (o dosya tarihsiz, sadece mevcut durumu anlatır).
-> Son güncelleme: 2026-11-29
+> Son güncelleme: 2026-11-30
 
 **Kural:** Koda dokunan her işlem buraya tarih + kapsam + doğrulama ile eklenir.
 `ARCHITECTURE.md`'ye sadece mimari sonucu yansıtılır.
 
 ---
+
+## 2026-11-30 — Ağ dayanıklılığı 2. tur (timeout'lar 300 sn, MCP boşta/toplam)
+
+- **Timeout tablosu güncellendi:** Rust SSE proxy'leri (`proxy.rs`, `stream.rs`)
+  toplam istek timeout'u kullanmıyor; `connect_timeout` 10 sn, `read_timeout`
+  **300 sn** (header/chunk-arası). MCP istekleri `settings.mcpTimeoutMs`
+  (varsayılan 120 sn, 5–600 sn) + 10 dk mutlak toplam sınır; progress
+  bildirimleri boşta sayacını sıfırlıyor (stdio + HTTP SSE). Rust `mcp_read`
+  üst sınırı 600 sn.
+- **Ortak hata zinciri:** `commands/net_error.rs` eklendi; `error_chain()`
+  `proxy.rs` ve `stream.rs` tarafından paylaşılıyor. Artık Anthropic yolunda
+  da `/log` "error decoding response body" yerine alt nedeni (`→ operation
+  timed out` vb.) gösteriyor. Test: `net_error.rs` (zincir + kırpma).
+- **WebView SSE watchdog:** `common.ts::feedSSELines` yeni 4. argüman
+  `idleTimeoutMs` (varsayılan `SSE_IDLE_TIMEOUT_MS` = 300 sn) aldı. Bayt
+  gelmeyen akış `reader.cancel()` + `NetworkStreamError('mid-stream')` ile
+  kesiliyor; toplam süre sınırı yok. Bu, CSP listesindeki OpenAI/Gemini/
+  DeepSeek/xAI/OpenRouter akışlarındaki belirsiz WebView timeout'una karşı
+  uygulama düzeyinde güvence sağlar. Test: `common.test.ts` (idle kesme,
+  veri akarken sayaç sıfırlanır).
+- **Retry metin kirliliği düzeltmesi:** `streamWithRetryText()` (`common.ts`)
+  her denemeye ayrı tampon kullanıyor; `summarize.ts` ve `git/ai.ts` artık
+  başarısız denemenin kısmi metnini sonraki denemeye taşımıyor. Test:
+  `common.test.ts` (rollback'li retry, tüm denemeler başarısız).
+- **Doğrulama:** aşağıdaki tam test/lint/build çıktısı.
+
+## 2026-11-30 — `proxy_fetch` SSE timeout düzeltmesi + proxy hata sınıflandırması
+
+- **Sorun:** EVREN (`evren/auto`) ile agent çalışırken rastgele "yanıt akarken
+  bağlantı koptu · yeniden bağlanılamadı" hatası. `/log`:
+  `agent.run.error {"provider":"evren","phase":"mid-stream","error":"ag hatasi:
+  error decoding response body"}`. Kök neden: `commands/proxy.rs` paylaşımlı
+  reqwest istemcisinde **toplam 120 sn `.timeout()`** vardı; 2 dakikayı aşan SSE
+  cevapları gövde okunurken kesiliyordu. `bytes_stream()` her gövde hatasını
+  `Kind::Decode` ile sardığı için gerçek neden (`operation timed out`) görünen
+  "error decoding response body" metninde kayboluyordu. `stream.rs` zaten toplam
+  timeout kullanmıyordu; proxy bu kuralla tutarsızdı.
+- **Rust (`proxy.rs`):** toplam `.timeout(120s)` kaldırıldı → `connect_timeout(10s)`
+  + `read_timeout(120s)` (iki chunk arası sessizlik) kondu. Yanıt öncesi hata
+  `ag hatasi:`, gövde ortası hata artık `akış hatası:` olarak etiketleniyor ve
+  her ikisi de `error_chain()` ile `source()` zincirini taşıyor. Doküman/regresyon
+  testleri eklendi (`hata_zinciri_alt_nedenleri_birlestirir`,
+  `sse_icin_toplam_timeout_yok`).
+- **TS (`rustFetch.ts`):** `{k:'error'}` proxy olayı artık işleniyor (eskiden
+  `else` dalına düşüp kuyruğa `undefined` metin yazıyordu); meta sonrası tüm
+  proxy hataları `NetworkStreamError('mid-stream')`, meta öncesi
+  `before-response` olarak sınıflanıyor. `agent.ts` log kaydına `elapsedMs` ve
+  `cause` eklendi (uygulama kaynaklı kesmeleri ağdan ayırmak için).
+- Test: `rustFetchErrors.test.ts` (meta sonrası `k:error`, `akış hatası:` invoke
+  reddi, meta öncesi hatalar).
+- **Doğrulama:** aşağıdaki tam test/lint/build çıktısı.
 
 ## 2026-11-29 — v1.2.4 sürüm hazırlığı
 
