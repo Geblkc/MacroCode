@@ -9,6 +9,16 @@
 
 ---
 
+## 2026-11-30 — v1.2.5 sürüm hazırlığı
+
+- Sürüm `1.2.4` → `1.2.5`: `package.json`, `package-lock.json`,
+  `src-tauri/Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json`.
+- Yayın notları `docs/releases/v1.2.5.md`, `CHANGELOG.md` girdisi eklendi.
+  Güvenlik denetim raporu ve agent modu inceleme notu repoya alınmadı.
+- Doğrulama: `npm test` 932/932 (100 dosya), `cargo test --all-features`
+  156/156, `tsc`, `lint`, `format:check`, `build`, `cargo fmt --check`,
+  `cargo clippy --lib -- -D warnings`, `check:secrets` temiz.
+
 ## 2026-11-30 — Ağ dayanıklılığı 2. tur (timeout'lar 300 sn, MCP boşta/toplam)
 
 - **Timeout tablosu güncellendi:** Rust SSE proxy'leri (`proxy.rs`, `stream.rs`)

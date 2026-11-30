@@ -2,6 +2,23 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.2.5] — 2026-11-30
+
+Full notes: [`docs/releases/v1.2.5.md`](docs/releases/v1.2.5.md).
+
+### Changed
+- SSE proxies use connect (10 s) and inter-chunk read (300 s) timeouts instead
+  of an overall request timeout; MCP has configurable idle (5–600 s) and
+  absolute (10 min) limits with progress-based idle resets.
+- Retry buffers are isolated per attempt in summarize and Git AI.
+
+### Fixed
+- Proxy errors keep their causal chain and are classified as pre-response or
+  mid-stream; `/log` shows the root cause instead of a decode message.
+- A WebView SSE idle watchdog cancels stalled streams; proxy `{k:'error'}`
+  events no longer queue undefined text.
+- Agent logs include elapsed time and cause for network failures.
+
 ## [1.2.4] — 2026-11-29
 
 Full notes: [`docs/releases/v1.2.4.md`](docs/releases/v1.2.4.md). Versions
