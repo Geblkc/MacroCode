@@ -10,6 +10,7 @@ import './styles/global.css';
 import './styles/high-contrast.css';
 import './styles/shell.css';
 import './styles/message.css';
+import './styles/turn.css';
 import './styles/markdown.css';
 import './styles/agent.css';
 import './styles/settings.css';

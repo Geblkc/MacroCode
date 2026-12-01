@@ -462,3 +462,12 @@
 .sb-context.open .sb-context-count {
   color: var(--accent);
 }
+
+/* ── Durum çubuğu Oturum geçmişi rozeti ── */
+
+.sb-history {
+  gap: 5px;
+}
+.sb-history.open {
+  color: var(--accent);
+}

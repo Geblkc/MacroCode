@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MessageLine from './MessageLine';
-import ToolCallCard from './ToolCallCard';
 import ApprovalCard from './ApprovalCard';
 import TaskPanel from './TaskPanel';
 import Welcome from './Welcome';
+import AgentTurn from './agent/AgentTurn';
+import TaskHeader from './agent/TaskHeader';
+import ToolStream from './agent/ToolStream';
+import DiffCard from './agent/DiffCard';
+import CheckpointBar from './agent/CheckpointBar';
 import type { ExtraLine, Message, Session, TerminalLine, ToolEvent } from '../types';
 import { createTimelineModel } from '../lib/timelineModel';
+import { buildTurns, parsePatchPreview, parseSnapshotRef, toolsOf } from '../lib/turns';
+import type { SnapshotRef } from '../lib/turns';
 import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib/engine/policy';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
+import { getModel } from '../lib/providers';
 import { deriveTodoState } from '../lib/engine/tools/todo';
 import { findHits, stepHit } from '../lib/search';
 import { useCopy } from '../hooks/useCopy';
@@ -43,6 +50,12 @@ interface Props {
   onFocusInput?: () => void;
   /** Ayarlar modalı açıkken Ctrl+F devre dışı (varsayılan: etkin). */
   searchEnabled?: boolean;
+  /** Faz 3: "Geri al" → son yamayı geri alır (App köprüsü). */
+  onUndoPatch?: () => void;
+  /** Faz 3: "İncele" → dock'ta Changes sekmesi (App/store köprüsü). */
+  onInspectChanges?: () => void;
+  /** Faz 3: snapshot geri yükleme (App onay akışından geçer). */
+  onRestoreSnapshot?: (id: string) => void;
 }
 
 interface ViewLine {
@@ -60,6 +73,11 @@ interface ViewLine {
   retry?: () => void;
   /** /help grup başlığı gibi vurgulu satırlar. */
   emphasis?: boolean;
+  /**
+   * Faz 3: mesajın gerçek token kullanımı (turn altlığında gösterilir).
+   * Yalnız assistant mesajlarında dolar.
+   */
+  usage?: { input: number; output: number; total: number };
 }
 
 /**
@@ -146,6 +164,15 @@ function toViewLine(
     isStreaming: streaming && isLast && isAssistant && m.content !== '',
     thinking: streaming && isLast && isAssistant && m.content === '',
     meta,
+    ...(isAssistant && m.tokens
+      ? {
+          usage: {
+            input: m.tokens.input ?? 0,
+            output: m.tokens.output ?? 0,
+            total: (m.tokens.input ?? 0) + (m.tokens.output ?? 0) + (m.tokens.reasoning ?? 0),
+          },
+        }
+      : {}),
   };
 }
 
@@ -164,6 +191,9 @@ export default function Terminal({
   showTimestamps,
   onFocusInput,
   searchEnabled = true,
+  onUndoPatch,
+  onInspectChanges,
+  onRestoreSnapshot,
 }: Props) {
   const t = useT();
   /**
@@ -177,6 +207,7 @@ export default function Terminal({
   /** Kullanıcının ek shell komutları (izin listesi) — "izin listesinde değil"
    *  uyarısını doğru hesaplamak için gerekir. */
   const customAllowList = useSettingsStore((s) => s.customAllowList);
+  const customModels = useSettingsStore((s) => s.customModels);
   const extraAllow = useMemo(() => parseCustomAllowList(customAllowList), [customAllowList]);
   /** Onay bekleyen araç id'leri — kart "çalışıyor" gibi görünmesin. */
   const pendingIds = useMemo(
@@ -440,6 +471,68 @@ export default function Terminal({
   const isEmpty =
     !!session && view.length === 0 && (pending ?? []).length === 0 && todoItems.length === 0;
 
+  // ── Faz 3 — turn gruplama (saf motor) ──
+  // Görünüm satırları konuşma turlarına bölünür; içerik/memo/arama bozulmaz.
+  const turns = useMemo(() => buildTurns(view), [view]);
+
+  /** Açık araç kartı (kompakt satıra tıklanınca tam kart açılır). */
+  const [expandedToolId, setExpandedToolId] = useState<string | null>(null);
+  const toggleTool = useCallback((id: string) => {
+    setExpandedToolId((prev) => (prev === id ? null : id));
+  }, []);
+  // Oturum değişince açık kart sıfırlanır (eski oturumun aracı görünmesin).
+  useEffect(() => {
+    setExpandedToolId(null);
+  }, [session?.id]);
+
+  // ── Faz 3 — gerçek veriden diff / checkpoint ──
+  // Kartlar uydurulmaz: yalnız son araç çıktısı ayrıştırılabilirse çizilir.
+  const lastTurnExtra = useMemo(() => {
+    const last = turns[turns.length - 1];
+    if (!last) return null;
+    const tools = toolsOf(last);
+    for (let i = tools.length - 1; i >= 0; i--) {
+      const tool = tools[i].tool;
+      if (tool?.output) return tool;
+    }
+    return null;
+  }, [turns]);
+
+  const diffPreview = useMemo(() => {
+    const tool = lastTurnExtra;
+    if (!tool) return null;
+    if (tool.name !== 'propose_patch' && tool.name !== 'edit_file') return null;
+    return parsePatchPreview(tool.output ?? '');
+  }, [lastTurnExtra]);
+
+  const snapshotRef = useMemo<SnapshotRef | null>(() => {
+    const tool = lastTurnExtra;
+    if (!tool || tool.name !== 'create_snapshot') return null;
+    return parseSnapshotRef(tool.output ?? '');
+  }, [lastTurnExtra]);
+
+  /**
+   * Checkpoint şeridi için bekleyen yama sayısı.
+   *
+   * Onay bekleyen `propose_patch`/`edit_file` çağrıları gerçek kuyruktan
+   * sayılır — prototipteki "2 onay bekliyor" ifadesi buradan gelir.
+   */
+  const pendingCountForCheckpoint = useMemo(
+    () =>
+      (pending ?? []).filter((p) => p.call.name === 'propose_patch' || p.call.name === 'edit_file')
+        .length,
+    [pending],
+  );
+
+  /**
+   * Kullanıcı avatarı baş harfleri.
+   *
+   * Uygulama yerel bir masaüstü uygulaması ve **kullanıcı hesabı yoktur**;
+   * oturum adı kullanıcı adı değildir. Bu yüzden uydurma baş harf üretilmez —
+   * avatar generic `user` ikonunu gösterir (`AgentTurn` karar verir).
+   */
+  const userInitials = '';
+
   return (
     <div className="terminal-wrap">
       <div className="terminal" ref={scrollRef} onScroll={onScroll}>
@@ -449,9 +542,6 @@ export default function Terminal({
           <div
             className={`terminal-view${cvEnabled && view.length >= CV_MIN_LINES ? ' terminal-view-cv' : ''}`}
             key={session?.id ?? 'none'}
-            role="log"
-            aria-live="polite"
-            aria-relevant="additions"
           >
             {!session && (
               <div className="msg msg-sys">
@@ -465,128 +555,237 @@ export default function Terminal({
               </div>
             )}
 
-            {view.map((l) => {
-              const marks = rowMarks(l.key);
-              return l.tool ? (
-                <div
-                  className={`msg msg-tool${marks ? ` ${marks}` : ''}`}
-                  data-line-key={l.key}
-                  key={l.key}
-                >
-                  <div className="gutter" aria-hidden="true">
-                    ▸
-                  </div>
-                  <div className="body-col">
-                    <ToolCallCard tool={l.tool} />
-                  </div>
-                  <div className="meta-col">{l.meta}</div>
-                </div>
-              ) : (
-                <MessageLine
-                  key={l.key}
-                  type={l.type}
-                  content={l.content}
-                  images={l.images}
-                  isStreaming={l.isStreaming}
-                  thinking={l.thinking}
-                  meta={l.meta}
-                  reasoning={l.reasoning}
-                  showThinking={showThinking}
-                  onCopy={copy}
-                  onRetry={l.retry}
-                  emphasis={l.emphasis}
-                  className={marks}
-                  dataLineKey={l.key}
-                />
-              );
-            })}
+            {/* Görev başlığı canlı bölge DIŞINDA: streaming sırasında her
+                deltada yeniden duyurulmaz (Faz 7 aria-live kuralı). */}
+            {session ? (
+              <TaskHeader
+                session={session}
+                pendingCount={(pending ?? []).length}
+                clockFormat={clockFormat}
+              />
+            ) : null}
 
-            {todoItems.length > 0 && (
-              <div className="msg msg-sys" key="todo-panel">
-                <div className="gutter" aria-hidden="true">
-                  ☑
-                </div>
-                <div className="body-col">
-                  <TaskPanel
-                    items={todoItems.map((t, i) => ({
-                      id: t.id,
-                      text: t.text,
-                      done: t.done,
-                      active: !t.done && todoItems.findIndex((x) => !x.done) === i,
-                    }))}
-                  />
-                </div>
-                <div className="meta-col" />
-              </div>
-            )}
+            <div role="log" aria-live="polite" aria-relevant="additions">
+              {turns.map((turn, turnIdx) => {
+                const marks = turn.segments
+                  .flatMap((seg) =>
+                    seg.kind === 'line' ? [seg.line.key] : seg.lines.map((l) => l.key),
+                  )
+                  .map((k) => rowMarks(k))
+                  .find(Boolean);
 
-            {(pending ?? []).length > 1 && (
-              <div className="msg msg-warn" key="pending-bulk-bar">
-                <div className="gutter" aria-hidden="true">
-                  ⚠
-                </div>
-                <div className="body-col approval-bulk-bar">
-                  <span className="muted">
-                    {t('approval.bulkHint', { count: (pending ?? []).length })}
-                  </span>
-                  <button className="btn btn-sm" onClick={onRejectAll}>
-                    {t('approval.rejectAll')}
-                  </button>
-                  <button className="btn btn-primary btn-sm" onClick={onApproveAll}>
-                    {t('approval.approveAll')}
-                  </button>
-                </div>
-              </div>
-            )}
+                // Turun metin gövdesi: kopyalama ve yeniden deneme buradan beslenir.
+                const primary = turn.segments.find((seg) => seg.kind === 'line');
+                const primaryLine = primary && primary.kind === 'line' ? primary.line : undefined;
+                const canCopy = !!primaryLine?.content?.trim();
+                const retryFn = turn.segments.find(
+                  (seg) => seg.kind === 'line' && seg.line.retry,
+                ) as { kind: 'line'; line: ViewLine } | undefined;
+                const onRetry = retryFn ? retryFn.line.retry : undefined;
 
-            {(pending ?? []).map((p) => {
-              // O1 (Faz 4): exec'te komut kırpmadan, cmd + args ayrı gösterilir;
-              // yapı gereği kod çalıştıran komutlarda açık uyarı satırı var.
-              const isExec = p.call.name === 'exec' || p.call.name === 'exec_readonly';
-              const eArgs = p.call.args ?? {};
-              const execCmd = typeof eArgs.cmd === 'string' ? eArgs.cmd : '';
-              const execArgList = Array.isArray(eArgs.args)
-                ? (eArgs.args as unknown[]).filter((a): a is string => typeof a === 'string')
-                : [];
-              const warning = isExec ? execApprovalWarning(execCmd, execArgList) : null;
-              // İzin listesinde olmayan komut: onay kartında uyarıyla görünür,
-              // kullanıcı onaylarsa çalıştırılır.
-              const unlisted = isExec ? !isExecAllowed(execCmd, execArgList, extraAllow) : false;
-              // L4: tam argüman görünürlüğü — 240 karakter kırpması kaldırıldı.
-              // Helper özet + tam gövdeyi üretir; kart uzun gövdeyi kullanıcı
-              // isterse genişletir (exec her zaman tam satır).
-              const detail = formatApprovalDetail(p.call);
-              return (
-                <div className="msg msg-warn" key={`pending-${p.id}`}>
-                  <div className="gutter" aria-hidden="true">
-                    !
-                  </div>
-                  <div className="body-col">
-                    <ApprovalCard
-                      callName={String(p.call.name)}
-                      detail={detail}
-                      warning={warning}
-                      unlisted={unlisted}
-                      // M1: kısayol ipucu yalnız tek bekleyende görünür
-                      // (Enter/Esc artık toplu işlem yapmıyor).
-                      showKeys={(pending ?? []).length === 1}
-                      onApprove={() => onApprove?.(p.id)}
-                      onReject={() => onReject?.(p.id)}
-                      onAlways={
-                        isExec && onAlwaysAllow
-                          ? // O7 düzeltmesi: yalnız komut adı DEĞİL, tam satır
-                            // (`git commit -m x`) allowlist'e yazılır. Eskiden
-                            // `execCmd` (örn. "git") yazılıyordu → tüm argümanlar
-                            // kalıcı olarak onaysız geçer oluyordu.
-                            () => onAlwaysAllow(detail.summary)
-                          : undefined
+                const isLastTurn = turnIdx === turns.length - 1;
+                const time = formatClock(turn.ts, clockFormat);
+
+                // Assistant turunda model görünen adı (gerçek oturum modeli).
+                const modelName =
+                  turn.role === 'assistant'
+                    ? (getModel(session?.model ?? '', customModels)?.name ?? session?.model ?? '')
+                    : undefined;
+
+                const footer = (() => {
+                  if (turn.role !== 'assistant') return undefined;
+                  const usage = turn.segments.reduce<{
+                    input: number;
+                    output: number;
+                    total: number;
+                  }>(
+                    (acc, seg) => {
+                      if (seg.kind !== 'line' || !seg.line.usage) return acc;
+                      return {
+                        input: acc.input + seg.line.usage.input,
+                        output: acc.output + seg.line.usage.output,
+                        total: acc.total + seg.line.usage.total,
+                      };
+                    },
+                    { input: 0, output: 0, total: 0 },
+                  );
+                  if (usage.total <= 0) return undefined;
+                  return (
+                    <div className="turn-foot">
+                      <div className="turn-usage">
+                        <span>
+                          <Icon name="spark" size="sm" />
+                          {t('turn.usage', { tokens: formatCount(usage.total) })}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })();
+
+                return (
+                  <AgentTurn
+                    key={turn.key}
+                    role={turn.role}
+                    time={time}
+                    modelName={modelName}
+                    avatarText={userInitials}
+                    className={marks}
+                    canCopy={canCopy}
+                    onCopy={canCopy && primaryLine ? () => copy(primaryLine.content) : undefined}
+                    onRetry={onRetry}
+                    footer={footer}
+                  >
+                    {turn.segments.map((seg) => {
+                      if (seg.kind === 'tools') {
+                        const toolEvents = seg.lines
+                          .map((l) => l.tool)
+                          .filter((x): x is ToolEvent => Boolean(x));
+                        return (
+                          <div key={seg.key} className="turn-tools">
+                            <ToolStream
+                              tools={toolEvents}
+                              expandedId={expandedToolId}
+                              onToggle={toggleTool}
+                            />
+                          </div>
+                        );
                       }
+
+                      const l = seg.line;
+                      const lineMarks = rowMarks(l.key);
+
+                      // NOT: araç satırları `buildTurns` tarafından her zaman
+                      // `tools` segmentine konur — burada `l.tool` görülmez.
+                      return (
+                        <MessageLine
+                          key={l.key}
+                          variant="turn"
+                          type={l.type}
+                          content={l.content}
+                          images={l.images}
+                          isStreaming={l.isStreaming}
+                          thinking={l.thinking}
+                          reasoning={l.reasoning}
+                          showThinking={showThinking}
+                          onRetry={l.retry}
+                          emphasis={l.emphasis}
+                          className={lineMarks}
+                          dataLineKey={l.key}
+                        />
+                      );
+                    })}
+
+                    {/* Gerçek diff/checkpoint yalnız son asistan turunda, gerçek
+                      araç çıktısından ayrıştırılabildiyse çizilir. */}
+                    {isLastTurn && turn.role === 'assistant' ? (
+                      <>
+                        {diffPreview ? (
+                          <DiffCard preview={diffPreview} onInspect={onInspectChanges} />
+                        ) : null}
+                        <CheckpointBar
+                          snapshot={snapshotRef}
+                          pendingPatches={pendingCountForCheckpoint}
+                          onUndo={onUndoPatch}
+                          onInspect={
+                            onInspectChanges ??
+                            (snapshotRef && onRestoreSnapshot
+                              ? () => onRestoreSnapshot(snapshotRef.id)
+                              : undefined)
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </AgentTurn>
+                );
+              })}
+
+              {todoItems.length > 0 && (
+                <div className="msg msg-sys" key="todo-panel">
+                  <div className="gutter" aria-hidden="true">
+                    ☑
+                  </div>
+                  <div className="body-col">
+                    <TaskPanel
+                      items={todoItems.map((t, i) => ({
+                        id: t.id,
+                        text: t.text,
+                        done: t.done,
+                        active: !t.done && todoItems.findIndex((x) => !x.done) === i,
+                      }))}
                     />
                   </div>
                   <div className="meta-col" />
                 </div>
-              );
-            })}
+              )}
+
+              {(pending ?? []).length > 1 && (
+                <div className="msg msg-warn" key="pending-bulk-bar">
+                  <div className="gutter" aria-hidden="true">
+                    ⚠
+                  </div>
+                  <div className="body-col approval-bulk-bar">
+                    <span className="muted">
+                      {t('approval.bulkHint', { count: (pending ?? []).length })}
+                    </span>
+                    <button className="btn btn-sm" onClick={onRejectAll}>
+                      {t('approval.rejectAll')}
+                    </button>
+                    <button className="btn btn-primary btn-sm" onClick={onApproveAll}>
+                      {t('approval.approveAll')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(pending ?? []).map((p) => {
+                // O1 (Faz 4): exec'te komut kırpmadan, cmd + args ayrı gösterilir;
+                // yapı gereği kod çalıştıran komutlarda açık uyarı satırı var.
+                const isExec = p.call.name === 'exec' || p.call.name === 'exec_readonly';
+                const eArgs = p.call.args ?? {};
+                const execCmd = typeof eArgs.cmd === 'string' ? eArgs.cmd : '';
+                const execArgList = Array.isArray(eArgs.args)
+                  ? (eArgs.args as unknown[]).filter((a): a is string => typeof a === 'string')
+                  : [];
+                const warning = isExec ? execApprovalWarning(execCmd, execArgList) : null;
+                // İzin listesinde olmayan komut: onay kartında uyarıyla görünür,
+                // kullanıcı onaylarsa çalıştırılır.
+                const unlisted = isExec ? !isExecAllowed(execCmd, execArgList, extraAllow) : false;
+                // L4: tam argüman görünürlüğü — 240 karakter kırpması kaldırıldı.
+                // Helper özet + tam gövdeyi üretir; kart uzun gövdeyi kullanıcı
+                // isterse genişletir (exec her zaman tam satır).
+                const detail = formatApprovalDetail(p.call);
+                return (
+                  <div className="msg msg-warn" key={`pending-${p.id}`}>
+                    <div className="gutter" aria-hidden="true">
+                      !
+                    </div>
+                    <div className="body-col">
+                      <ApprovalCard
+                        callName={String(p.call.name)}
+                        detail={detail}
+                        warning={warning}
+                        unlisted={unlisted}
+                        // M1: kısayol ipucu yalnız tek bekleyende görünür
+                        // (Enter/Esc artık toplu işlem yapmıyor).
+                        showKeys={(pending ?? []).length === 1}
+                        onApprove={() => onApprove?.(p.id)}
+                        onReject={() => onReject?.(p.id)}
+                        onAlways={
+                          isExec && onAlwaysAllow
+                            ? // O7 düzeltmesi: yalnız komut adı DEĞİL, tam satır
+                              // (`git commit -m x`) allowlist'e yazılır. Eskiden
+                              // `execCmd` (örn. "git") yazılıyordu → tüm argümanlar
+                              // kalıcı olarak onaysız geçer oluyordu.
+                              () => onAlwaysAllow(detail.summary)
+                            : undefined
+                        }
+                      />
+                    </div>
+                    <div className="meta-col" />
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

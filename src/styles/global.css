@@ -6,13 +6,16 @@
    ══════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── Yüzey rampası (karanlık → açık) ── */
-  --bg-sunken: #07090b; /* kod gövdesi, içe gömülü kuyu */
-  --bg-base: #0b0d10; /* uygulama zemini */
-  --bg-panel: #111419; /* sidebar, titlebar, inputbar */
-  --bg-raised: #171b21; /* kart, dropdown, modal */
-  --bg-overlay: #1c2128; /* raised üzerinde hover/active */
-  --bg-inset: #0e1116; /* input alanları */
+  /* ── Yüzey rampası (karanlık → açık) ──
+     Değerler `design/UI.html` prototip paletinden alınır (Antigravity yüzey
+     dili): daha derin taban + daha sıcak panel rampası. */
+  --bg-sunken: #070809; /* kod gövdesi, içe gömülü kuyu */
+  --bg-base: #08090b; /* uygulama zemini */
+  --bg-panel: #0b0d11; /* sidebar, titlebar, inputbar */
+  --bg-raised: #12151b; /* kart, dropdown, modal */
+  --bg-overlay: #171b23; /* raised üzerinde hover/active */
+  --bg-inset: #0e1015; /* input alanları */
+  --bg-rail: #090a0d; /* sol ikon rayı (prototip: --bg-rail) */
 
   /* Geriye uyumlu alias (eski CSS çalışmaya devam eder) */
   --bg: var(--bg-base);
@@ -21,15 +24,19 @@
   --bg-hover: var(--bg-overlay);
 
   /* ── Kenarlar ── */
-  --border-subtle: #1c2128;
-  --border-default: #262c35;
-  --border-strong: #38404c;
+  --border-subtle: #141820; /* prototip: --line-soft */
+  --border-default: #1b1f27; /* prototip: --line */
+  --border-strong: #2b313d; /* prototip: --line-strong */
   --border-hover: var(--border-strong);
 
-  /* ── Metin (WCAG AA, --bg-base üzerinde ölçülmüş) ── */
-  --text-primary: #e6eaf0; /* 16.1:1 */
-  --text-secondary: #a8b2c1; /*  9.1:1 */
-  --text-tertiary: #77808e; /*  4.9:1 */
+  /* ── Metin (WCAG AA, --bg-base üzerinde ölçülmüş) ──
+     Prototipin --text/--muted/--dim/--faint rampası korunur; yalnızca
+     `--text-tertiary` AA eşiğini geçecek biçimde 1 ton açılır
+     (prototip #67707f = 3.98:1 → #737d8c = 4.8:1). */
+  --text-primary: #e9ecf2; /* 16.4:1 */
+  --text-secondary: #98a1b2; /*  8.0:1 */
+  --text-tertiary: #737d8c; /*  4.8:1 (AA) */
+  --text-faint: #4a5260; /* etiket/placeholder — dekoratif, 2.6:1 */
   --text-disabled: #4a525e;
 
   /* ── Vurgu (logo ile birebir aynı: #00E676) ── */
@@ -41,13 +48,13 @@
   --accent-line: rgba(0, 230, 118, 0.3);
   --accent-ink: #04150c;
 
-  /* ── Anlamsal renkler (rol/kanal) ── */
-  --col-user: #6fb1ff;
+  /* ── Anlamsal renkler (rol/kanal) — prototip paleti ── */
+  --col-user: #7aa2ff;
   --col-ai: #00e676;
-  --col-sys: #b79cff;
+  --col-sys: #b39cff;
   --col-err: #ff8a8a;
   --col-warn: #ffc861;
-  --col-tool: #7fd4ff;
+  --col-tool: #6fd6ff;
 
   /* Mod/efor rozetleri — rgb üçlüsü olarak tutulur; böylece aynı renk hem
      düz hem alpha'lı (tint/border) varyantta kullanılabilir. Yüksek kontrast
@@ -56,11 +63,14 @@
   --col-plan-rgb: 251 191 36; /* #fbbf24 */
   --col-ask-rgb: 167 139 250; /* #a78bfa */
   --col-effort-rgb: 244 114 182; /* #f472b6 */
+  /* Faz 3: tur/kart tint'leri için anlamsal renklerin üçlüleri. */
+  --col-warn-rgb: 255 200 97; /* #ffc861 */
+  --col-err-rgb: 255 138 138; /* #ff8a8a */
 
-  /* ── Gölge ── */
+  /* ── Gölge (prototip: --sh-2 / --sh-3 daha derin, katmanlı) ── */
   --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --sh-2: 0 4px 12px -2px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
-  --sh-3: 0 24px 56px -12px rgba(0, 0, 0, 0.7), 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  --sh-2: 0 12px 32px -8px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --sh-3: 0 32px 80px -16px rgba(0, 0, 0, 0.85);
   --sh-glow: 0 0 0 1px var(--accent-line), 0 0 20px -6px var(--accent);
 
   /* ── Tipografi ── */
@@ -86,11 +96,12 @@
   --sp-7: 32px;
   --sp-8: 48px;
 
-  /* ── Yarıçap ── */
-  --r-xs: 3px;
-  --r-sm: 5px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  /* ── Yarıçap (prototip ölçeği) ── */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 9px;
+  --r-lg: 14px;
+  --r-xl: 18px;
   --r-pill: 999px;
 
   /* ── Hareket ── */
@@ -103,16 +114,44 @@
   /* Hızlı etkileşimler (rozetler, menü seçenekleri, :active geri bildirimi). */
   --t-fast: var(--dur-1);
 
-  /* ── Ölçü ── */
-  --h-titlebar: 40px;
-  --h-statusbar: 24px;
+  /* ── Ölçü (prototip kabuk ölçüleri) ── */
+  --h-titlebar: 46px;
+  --h-statusbar: 26px;
+  --rail-w: 52px; /* sol ikon rayı */
   /* Sidebar.tsx bu değişkeni kök elemana yazar; varsayılan burada. */
-  --sidebar-w: 240px;
+  --sidebar-w: 272px;
   --git-min: 280px;
+  --dock-w: 372px;
   --measure: 78ch;
 
   /* ── Odak ── */
   --focus: var(--accent);
+
+  /* ── Kaydırma çubuğu (prototip: #232832 / hover #333a48) ── */
+  --scroll-thumb: #232832;
+  --scroll-thumb-hover: #333a48;
+
+  /* ── Prototip adları (design/UI.html ile birebir okunabilirlik) ──
+     Yeni bileşenler bu adları kullanabilir; değerler yukarıdaki
+     tek kaynaktan türetilir, ikinci bir renk tanımı yoktur. */
+  --titlebar-h: var(--h-titlebar);
+  --status-h: var(--h-statusbar);
+  --side-w: var(--sidebar-w);
+  --line: var(--border-default);
+  --line-soft: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --dim: var(--text-tertiary);
+  --faint: var(--text-faint);
+  --accent-soft: var(--accent-subtle);
+  /* Rol renkleri için kısa adlar (rozet/şerit/kart vurguları). */
+  --blue: var(--col-user);
+  --violet: var(--col-sys);
+  --amber: var(--col-warn);
+  --red: var(--col-err);
+  --cyan: var(--col-tool);
+  --ease: var(--ease-out);
 }
 
 /* Arayüz kabuğu için sans fontu (JetBrains Mono yerine) */
@@ -137,6 +176,28 @@
 
 ::selection {
   background: rgba(0, 230, 118, 0.25);
+}
+
+/* Kaydırma çubuğu — prototip: 10px, saydam iz, 3px saydam kenarlıkla
+   incelmiş başparmak. Renkler token'dan gelir (yüksek kontrast uyumlu). */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--r-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
 }
 
 button {
@@ -170,6 +231,7 @@ body,
   font-family: var(--font-mono);
   font-size: var(--font-size);
   line-height: var(--line-height);
+  letter-spacing: var(--tracking-ui);
   font-feature-settings:
     'liga' 1,
     'calt' 1;

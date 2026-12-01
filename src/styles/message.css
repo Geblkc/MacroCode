@@ -74,7 +74,8 @@
    ekran dışı satırların düzen/paint işini tarayıcı atlar. `auto` desteği
    olmayan webview'lerde sabit tahmin geçerli olur; `content-visibility`
    desteklenmiyorsa kural tümüyle yok sayılır (davranış değişmez). */
-.terminal-view-cv > .msg {
+.terminal-view-cv > .msg,
+.terminal-view-cv > .turn {
   content-visibility: auto;
   contain-intrinsic-size: 88px;
   contain-intrinsic-size: auto 88px;
@@ -415,6 +416,17 @@
   margin: 0;
   letter-spacing: -0.02em;
   color: var(--text-primary);
+}
+
+/* Sürüm satırı — başlığın bir tık soluğu. Renk token'ı yüksek kontrast
+   temasında da otomatik koyulaşır (bkz. high-contrast.css). */
+.welcome-version {
+  margin-top: var(--sp-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--text-tertiary);
 }
 
 /* Agent ipucu — workspace seçilmemişken görünür giriş noktası. */

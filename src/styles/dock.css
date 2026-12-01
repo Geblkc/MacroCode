@@ -13,7 +13,6 @@
   position: relative;
   z-index: 30;
 }
-
 .dock-resizing,
 .dock-resizing * {
   cursor: col-resize !important;
@@ -37,7 +36,7 @@
 /* ── Başlık + sekmeler ── */
 
 .dock-head {
-  height: 40px;
+  height: 42px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -54,22 +53,28 @@
   gap: 2px;
   min-width: 0;
   height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dock-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .dock-tab {
   border: none;
   background: transparent;
   color: var(--text-tertiary);
-  font: inherit;
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  padding: 0 10px;
+  font-weight: 550;
+  padding: 0 9px;
   cursor: pointer;
   border-bottom: 2px solid transparent;
   display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out);
 }
 .dock-tab:hover {
   color: var(--text-secondary);
@@ -77,6 +82,9 @@
 .dock-tab.active {
   color: var(--text-primary);
   border-bottom-color: var(--accent);
+}
+.dock-tab.active .icon {
+  color: var(--accent);
 }
 
 .dock-head-actions {

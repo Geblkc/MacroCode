@@ -1,0 +1,705 @@
+/* ══════════════════════════════════════════════════════════════════
+   Faz 3 — Konuşma turu yüzeyi
+   Prototip: design/UI.html `.task-head`, `.turn*`, `.tool-stream`,
+   `.diff-card`, `.checkpoint`. Tüm renkler mevcut token'lardan gelir →
+   yüksek kontrast ve tema değişimi kendiliğinden uyum sağlar.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Tur içi satır (MessageLine `variant="turn"`) ── */
+
+.turn-line {
+  min-width: 0;
+  position: relative;
+  padding-bottom: 2px;
+}
+
+.turn-line-ai .card-ai,
+.turn-line-ai .card-user {
+  /* Turn yapısında artefakt kartlarıyla aynı hizada dursun. */
+  max-width: 100%;
+}
+
+/* Kullanıcı balonu (prototip `.user-bubble`). */
+.user-turn .card-user {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-left: 1px solid var(--border-subtle);
+  border-radius: var(--r-xs) var(--r-lg) var(--r-lg) var(--r-lg);
+  padding: 10px 14px;
+  font-size: var(--fs-md);
+  line-height: 1.62;
+  color: var(--text-primary);
+  max-width: 92%;
+}
+
+/* Asistan gövdesi: tur içinde sol accent rayı yok (avatar zaten taşır). */
+.ai-turn .card-ai {
+  border-left: none;
+  padding-left: 0;
+  font-size: var(--fs-md);
+  line-height: 1.68;
+  color: var(--text-primary);
+}
+
+/* Sistem satırı işareti — tur varyantında satır içi rozet. */
+.turn-line-mark {
+  display: inline-block;
+  margin-right: 6px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--col-sys);
+}
+.turn-line-err .turn-line-mark {
+  color: var(--col-err);
+}
+.turn-line-warn .turn-line-mark {
+  color: var(--col-warn);
+}
+
+/* ── Görev başlığı ── */
+
+.task-head {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 4px 0 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.task-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 18px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+}
+
+.kicker-label {
+  font-family: var(--font-ui);
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.kicker-dot {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--text-disabled);
+  flex-shrink: 0;
+}
+
+.kicker-model {
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 24ch;
+}
+
+/* Mod rozeti (prototip `.agent-mode`): plan/ask ayırt edici, build nötr. */
+.agent-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-default);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  text-transform: none;
+}
+.agent-mode-badge .icon {
+  width: 10px;
+  height: 10px;
+}
+.agent-mode-badge.plan {
+  color: rgb(var(--col-plan-rgb));
+  border-color: rgb(var(--col-plan-rgb) / 0.26);
+  background: rgb(var(--col-plan-rgb) / 0.08);
+}
+.agent-mode-badge.ask {
+  color: rgb(var(--col-ask-rgb));
+  border-color: rgb(var(--col-ask-rgb) / 0.26);
+  background: rgb(var(--col-ask-rgb) / 0.08);
+}
+.agent-mode-badge.build {
+  color: rgb(var(--col-build-rgb));
+  border-color: rgb(var(--col-build-rgb) / 0.26);
+  background: rgb(var(--col-build-rgb) / 0.08);
+}
+
+.task-head h1 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xl);
+  font-weight: 640;
+  letter-spacing: -0.018em;
+  line-height: 1.32;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.task-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+.chip .icon {
+  width: 11px;
+  height: 11px;
+}
+.chip.accent {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-subtle);
+}
+
+/* ── Tur ── */
+
+.turn {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+
+.turn-avatar {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  margin-top: 1px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  user-select: none;
+}
+.turn-avatar.user {
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  color: var(--col-user);
+}
+.turn-avatar.ai {
+  background: radial-gradient(120% 120% at 30% 15%, var(--bg-raised), var(--bg-inset) 75%);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+}
+.turn-avatar.system {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  color: var(--col-sys);
+}
+.turn-avatar .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.turn-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.turn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  min-width: 0;
+}
+.turn-head b {
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 620;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.turn-time {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.model-tag {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xs);
+  padding: 2px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 22ch;
+}
+
+.turn-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+  flex-shrink: 0;
+}
+/* Klavye kullanıcısı da erişebilsin: odak içerideyken görünür. */
+.turn:hover .turn-actions,
+.turn:focus-within .turn-actions {
+  opacity: 1;
+}
+
+.mini-icon {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.mini-icon:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+.mini-icon .icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* ── Araç akışı ── */
+
+.tool-stream {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 11px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.tool-row:last-child {
+  border-bottom: 0;
+}
+.tool-row:hover {
+  background: var(--bg-overlay);
+}
+.tool-row.running {
+  background: var(--accent-subtle);
+}
+.tool-row.awaiting {
+  background: rgb(var(--col-warn-rgb) / 0.07);
+}
+.tool-status {
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.tool-status .icon {
+  width: 12px;
+  height: 12px;
+}
+.tool-status .is-ok {
+  color: var(--accent);
+}
+.tool-status .is-err {
+  color: var(--col-err);
+}
+.tool-status .is-warn {
+  color: var(--col-warn);
+}
+
+.tool-row .tool-name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.tool-row .tool-arg {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-row .tool-meta {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-row.running .tool-name {
+  color: var(--accent);
+}
+
+.spin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-line);
+  border-top-color: var(--accent);
+  animation: tool-spin 0.8s linear infinite;
+  display: inline-block;
+}
+@keyframes tool-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tool-stream-expanded {
+  padding: 6px;
+}
+.tool-stream-expanded .tool {
+  margin-bottom: 0;
+}
+
+.tool-stream-expanded-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 5px;
+  min-width: 0;
+}
+.tool-stream-expanded-head .tool-name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.tool-stream-expanded-head .tool-arg {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.tool-stream-expanded-head .mini-icon {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ── Diff kartı ── */
+
+.diff-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--bg-inset);
+}
+
+.diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.diff-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+}
+.diff-file .icon {
+  width: 12px;
+  height: 12px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+.diff-file .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-stat {
+  display: flex;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+.diff-stat .add,
+.diff-stat i.add {
+  color: var(--accent);
+  font-style: normal;
+}
+.diff-stat .del,
+.diff-stat i.del {
+  color: var(--col-err);
+  font-style: normal;
+}
+
+.diff-body {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.75;
+  padding: 6px 0;
+  overflow-x: auto;
+  color: var(--text-tertiary);
+}
+
+.diff-line {
+  display: flex;
+  min-width: max-content;
+  padding-right: 12px;
+}
+.diff-line .ln {
+  width: 34px;
+  text-align: right;
+  padding-right: 10px;
+  color: var(--text-disabled);
+  flex: none;
+  user-select: none;
+}
+.diff-line .sign {
+  width: 14px;
+  flex: none;
+  color: var(--text-tertiary);
+}
+.diff-line .diff-text {
+  white-space: pre;
+}
+.diff-line.add {
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+}
+.diff-line.add .sign {
+  color: var(--accent);
+}
+.diff-line.del {
+  background: rgb(var(--col-err-rgb) / 0.08);
+  color: var(--text-secondary);
+}
+.diff-line.del .sign {
+  color: var(--col-err);
+}
+
+.diff-more {
+  padding: 5px 12px 7px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── Checkpoint şeridi ── */
+
+.checkpoint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+}
+.checkpoint.checkpoint-pending {
+  border-color: rgb(var(--col-warn-rgb) / 0.3);
+}
+
+.checkpoint-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+}
+
+.checkpoint-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+}
+.checkpoint-pending .checkpoint-dot {
+  background: rgb(var(--col-warn-rgb) / 0.09);
+  border-color: rgb(var(--col-warn-rgb) / 0.3);
+  color: var(--col-warn);
+}
+.checkpoint-dot .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.checkpoint-left b {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 580;
+  color: var(--text-secondary);
+}
+.checkpoint-left span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkpoint-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ghost-btn {
+  height: 25px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 520;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+.ghost-btn:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+/* ── Tur altlığı (token/maliyet) ── */
+
+.turn-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.turn-usage {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+}
+.turn-usage span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.turn-usage .icon {
+  width: 11px;
+  height: 11px;
+}
+
+/* ── Duraklatılmış hareket tercihi ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+    border-top-color: var(--accent-line);
+    border-left-color: var(--accent);
+  }
+  .turn {
+    animation: none;
+  }
+}
+
+/* ── Dar ekran ── */
+
+@media (max-width: 860px) {
+  .meta-col {
+    display: none;
+  }
+  .task-head h1 {
+    font-size: var(--fs-lg);
+  }
+  .turn-avatar {
+    width: 23px;
+    height: 23px;
+  }
+}

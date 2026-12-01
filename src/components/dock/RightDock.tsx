@@ -1,25 +1,28 @@
 import { useCallback } from 'react';
 import { useT } from '../../lib/i18n';
+import type { TranslationKey } from '../../lib/i18n';
 import { useDockStore, type DockTab } from '../../store/dock';
 import { useGitStore } from '../../store/git';
 import { useWorkspaceStore } from '../../store/workspace';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import GitPanel from '../git/GitPanel';
 import type { GitConfirmFn } from '../git/types';
 import ContextPanel from '../context/ContextPanel';
+import SessionHistoryPanel from '../SessionHistoryPanel';
 
 interface Props {
   confirm: GitConfirmFn;
 }
 
-const TABS: Array<{ id: DockTab; labelKey: 'dock.tab.git' | 'dock.tab.context' }> = [
-  { id: 'git', labelKey: 'dock.tab.git' },
-  { id: 'context', labelKey: 'dock.tab.context' },
+const TABS: Array<{ id: DockTab; labelKey: TranslationKey; icon: IconName }> = [
+  { id: 'git', labelKey: 'dock.tab.git', icon: 'branch' },
+  { id: 'context', labelKey: 'dock.tab.context', icon: 'bar-chart' },
+  { id: 'history', labelKey: 'dock.tab.history', icon: 'clock' },
 ];
 
 /**
- * Sağ dock — Git ve Bağlam sekmelerini aynı panel/genişlikte barındırır.
- * Yeniden boyutlandırma ve kapatma burada; sekme içerikleri kendi
+ * Sağ dock — Git, Bağlam ve Oturum geçmişi sekmelerini aynı panel/genişlikte
+ * barındırır. Yeniden boyutlandırma ve kapatma burada; sekme içerikleri kendi
  * bileşenlerinde kalır.
  */
 export default function RightDock({ confirm }: Props) {
@@ -74,8 +77,9 @@ export default function RightDock({ confirm }: Props) {
               aria-selected={tab === item.id}
               className={`dock-tab${tab === item.id ? ' active' : ''}`}
               onClick={() => setTab(item.id)}
+              title={t(item.labelKey)}
             >
-              <Icon name={item.id === 'git' ? 'branch' : 'bar-chart'} size="sm" />
+              <Icon name={item.icon} size="sm" />
               {t(item.labelKey)}
             </button>
           ))}
@@ -98,7 +102,13 @@ export default function RightDock({ confirm }: Props) {
       </div>
 
       <div className="dock-content">
-        {tab === 'git' ? <GitPanel confirm={confirm} /> : <ContextPanel />}
+        {tab === 'git' ? (
+          <GitPanel confirm={confirm} />
+        ) : tab === 'context' ? (
+          <ContextPanel />
+        ) : (
+          <SessionHistoryPanel />
+        )}
       </div>
     </aside>
   );

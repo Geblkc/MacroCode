@@ -1,0 +1,125 @@
+import { memo } from 'react';
+import { useT } from '../lib/i18n';
+import type { TranslationKey } from '../lib/i18n';
+import { useDockStore, type DockTab } from '../store/dock';
+import { useSettingsStore } from '../store/settings';
+import { useAgentActivityStore } from '../store/agentActivity';
+import { useSessionStore } from '../store/session';
+import { Icon, type IconName } from './icons';
+
+interface Props {
+  onOpenSettings: () => void;
+  /** Görev listesine (sohbet içindeki TaskPanel) kaydır. */
+  onTasksClick?: () => void;
+}
+
+interface RailItem {
+  id: string;
+  icon: IconName;
+  labelKey: TranslationKey;
+  /** Dock sekmesine bağlı öğeler: tıklama paneli açar/kapatır. */
+  tab?: DockTab;
+}
+
+/**
+ * Sol ikon rayı — `design/UI.html` prototipindeki 52px'lik dikey gezinme.
+ *
+ * Davranış mevcut kısayol/rozet semantiğiyle **aynıdır**: Git/Bağlam/Geçmiş
+ * öğeleri `useDockStore.toggleAt` üzerinden sağ dock sekmesini açar/kapatır
+ * (StatusBar rozetleriyle tek kaynak). Görevler öğesi sohbet içindeki görev
+ * paneline kaydırır; çalışan ajan varken nokta rozeti taşır.
+ */
+function Rail({ onOpenSettings, onTasksClick }: Props) {
+  const t = useT();
+  const dockOpen = useDockStore((s) => s.open);
+  const dockTab = useDockStore((s) => s.tab);
+  const toggleAt = useDockStore((s) => s.toggleAt);
+  const sidebarCollapsed = useSettingsStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useSettingsStore((s) => s.setSidebarCollapsed);
+
+  // Aktif oturumda çalışan ajan var mı? (nokta rozeti)
+  const activeSessionId = useSessionStore((s) => s.activeSessionId);
+  const agentRunning = useAgentActivityStore((s) =>
+    activeSessionId ? Boolean(s.activities[activeSessionId]) : false,
+  );
+
+  // İlk grup: sohbet yüzeyi ve görevler (dock'tan bağımsız).
+  const primary: RailItem[] = [
+    { id: 'chat', icon: 'message', labelKey: 'rail.chat' },
+    { id: 'tasks', icon: 'list-checks', labelKey: 'rail.tasks' },
+  ];
+
+  // İkinci grup: sağ dock sekmeleri.
+  const panels: RailItem[] = [
+    { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'git' },
+    { id: 'context', icon: 'bar-chart', labelKey: 'rail.context', tab: 'context' },
+    { id: 'history', icon: 'clock', labelKey: 'rail.history', tab: 'history' },
+  ];
+
+  const renderItem = (item: RailItem) => {
+    const active = item.tab ? dockOpen && dockTab === item.tab : false;
+    const showDot = item.id === 'tasks' && agentRunning;
+    const label = t(item.labelKey);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`rail-btn${active ? ' active' : ''}`}
+        aria-label={label}
+        aria-pressed={item.tab ? active : undefined}
+        title={label}
+        onClick={() => {
+          if (item.tab) {
+            toggleAt(item.tab);
+            return;
+          }
+          if (item.id === 'tasks') onTasksClick?.();
+        }}
+      >
+        <Icon name={item.icon} size="sm" className="rail-ico" />
+        {showDot ? <span className="rail-dot" aria-hidden="true" /> : null}
+        <span className="rail-tip" aria-hidden="true">
+          {label}
+        </span>
+      </button>
+    );
+  };
+
+  const sidebarLabel = sidebarCollapsed ? t('rail.expandSidebar') : t('rail.collapseSidebar');
+
+  return (
+    <nav className="rail" aria-label={t('rail.ariaLabel')}>
+      {primary.map(renderItem)}
+      <div className="rail-divider" aria-hidden="true" />
+      {panels.map(renderItem)}
+      <div className="rail-spacer" aria-hidden="true" />
+      <button
+        type="button"
+        className={`rail-btn${sidebarCollapsed ? '' : ' active'}`}
+        aria-label={sidebarLabel}
+        aria-pressed={!sidebarCollapsed}
+        title={sidebarLabel}
+        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+      >
+        <Icon name="panel" size="sm" className="rail-ico" />
+        <span className="rail-tip" aria-hidden="true">
+          {t('rail.sidebar')}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="rail-btn"
+        aria-label={t('rail.settings')}
+        title={t('rail.settings')}
+        onClick={onOpenSettings}
+      >
+        <Icon name="settings" size="sm" className="rail-ico" />
+        <span className="rail-tip" aria-hidden="true">
+          {t('rail.settings')}
+        </span>
+      </button>
+    </nav>
+  );
+}
+
+export default memo(Rail);

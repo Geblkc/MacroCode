@@ -1,0 +1,258 @@
+/**
+ * Faz 3 — Sohbet "turn" yapısı (saf motor).
+ *
+ * Prototip (`design/UI.html`) sohbeti konuşma turları hâlinde gösterir:
+ * her tur bir avatar + başlık + gövde taşır, ardışık araç satırları tek bir
+ * "tool stream" bloğunda toplanır.
+ *
+ * Bu modül **saf** fonksiyonlardır (React/store bağımlılığı yok):
+ * `Terminal`'in ürettiği düz `ViewLine` dizisini turn'lere böler. Böylece
+ * mevcut zaman çizelgesi/önbellek motoru (timelineModel, MessageLine memo)
+ * hiç değişmeden korunur — yalnızca **sunum** katmanı gruplanır.
+ *
+ * Kural: hiçbir içerik burada değiştirilmez, yalnızca referanslar gruplanır.
+ * Arama vurgusu (`match-hit`) satır anahtarları üzerinden çalışmaya devam
+ * eder; bu yüzden turn'ler öğe nesnelerini aynen taşır.
+ */
+
+/** Gruplanacak satırın asgari şekli (Terminal `ViewLine` ile uyumlu). */
+export interface TurnLine {
+  key: string;
+  ts: number;
+  /** `user` | `ai` | `sys` | `err` | `warn` */
+  type: string;
+  /** Satır bir araç kartı taşıyor mu (`tool` alanı varsa). */
+  tool?: unknown;
+}
+
+/** Bir tur içindeki parça: normal satır mı, araç akışı mı? */
+export type TurnSegment<T extends TurnLine> =
+  { kind: 'line'; line: T } | { kind: 'tools'; lines: T[]; key: string };
+
+export type TurnRole = 'user' | 'assistant' | 'system';
+
+export interface Turn<T extends TurnLine> {
+  /** Tur anahtarı — ilk satırın anahtarı (kararlı, arama çapası değil). */
+  key: string;
+  role: TurnRole;
+  /** Turun ilk satırının zaman damgası. */
+  ts: number;
+  /** Turdaki assistant mesajının modeli (varsa). */
+  segments: TurnSegment<T>[];
+}
+
+/**
+ * Satırın hangi role ait olduğunu belirler.
+ *
+ * - `user` → kullanıcı turu
+ * - `ai` → asistan turu
+ * - `sys`/`err`/`warn` → sistem satırı. **Önemli:** bir asistan turu sürerken
+ *   gelen sistem satırı (araç hatası, canlı çıktı) o turun içinde kalır; aksi
+ *   hâlde her hata satırı yeni bir "sistem turu" açıp görünümü parçalardı.
+ *   Tur başlatmamış bir sistem satırı kendi (sistem) turunu açar.
+ */
+export function roleOf(type: string): TurnRole {
+  if (type === 'user') return 'user';
+  if (type === 'ai') return 'assistant';
+  return 'system';
+}
+
+/**
+ * Düz satır dizisini konuşma turlarına böler.
+ *
+ * Kurallar:
+ * 1. Kullanıcı satırı **her zaman** yeni tur açar.
+ * 2. Asistan satırı yeni asistan turu açar; süren bir asistan turunun içindeki
+ *    sistem/araç satırları o turda kalır.
+ * 3. Süren tur asistan değilse sistem satırları kendi turlarında birikir.
+ * 4. Araç taşıyan ardışık satırlar tek `tools` segmentinde toplanır.
+ *
+ * `include` verilirse yalnız o satırlar dikkate alınır (arama/süzgeç için).
+ */
+export function buildTurns<T extends TurnLine>(lines: T[]): Turn<T>[] {
+  const turns: Turn<T>[] = [];
+  let current: Turn<T> | null = null;
+
+  const pushSegment = (turn: Turn<T>, line: T) => {
+    if (line.tool) {
+      const last = turn.segments[turn.segments.length - 1];
+      if (last && last.kind === 'tools') {
+        (last as { lines: T[] }).lines.push(line);
+        return;
+      }
+      turn.segments.push({ kind: 'tools', lines: [line], key: `tools-${line.key}` });
+      return;
+    }
+    turn.segments.push({ kind: 'line', line });
+  };
+
+  for (const line of lines) {
+    const role = roleOf(line.type);
+
+    // Yeni tur gerekiyor mu?
+    // - kullanıcı satırı: her zaman
+    // - asistan satırı: süren tur asistan değilse
+    // - sistem satırı: yalnız tur yoksa
+    const needsNew =
+      current === null || role === 'user' || (role === 'assistant' && current.role !== 'assistant');
+
+    if (needsNew) {
+      current = { key: line.key, role, ts: line.ts, segments: [] };
+      turns.push(current);
+    }
+
+    pushSegment(current as Turn<T>, line);
+  }
+
+  return turns;
+}
+
+/**
+ * Bir turun araç satırlarını tek listede döndürür (tool stream özeti için).
+ * Tur içinde araç yoksa boş dizi.
+ */
+export function toolsOf<T extends TurnLine>(turn: Turn<T>): T[] {
+  const out: T[] = [];
+  for (const seg of turn.segments) {
+    if (seg.kind === 'tools') out.push(...seg.lines);
+  }
+  return out;
+}
+
+/** Turun ilk assistant satırını (metin gövdesi) döndürür. */
+export function firstAssistantLine<T extends TurnLine>(turn: Turn<T>): T | undefined {
+  for (const seg of turn.segments) {
+    if (seg.kind === 'line' && seg.line.type === 'ai') return seg.line;
+  }
+  return undefined;
+}
+
+/** Turda araç akışı var mı? (tool stream bloğu çizilsin mi) */
+export function hasTools<T extends TurnLine>(turn: Turn<T>): boolean {
+  return turn.segments.some((s) => s.kind === 'tools');
+}
+
+/** Turun son satırının zaman damgası (turn altlığındaki süre için). */
+export function lastTs<T extends TurnLine>(turn: Turn<T>): number {
+  const seg = turn.segments[turn.segments.length - 1];
+  if (!seg) return turn.ts;
+  return seg.kind === 'line' ? seg.line.ts : seg.lines[seg.lines.length - 1].ts;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   Gerçek veriden kart çıkarımı (diff + checkpoint)
+   ══════════════════════════════════════════════════════════════════ */
+
+export type DiffSign = 'add' | 'del' | 'ctx';
+
+export interface DiffRow {
+  sign: DiffSign;
+  /** Yeni dosyadaki satır numarası (ctx/add); silinen satırda eski numara. */
+  line?: number;
+  text: string;
+}
+
+export interface DiffPreview {
+  /** Gösterilecek dosya adı (`--- path` başlığından). */
+  path: string;
+  add: number;
+  del: number;
+  rows: DiffRow[];
+  /** Kırpma nedeniyle gösterilmeyen satır sayısı. */
+  hidden: number;
+}
+
+/**
+ * `makePreview` (patch.ts) çıktısını yapısal diff satırlarına çevirir.
+ *
+ * Girdi biçimi üretimde sabittir:
+ *   `--- <path> (önizleme)`
+ *   `@@ -a,n +b,m @@`
+ *   `- satır` / `+ satır`
+ *
+ * Araç çıktısı **gerçek** patch önizlemesidir; hiçbir satır uydurulmaz.
+ * Ayrıştırılamazsa `null` döner (kart çizilmez).
+ */
+export function parsePatchPreview(output: string, maxRows = 12): DiffPreview | null {
+  if (!output || !output.trim()) return null;
+  const lines = output.replace(/\r\n/g, '\n').split('\n');
+  const headIdx = lines.findIndex((l) => l.startsWith('--- '));
+  const hunkIdx = lines.findIndex((l) => l.startsWith('@@'));
+  if (headIdx < 0 || hunkIdx < 0) return null;
+
+  const path = lines[headIdx]
+    .slice(4)
+    .replace(/\s*\(.*\)\s*$/, '')
+    .trim();
+  if (!path) return null;
+
+  // Hunk başlığından yeni dosya başlangıç numarası: `+b,m`.
+  const hunk = /\+(\d+)(?:,(\d+))?/.exec(lines[hunkIdx]);
+  let nextLine = hunk ? Number(hunk[1]) : undefined;
+
+  const rows: DiffRow[] = [];
+  let add = 0;
+  let del = 0;
+  let hidden = 0;
+
+  for (let i = hunkIdx + 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (raw.startsWith('…[diff')) break;
+    if (raw.startsWith('///')) break;
+    if (raw === '') continue;
+    const signChar = raw[0];
+    if (signChar !== '+' && signChar !== '-') continue;
+    const text = raw.slice(1).replace(/^ /, '');
+    if (signChar === '+') {
+      add++;
+      if (rows.length < maxRows) {
+        rows.push(
+          nextLine !== undefined ? { sign: 'add', line: nextLine++, text } : { sign: 'add', text },
+        );
+      } else hidden++;
+    } else {
+      del++;
+      // Silinen satır yeni dosyada bulunmaz → satır numarası gösterilmez.
+      if (rows.length < maxRows) rows.push({ sign: 'del', text });
+      else hidden++;
+    }
+  }
+
+  if (rows.length === 0) return null;
+  return { path, add, del, rows, hidden };
+}
+
+/** Snapshot kimliği biçimi (`#a91c4f2` ya da `a91c4f2`). */
+export interface SnapshotRef {
+  id: string;
+  label: string;
+  createdAt: number;
+}
+
+/**
+ * Araç çıktısından snapshot referansını çıkarır.
+ *
+ * `toolCreateSnapshot` çıktısı: `/// anlık görüntü oluşturuldu: <id> · <n> dosya · <label>`
+ * (`tool.snapshotCreated` i18n anahtarı — diller arasında yalnız sözcükler
+ * değişir, `id` konumu korunur). Bu yüzden **desen** dilden bağımsız aranır:
+ * `:` sonrasındaki ilk `·`-ayrılmış parça id'dir.
+ */
+export function parseSnapshotRef(output: string, createdAt = 0): SnapshotRef | null {
+  if (!output) return null;
+  const marker = output.indexOf(':');
+  if (marker < 0) return null;
+  const parts = output
+    .slice(marker + 1)
+    .split('·')
+    .map((p) => p.trim());
+  const id = parts[0];
+  if (!id || /\s/.test(id) || id.length < 4) return null;
+  const label = parts.length > 2 ? parts[parts.length - 1] : '';
+  return { id, label, createdAt };
+}
+
+/** Kısa snapshot kimliği (`#a91c4f2` — prototip biçimi). */
+export function shortId(id: string, len = 7): string {
+  const clean = id.replace(/^#/, '');
+  return `#${clean.slice(0, len)}`;
+}

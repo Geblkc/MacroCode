@@ -1,21 +1,57 @@
-/* Oturum geçmişi — arşivleme / geri yükleme ekranı */
+/* Oturum geçmişi — sağ dock sekmesi (arşivleme / geri yükleme) */
 
-.history-modal {
-  width: min(860px, 100%);
+/* Panel gövdesi: dock-content içine sığar, kendi içinde kaydırılır. */
+.sh-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sh-toolbar {
+  flex-shrink: 0;
+}
+
+/* Dar dock genişliğinde arama satırı tam genişlik alsın. */
+.sh-toolbar .history-search {
+  flex: 1 1 100%;
+}
+
+.sh-toolbar .history-count {
+  margin-left: auto;
+}
+
+.sh-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px var(--sp-3) 14px;
+}
+
+/* Dar panelde satır dikey yığılır; butonlar sağ üstte kalır. */
+.sh-scroll .history-row {
+  flex-wrap: wrap;
+}
+
+.sh-scroll .history-main {
+  flex: 1 1 100%;
 }
 
 .history-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
+  gap: 8px;
+  padding: 10px var(--sp-3);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .history-search {
   display: flex;
-  flex: 1 1 240px;
+  flex: 1 1 160px;
   align-items: center;
   gap: 6px;
   color: var(--text-tertiary);
@@ -40,13 +76,6 @@
   margin-left: auto;
   font-size: 11px;
   color: var(--text-tertiary);
-}
-
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 18px 18px;
 }
 
 .history-row {

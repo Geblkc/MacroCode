@@ -258,6 +258,42 @@ export const es: Record<TranslationKey, Message> = {
   },
 
   /* ── Panel de tareas ── */
+  /* ── Phase 3 — turnos de chat ── */
+  'turn.you': 'Tú',
+  'turn.assistant': 'MacroCode',
+  'turn.copy': 'Copiar respuesta',
+  'turn.retry': 'Regenerar',
+  'turn.toolsTitle': 'Flujo de herramientas',
+  'turn.usage': '{tokens} tokens',
+  'turn.toolsCount': {
+    one: '{count} llamada de herramienta',
+    other: '{count} llamadas de herramienta',
+  },
+  'taskHeader.kicker': 'Tarea',
+  'taskHeader.startedAt': 'iniciado {time}',
+  'taskHeader.chipBranch': '{branch}',
+  'taskHeader.chipFiles': { one: '{count} archivo', other: '{count} archivos' },
+  'taskHeader.chipPending': {
+    one: '{count} esperando aprobación',
+    other: '{count} esperando aprobación',
+  },
+  'taskHeader.chipTools': {
+    one: '{count} llamada de herramienta',
+    other: '{count} llamadas de herramienta',
+  },
+  'checkpoint.title': 'Cambios guardados',
+  'checkpoint.detail': 'snapshot {id} · reversible',
+  'checkpoint.undo': 'Deshacer',
+  'checkpoint.inspect': 'Inspeccionar',
+  'checkpoint.pending': 'Cambios esperando aprobación',
+  'checkpoint.pendingDetail': {
+    one: '{count} parche pendiente',
+    other: '{count} parches pendientes',
+  },
+  'diffCard.title': 'Vista previa del diff',
+  'diffCard.open': 'Abrir diff',
+  'diffCard.inspect': 'Inspeccionar cambios',
+  'diffCard.more': { one: '+{count} línea más', other: '+{count} líneas más' },
   'task.title': 'Tareas',
   'task.progress': '{done}/{total} completadas',
   'task.empty': 'Sin tareas',
@@ -1296,12 +1332,26 @@ export const es: Record<TranslationKey, Message> = {
   'snapshot.restoreHint': 'Volver el proyecto a este punto',
 
   /* ── Dock derecho / Panel de contexto ── */
+  /* ── Riel izquierdo ── */
+  'rail.ariaLabel': 'Navegación principal',
+  'rail.chat': 'Chat',
+  'rail.tasks': 'Tareas',
+  'rail.git': 'Control de código',
+  'rail.context': 'Contexto',
+  'rail.history': 'Historial',
+  'rail.settings': 'Ajustes',
+  'rail.sidebar': 'Barra lateral',
+  'rail.collapseSidebar': 'Contraer la barra lateral',
+  'rail.expandSidebar': 'Expandir la barra lateral',
+
   'common.copyFailed': 'No se pudo copiar',
   'dock.title': 'Panel derecho',
   'dock.resize': 'Redimensionar el panel',
   'dock.tab.git': 'Git',
   'dock.tab.context': 'Contexto',
+  'dock.tab.history': 'Historial',
   'status.contextTitle': 'Abrir el panel de contexto',
+  'status.historyTitle': 'Abrir el historial de sesiones',
   'context.noSession': 'No hay sesión activa',
   'context.noSessionHint':
     'Los tokens, el coste y las tareas aparecen aquí cuando empieza una sesión.',

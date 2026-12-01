@@ -223,31 +223,29 @@ function Sidebar({
       aria-label={t('sidebar.ariaLabel')}
     >
       <div className="side-head">
-        <span className="side-label">{t('sidebar.title')}</span>
-        <span className="count-chip">{activeSessions.length}</span>
         <button
-          className="icon-btn accent"
+          className="side-new-task"
+          onClick={() => store().createSession()}
           title={t('sidebar.newSession')}
           aria-label={t('sidebar.newSession')}
-          onClick={() => store().createSession()}
         >
-          <Icon name="plus" />
+          <Icon name="plus" size="sm" />
+          <span className="new-task-label">{t('sidebar.newSession')}</span>
         </button>
-      </div>
-
-      <div className="side-search">
-        <Icon name="search" size="sm" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setQuery('');
-          }}
-          placeholder={t('sidebar.searchPlaceholder')}
-          aria-label={t('sidebar.searchAria')}
-          spellCheck={false}
-          autoComplete="off"
-        />
+        <div className="side-search">
+          <Icon name="search" size="sm" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setQuery('');
+            }}
+            placeholder={t('sidebar.searchPlaceholder')}
+            aria-label={t('sidebar.searchAria')}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </div>
       </div>
 
       <div className="side-list">
@@ -386,59 +384,61 @@ function Sidebar({
 
       <div className="side-foot">
         <button
-          className="btn side-btn-new"
-          onClick={() => store().createSession()}
-          title={t('sidebar.newSession')}
+          className="icon-btn"
+          onClick={onOpenStats}
+          title={t('sidebar.stats')}
+          aria-label={t('sidebar.stats')}
         >
-          <Icon name="plus" size="sm" />
-          <span>{t('sidebar.newSession')}</span>
-        </button>
-        <button className="btn" onClick={onOpenSettings}>
-          <Icon name="settings" size="sm" />
-          <span>{t('sidebar.settings')}</span>
-        </button>
-        <button className="btn" onClick={onOpenStats}>
           <Icon name="bar-chart" size="sm" />
-          <span>{t('sidebar.stats')}</span>
         </button>
-        <button className="btn" onClick={onOpenHistory} title={t('sidebar.history')}>
+        <button
+          className="icon-btn"
+          onClick={onOpenHistory}
+          title={t('sidebar.history')}
+          aria-label={t('sidebar.history')}
+        >
           <Icon name="clock" size="sm" />
-          <span>{t('sidebar.history')}</span>
         </button>
-        <div className="row">
-          <button
-            className="btn btn-ghost btn-sm flex-1"
-            onClick={onClear}
-            title={t('sidebar.clearView')}
-            aria-label={t('sidebar.clearView')}
-          >
-            <Icon name="x" size="sm" />
-          </button>
-          <button
-            className="btn btn-ghost btn-sm flex-1"
-            onClick={onExportJson}
-            title={t('sidebar.exportJson')}
-            aria-label={t('sidebar.exportJsonAria')}
-          >
-            <Icon name="download" size="sm" />
-          </button>
-          <button
-            className="btn btn-ghost btn-sm flex-1"
-            onClick={() => fileRef.current?.click()}
-            title={t('sidebar.importJson')}
-            aria-label={t('sidebar.importJsonAria')}
-          >
-            <Icon name="upload" size="sm" />
-          </button>
-          <button
-            className="btn btn-ghost btn-sm flex-1"
-            onClick={() => setSidebarCollapsed(!collapsed)}
-            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            aria-label={t('sidebar.collapseAria')}
-          >
-            <Icon name="panel" size="sm" />
-          </button>
-        </div>
+        <button
+          className="icon-btn"
+          onClick={onClear}
+          title={t('sidebar.clearView')}
+          aria-label={t('sidebar.clearView')}
+        >
+          <Icon name="x" size="sm" />
+        </button>
+        <button
+          className="icon-btn"
+          onClick={onExportJson}
+          title={t('sidebar.exportJson')}
+          aria-label={t('sidebar.exportJsonAria')}
+        >
+          <Icon name="download" size="sm" />
+        </button>
+        <button
+          className="icon-btn"
+          onClick={() => fileRef.current?.click()}
+          title={t('sidebar.importJson')}
+          aria-label={t('sidebar.importJsonAria')}
+        >
+          <Icon name="upload" size="sm" />
+        </button>
+        <button
+          className="icon-btn"
+          onClick={onOpenSettings}
+          title={t('sidebar.settings')}
+          aria-label={t('sidebar.settings')}
+        >
+          <Icon name="settings" size="sm" />
+        </button>
+        <button
+          className="icon-btn side-collapse-btn"
+          onClick={() => setSidebarCollapsed(!collapsed)}
+          title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          aria-label={t('sidebar.collapseAria')}
+        >
+          <Icon name="panel" size="sm" />
+        </button>
         <input
           ref={fileRef}
           type="file"

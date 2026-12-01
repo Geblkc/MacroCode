@@ -228,7 +228,14 @@ MacroCode/
 │   │   ├── workspace.ts          # Klasör seçme altyapısı: normalize/label/forbidden (saf) + dialog.open köprüsü + list_dir varlık kontrolü
 │   │   └── tabNav.ts            # Sekme/alt-seme klavye navigasyonu (nextTabIndex) — Faz 13
 │   ├── components/
-│   │   ├── Titlebar.tsx         # Traffic lights, orta başlık, logo + model badge (panel → ModelDropdown)
+│   │   ├── Titlebar.tsx         # Kabuk başlığı: pencere denetimleri, marka, oturum adı, workspace rozeti/menüsü, yeni oturum + ayarlar
+│   │   ├── Rail.tsx             # Sol 52px ikon rayı — gezinme + dock sekmeleri (toggleAt tek kaynak) + daraltma/ayarlar
+│   │   ├── agent/               # Faz 3 — sohbet turn yüzeyi
+│   │   │   ├── TaskHeader.tsx   # Görev başlığı (ilk user mesajı, mod, model, dal, dosya/onay çipleri)
+│   │   │   ├── AgentTurn.tsx    # Tur sarmalayıcı: avatar, başlık, saat, model etiketi, kopyala/yeniden oluştur
+│   │   │   ├── ToolStream.tsx   # Kompakt araç satırları (gerçek ToolEvent); tıkla → tam kart
+│   │   │   ├── DiffCard.tsx     # parsePatchPreview → gerçek diff önizlemesi
+│   │   │   └── CheckpointBar.tsx # Snapshot / bekleyen yama durumu (gerçek veri)
 │   │   ├── ModelDropdown.tsx    # Ortak model paneli: arama + gruplama + kilitli satır + klavye (Faz 7)
 │   │   ├── Sidebar.tsx          # Session listesi (yeniden adlandırma + onaylı silme) + footer butonları + JSON import/export
 │   │   ├── Terminal.tsx         # Mesaj görünümü, scroll stick, clearedBefore, thumbnail
@@ -261,6 +268,7 @@ MacroCode/
 │   │   ├── tauri-config.test.ts # capability/migration sözleşme koruması (Faz 7 A1)
 │   │   ├── commands.ts          # COMMAND_SPECS tek kaynak + filterCommands + /slash komut işleyici + /export(md|json) + /backup + /tokens(gerçek+yaklaşık+maliyet) + backup parse/build
 │   │   ├── pricing.ts           # costForMessage/formatCost/sessionCost (1M token/USD birimi)
+│   │   ├── turns.ts             # Faz 3 — SAF turn gruplama + gerçek diff/snapshot ayrıştırma (React bağımsız)
 │   │   ├── markdown.ts          # Blok + satır içi markdown tokenizer + güvenli DOM render
 │   │   ├── search.ts            # konuşma içi arama (saf): findHits satır bazlı + stepHit tur gezinmesi
 │   │   ├── engine/              # UI'dan bağımsız motor (vitest'li)
@@ -1145,44 +1153,90 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 ### 11.2 `Titlebar.tsx`
 
 - `data-tauri-drag-region` (özel Titlebar, `decorations: false`).
-- **Sol hizalı kimlik kümesi**: logo (18px) + "MacroCode" + oturum adı (ellipsis).
-  Gerçek "ortalanmış başlık" dar pencerede model rozetiyle çarpışıyordu.
+- **Yerleşim (2026-12-01, prototip `design/UI.html`)**: iki grup —
+  `.titlebar-left` (pencere denetimleri · `m<` marka işareti + Macro**Code** ·
+  oturum adı · workspace rozeti/menüsü) ve `.titlebar-right` (yeni oturum ·
+  ayarlar). Eylem düğmeleri `onNewSession` / `onOpenSettings` prop'larıyla gelir.
 - Pencere düğmeleri platforma göre: macOS traffic light · Windows/Linux kare glifler.
-- Workspace rozeti (yalnız `/root` ayarlıysa) — tıklanınca klasör diyaloğu
+- Workspace rozeti (yalnız `/root` ayarlıysa, prototipin çerçevesiz "pill"i;
+  `max-width: 260px` + etikette ellipsis) — tıklanınca klasör diyaloğu
   açılır (`App.tsx → runRootCommand('')`); ayrıca açılır **workspace menüsü**:
   seç / son 5 klasör (tıkla → `/root <n>` yolu) / workspace'i kaldır (`off`).
-- **Model rozeti (pill)**: durum noktası + **görünür ad** (`Claude Opus 5.5`) + sağlayıcı
-  + chevron. Ham model id'si gösterilmez.
-- **Açılır liste (Faz 7 → `ModelDropdown.tsx` ortak paneli)**: arama kutusu +
-  sağlayıcı grupları + **klavye navigasyonu** (↑↓ Home End Enter Esc,
-  `aria-selected`) + yetenek ikonları (🛠/👁/🧠 → SVG) + "anahtar ekle" satırı.
-  Panel `ModelPicker` ile paylaşılır; Esc yalnız paneli kapatır (React
-  baloncuğu `stopPropagation` — modalı kapatmaz), ok tuşları panel dışına sızmaz.
+- **Model rozeti ve açılır liste**: Titlebar'da **değil** — model seçimi
+  `InputBar`/`ChatModelSelector` üzerinden yürür (`ModelDropdown.tsx` ortak
+  paneli: arama kutusu + sağlayıcı grupları + **klavye navigasyonu**
+  (↑↓ Home End Enter Esc, `aria-selected`) + yetenek ikonları (🛠/👁/🧠 → SVG)
+  + "anahtar ekle" satırı). Panel `ModelPicker` ile paylaşılır; Esc yalnız
+  paneli kapatır (React baloncuğu `stopPropagation` — modalı kapatmaz), ok
+  tuşları panel dışına sızmaz.
+
+### 11.2.1 `Rail.tsx` (yeni, 2026-12-01)
+
+- 52px dikey ikon rayı — kabuğun **ilk** grid sütunu (`--rail-w`).
+- Öğeler: Sohbet · Görevler — ayırıcı — Git · Bağlam · Geçmiş — boşluk —
+  Kenar çubuğu · Ayarlar.
+- Dock öğeleri **`useDockStore.toggleAt`** çağırır: StatusBar rozetleriyle aynı
+  tek kaynak, aynı aç/kapat semantiği. Aktif öğe `aria-pressed` + sol accent
+  çizgiyle işaretlenir (>renk tek başına anlam taşımaz).
+- **Görevler** öğesi sohbet içindeki `.tasks` paneline kaydırır (yoksa onay
+  kartına); çalışan ajan varken nokta rozeti taşır
+  (`useAgentActivityStore`, aktif oturum anahtarıyla).
+- **Kenar çubuğu** öğesi `sidebarCollapsed` tercihini çevirir (kalıcı).
+- İpuçları hover/focus'ta görünür (prototip tekniği), `≤860px`'de gizlenir.
 
 ### 11.3 `Sidebar.tsx`
 
-- 240px (180–420 arası **sürüklenebilir**, `⌘B`/düğme ile 56px ikona daralır).
-- Başlık: "OTURUMLAR" + adet çipi + `+` (yeni oturum artık tepede).
-- Arama kutusu (her zaman görünür).
+- 272px (180–420 arası **sürüklenebilir**, düğme/rail ile 56px ikona daralır).
+- Başlık (prototip): tam genişlikte **"Yeni görev"** düğmesi + arama kutusu.
+- Alt şerit: tek satır ikon düğmeleri (istatistik · geçmiş · temizle ·
+  dışa/içe aktar · ayarlar · daralt); daraltma en sağda.
 - Oturumlar **zaman gruplarına** ayrılır: Bugün / Dün / Bu Hafta / Daha Eski.
 - Satır: ad + sağlayıcı/model + göreli zaman + mesaj sayısı; hover'da **kalem
   (yeniden adlandır)** + **çöp kutusu (sil)**. Satır `div role="button"` (içindeki
   gerçek butonlar geçerli); çift tık veya kalem → satır içi input (Enter kaydet ·
   Esc iptal · blur commit; açılışta ad seçili). Silme → App kökündeki genel
   `ConfirmDialog` (danger + odak iptalde).
-- Footer: yeni oturum · ayarlar · 4 ikon butonu (temizle, dışa aktar, içe aktar, daralt).
+- Footer: ikon düğmeleri (istatistik, geçmiş, temizle, dışa aktar, içe aktar,
+  ayarlar) + daraltma.
+
+> **Kabuk yerleşimi (2026-12-01):** `.shell` CSS grid'dir —
+> `var(--rail-w) auto minmax(0,1fr) auto`. Sütunlar sırasıyla `Rail`,
+> `Sidebar`, `main-col` (`Terminal` + `InputBar`), `RightDock`. Dock kapalıyken
+> bileşen `null` döndüğü için dördüncü sütun kendiliğinden 0'a iner; ayrı bir
+> "collapsed" sınıfı yoktur. `.app` hâlâ dikey flex'tir (titlebar · shell ·
+> statusbar).
 
 ### 11.4 `Terminal.tsx`
 
 - Mesajlar + extras **birleştirilir** (sort yok — mesajlar kronolojik, extras en yeni).
-- **3 kolonlu grid**: gutter (22px) | içerik (1fr) | meta (112px). Meta kolonu
-  çok satırlı (sağa hizalı): saat / model / token.
-- Araç çağrıları **id ile eşleştirilir** (çağrı + sonuç tek kartta birleşir).
+- **Faz 3 (2026-12-01) — turn yapısı:** görünüm satırları `lib/turns.buildTurns`
+  ile konuşma turlarına bölünür (`agent/AgentTurn`). Gruplama **saf** ve
+  yalnız sunum katmanıdır: timeline/önbellek/arama/memo bozulmaz. Kurallar:
+  kullanıcı satırı her zaman yeni tur açar; süren asistan turundaki sistem/hata
+  satırları o turda kalır; ardışık araç satırları tek `tools` segmentine girer.
+- Turn içinde `MessageLine` **`variant="turn"`** ile çizilir (gutter/meta yok).
+  Eski 3 kolonlu `row` varyantı korunur.
+- **3 kolonlu grid** (row varyantı): gutter (22px) | içerik (1fr) | meta (112px).
+- Araç çağrıları **id ile eşleştirilir** (çağrı + sonuç tek kartta birleşir);
+  turn içinde `agent/ToolStream` kompakt satır gösterir, tıklayınca tam kart açılır.
+- **Faz 3 kartları:** `agent/TaskHeader` (gerçek oturum verisinden başlık),
+  `agent/DiffCard` (`parsePatchPreview` → gerçek `propose_patch` önizlemesi),
+  `agent/CheckpointBar` (gerçek snapshot / bekleyen yama). Kartlar
+  ayrıştırılamazsa **çizilmez** — mock kart yoktur.
 - Boş oturum → `<Welcome />` (logo + ürün adı).
 - Otomatik scroll (120px stick eşiği) + "yeni mesaj" butonu.
-- **aria-live (Faz 7):** `.terminal-view` → `role="log" aria-live="polite"`
+- **aria-live (Faz 7):** konuşma bölgesi → `role="log" aria-live="polite"`
   `aria-relevant="additions"` — ekran okuyucu yalnız yeni satırları duyurur
-  (akış metin değişimi sessiz); streaming caret `aria-hidden`.
+  (akış metin değişimi sessiz); streaming caret `aria-hidden`. Faz 3'te
+  `TaskHeader` bu bölgenin **dışına** alındı (her deltada yeniden duyurulmasın).
+- **Konuşma içi arama (Ctrl+F):** saf motor `lib/search.ts` (`findHits` satır bazlı,
+  `stepHit` tur gezinmesi). Üstte `.term-search` çubuğu: `aria-live` sayaç
+  (`2 / 5`), `Enter`/`Shift+Enter` gezinme, `Esc`/✕ kapatır **ve giriş alanına odak
+  döner** (`InputBar.focusRef`). Eşleşen satır `match-hit`, aktif eşleşme
+  `match-current` (accent kenarlık); `data-line-key` çapası + `scrollIntoView`
+  ortalama; streaming yapışması (`stickRef`) aramada kapatılır. Eşleşme araması O(1)
+  `hitMap`. Ayarlar modalı açıkken devre dışı (`searchEnabled`); oturum değişince kapanır.
+  Satır kopyalama: turn varyantında `AgentTurn` başlığındaki buton (`useCopy()`).
 - **Konuşma içi arama (Ctrl+F):** saf motor `lib/search.ts` (`findHits` satır bazlı,
   `stepHit` tur gezinmesi). Üstte `.term-search` çubuğu: `aria-live` sayaç
   (`2 / 5`), `Enter`/`Shift+Enter` gezinme, `Esc`/✕ kapatır **ve giriş alanına odak
@@ -1196,6 +1250,9 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 
 - `msg msg-{type}` + 3 kolonlu grid. `ai` → markdown; `user` → **kart**
   (`--bg-inset` + `--col-user` sol çubuk); `sys/err/warn` → log satırı.
+- **Faz 3 — `variant`:** `'row'` (varsayılan, yukarıdaki grid) veya `'turn'`
+  (`turn-line`, gutter/meta yok, işaret satır içi rozet). Memo karşılaştırması
+  `variant`'ı içerir; `row` davranışı birebir korunur.
 - `///` · `✗` · `!` işaretleri içerikten **gutter'a taşınır** (çift işaret olmaz).
 - AI mesajı sol ray (`--accent-line`) ile ayrışır — kart değil (akış "belge" hissi).
 - Reasoning: `<details>` bloğu + canlı düşünüyor göstergesi (3 nokta nabız).
@@ -1345,8 +1402,9 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 | Bileşen | Rol |
 |---|---|
 | `icons.tsx` | 36 ikonluk SVG seti (16px, 1.5 stroke, `currentColor`) — emoji yok |
-| `StatusBar.tsx` | sağlayıcı · model · **agent modu rozeti** · context ölçer · token ↑↓ · maliyet · bekleyen onay · **streaming rozeti (nabız)** · onay modu · workspace (tıkla → klasör diyaloğu) · MCP |
-| `Welcome.tsx` | karşılama ekranı (logo + MacroCode) |
+| `StatusBar.tsx` | sağlayıcı · model · **agent modu rozeti** · context ölçer · token ↑↓ · maliyet · bekleyen onay · **streaming rozeti (nabız)** · onay modu · sağ tarafta **Geçmiş / Bağlam / Git rozetleri** (tıkla → dock sekmesini aç/kapat) · workspace (tıkla → klasör diyaloğu) · MCP |
+| `Welcome.tsx` | karşılama ekranı (logo + MacroCode + soluk sürüm satırı) |
+| `SessionHistoryPanel.tsx` | oturum geçmişi — sağ dock sekmesi: arama + filtre (tümü/aktif/arşiv), geri yükle (panel açık kalır), arşivde kalıcı sil (ConfirmDialog). Eski modal yerini aldı. |
 | `ToolCallCard.tsx` | araç kartı (ikon, ad, argüman, süre, durum, genişletilebilir çıktı) |
 | `ApprovalCard.tsx` | onay kartı (L4: `approvalDetail` özet + tam gövde, Tümünü göster, büyük yük uyarısı, Onayla/Reddet, "her zaman çalıştır") |
 | `TaskPanel.tsx` | görev checklist paneli |
@@ -1525,32 +1583,37 @@ Uzak özel Ollama URL'leri CSP'ye takılır — gerekirse `connect-src` genişle
 ### 14.1 CSS Token'ları (`styles/global.css` → `:root`)
 
 **Kural:** Yeni renk **yalnızca** buraya eklenir; bileşenlerde ham hex kullanılmaz.
-Görsel yeniden tasarım (2026-10-19) ile token seti genişletildi.
+Görsel yeniden tasarım (2026-10-19) ile token seti genişletildi; **2026-12-01'de
+palet `design/UI.html` (Antigravity) prototipine hizalandı** — token *adları*
+korundu, yalnız değerler değişti.
 
 **Yüzey rampası** (karanlık → açık; saf siyah yerine kaldırılmış taban):
 
 | Token | Değer | Rol |
 |---|---|---|
-| `--bg-sunken` | `#07090B` | kod gövdesi, içe gömülü kuyu |
-| `--bg-base` | `#0B0D10` | uygulama zemini |
-| `--bg-panel` | `#111419` | sidebar, titlebar, inputbar, status bar |
-| `--bg-raised` | `#171B21` | kart, dropdown, modal |
-| `--bg-overlay` | `#1C2128` | raised üzerinde hover/active |
-| `--bg-inset` | `#0E1116` | input alanları |
+| `--bg-sunken` | `#070809` | kod gövdesi, içe gömülü kuyu |
+| `--bg-base` | `#08090B` | uygulama zemini |
+| `--bg-panel` | `#0B0D11` | sidebar, titlebar, inputbar, status bar |
+| `--bg-raised` | `#12151B` | kart, dropdown, modal |
+| `--bg-overlay` | `#171B23` | raised üzerinde hover/active |
+| `--bg-inset` | `#0E1015` | input alanları |
+| `--bg-rail` | `#090A0D` | sol ikon rayı (yeni) |
 | `--bg` / `--bg2` / `--bg3` | alias | geriye uyum (`--bg-base` / `--bg-panel` / `--bg-raised`) |
 
-**Kenarlar:** `--border-subtle` `#1C2128` · `--border-default` `#262C35` · `--border-strong` `#38404C`
+**Kenarlar:** `--border-subtle` `#141820` · `--border-default` `#1B1F27` · `--border-strong` `#2B313D`
 
 **Metin** (WCAG AA, `--bg-base` üzerinde ölçülmüş):
 
 | Token | Değer | Kontrast | Rol |
 |---|---|---|---|
-| `--text-primary` | `#E6EAF0` | 16.1:1 | gövde, başlık |
-| `--text-secondary` | `#A8B2C1` | 9.1:1 | ikincil metin |
-| `--text-tertiary` | `#77808E` | 4.9:1 | meta, zaman damgası, etiket |
+| `--text-primary` | `#E9ECF2` | 16.4:1 | gövde, başlık |
+| `--text-secondary` | `#98A1B2` | 8.0:1 | ikincil metin |
+| `--text-tertiary` | `#737D8C` | 4.8:1 | meta, zaman damgası, etiket |
+| `--text-faint` | `#4A5260` | 2.6:1 | bölüm etiketi/placeholder (dekoratif) |
 | `--text-disabled` | `#4A525E` | — | dekoratif devre dışı |
 
-> Eski `--dim` (#444, 2.1:1) ve `--muted` (#666, 3.3:1) **kullanımdan kaldırıldı** — okunamıyordu.
+> Prototipin `--dim` değeri (`#67707F`, 3.98:1) AA eşiğini geçmediği için
+> `--text-tertiary` bir ton açıldı.
 
 **Vurgu** (logo `#00E676` ile birebir aynı — marka/UI tek palet):
 
@@ -1561,23 +1624,35 @@ Görsel yeniden tasarım (2026-10-19) ile token seti genişletildi.
 | `--accent-subtle` / `--accent-line` | `rgba(0,230,118,.10)` / `rgba(0,230,118,.30)` | tonlu yüzey / ince çizgi |
 | `--accent-ink` | `#04150C` | aksan dolgulu zemindeki metin |
 
-**Anlamsal:** `--col-user` `#6FB1FF` · `--col-ai` `= --accent` · `--col-sys` `#B79CFF` ·
-`--col-err` `#FF8A8A` · `--col-warn` `#FFC861` · `--col-tool` `#7FD4FF`
+**Anlamsal:** `--col-user` `#7AA2FF` · `--col-ai` `= --accent` · `--col-sys` `#B39CFF` ·
+`--col-err` `#FF8A8A` · `--col-warn` `#FFC861` · `--col-tool` `#6FD6FF`
 
-**Gölge:** `--sh-1` · `--sh-2` · `--sh-3` · `--sh-glow` (yeni; önceden neredeyse yoktu)
+**Gölge:** `--sh-1` · `--sh-2` · `--sh-3` (prototipin derin katmanlı gölgeleri) · `--sh-glow`
 
 **Tipografi:** `--font-mono` (JetBrains Mono — içerik akışı) · `--font-ui` (Inter — arayüz
-kabuğu) · `--fs-2xs..--fs-2xl` (10/11/12/13/15/18/24px) · `--line-height` 1.65
+kabuğu) · `--fs-2xs..--fs-2xl` (10/11/12/13/15/18/24px) · `--line-height` 1.55 (arayüz;
+markdown 1.65) · `--tracking-ui` -0.005em
 
-**Boşluk:** `--sp-1..--sp-8` (2/4/8/12/16/24/32/48px) · **Yarıçap:** `--r-xs/s/md/lg/pill`
+**Boşluk:** `--sp-1..--sp-8` (2/4/8/12/16/24/32/48px) · **Yarıçap:** `--r-xs/s/md/lg/xl/pill`
+(4/6/9/14/18px)
 
 **Hareket:** `--ease-out` · `--ease-in-out` · `--dur-1..--dur-4` (90/160/240/420ms) · `--t-fast` (hızlı etkileşimler)
 
-**Ölçü:** `--h-titlebar` 40px · `--h-statusbar` 24px · `--sidebar-w` 240px (Sidebar.tsx sürükler) · `--measure` 78ch
+**Ölçü:** `--h-titlebar` 46px · `--h-statusbar` 26px · `--rail-w` 52px ·
+`--sidebar-w` 272px (Sidebar.tsx sürükler) · `--dock-w` 372px · `--measure` 78ch
+
+**Kaydırma çubuğu:** `--scroll-thumb` `#232832` / `--scroll-thumb-hover` `#333A48`
+(10px, saydam iz, 3px saydam kenarlıkla incelmiş başparmak — prototip tekniği)
+
+**Prototip alias'ları:** `--titlebar-h` `--status-h` `--side-w` `--line` `--line-soft`
+`--line-strong` `--text` `--muted` `--dim` `--faint` `--accent-soft` `--blue` `--violet`
+`--amber` `--red` `--cyan` `--ease` — tümü yukarıdaki kaynak token'lardan `var()` ile
+türetilir (ikinci renk tanımı yoktur).
 
 **Yüksek kontrast** (`styles/high-contrast.css`): `html[data-contrast="high"]` token
-override'ı — düz renkler, gölge yokluğu, `--fs-2xs/--fs-xs` büyütme. Sistem
-`prefers-contrast: more` tercihi de karşılanır.
+override'ı — düz renkler, gölge yokluğu, `--fs-2xs/--fs-xs` büyütme, `--bg-rail`,
+`--text-faint` ve `--scroll-thumb*` override'ları. Sistem `prefers-contrast: more`
+tercihi de karşılanır.
 
 ### 14.2 Animasyonlar
 
@@ -1596,8 +1671,9 @@ override'ı — düz renkler, gölge yokluğu, `--fs-2xs/--fs-xs` büyütme. Sis
 
 ### 14.3 Ölçüler
 
-- Titlebar 40px · Sidebar 240px (180–420 arası sürüklenebilir, 56px ikona daralır) ·
-  Status bar 24px · Modal 960px (max 94vw / 88vh) · Terminal ölçüsü 78ch
+- Titlebar 46px · Sidebar 272px (180–420 arası sürüklenebilir, 56px ikona daralır) ·
+  Status bar 26px · Sağ dock 372px (280–560) · Sol rail 52px · Modal 960px
+  (max 94vw / 88vh) · Terminal ölçüsü 78ch
 - Pencere 1100×700, min 800×500, `decorations: false`
 - Modal overlay `rgba(0,0,0,.70)` + `blur(8px)`, z-index 300. Dropdown backdrop 200, menü 201
 - Duyarlılık: <1180px workspace chipi gizlenir · <1000px mesaj meta kolonu gizlenir ve

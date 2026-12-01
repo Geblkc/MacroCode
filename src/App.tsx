@@ -7,10 +7,10 @@ import InputBar from './components/InputBar';
 import StatusBar from './components/StatusBar';
 import SettingsModal from './components/SettingsModal';
 import StatsScreen from './components/StatsScreen';
-import SessionHistoryModal from './components/SessionHistoryModal';
 import ConfirmDialog from './components/ConfirmDialog';
 import SnapshotsModal from './components/SnapshotsModal';
 import RightDock from './components/dock/RightDock';
+import Rail from './components/Rail';
 import ToastHost from './components/Toast';
 import { useStream } from './hooks/useStream';
 import { getActiveAgentRun, useAgent } from './hooks/useAgent';
@@ -129,7 +129,6 @@ export default function App() {
   const t = useT();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [extrasBySession, setExtrasBySession] = useState<Record<string, ExtraLine[]>>({});
   const [retryState, setRetryState] = useState<RetryState | null>(null);
@@ -1755,7 +1754,7 @@ export default function App() {
   // Modifier'lı olduğu için IME'den bağımsız; modallar açıkken pasif.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (settingsOpen || statsOpen || historyOpen || snapshotsOpen || confirmReq !== null) return;
+      if (settingsOpen || statsOpen || snapshotsOpen || confirmReq !== null) return;
       // IME bestesi sırasında kısayollar tetiklenmez (Faz 4).
       if (e.isComposing) return;
       // Shift+Tab mod döngüsü: ask → plan → build (Alt ile geriye).
@@ -1820,23 +1819,13 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    settingsOpen,
-    statsOpen,
-    historyOpen,
-    snapshotsOpen,
-    confirmReq,
-    streaming,
-    pendingBySession,
-    abort,
-    t,
-  ]);
+  }, [settingsOpen, statsOpen, snapshotsOpen, confirmReq, streaming, pendingBySession, abort, t]);
 
   // Faz 2: memo'lu Sidebar/StatusBar'ın prop kimlikleri streaming sırasında
   // değişmesin (aksi halde memo anlamsız kalır).
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const openStats = useCallback(() => setStatsOpen(true), []);
-  const openHistory = useCallback(() => setHistoryOpen(true), []);
+  const openHistory = useCallback(() => useDockStore.getState().toggleAt('history'), []);
   const sidebarClear = useCallback(() => {
     if (activeId) clearView(activeId);
   }, [activeId, clearView]);
@@ -1859,10 +1848,80 @@ export default function App() {
     const el = document.querySelector('.approval');
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
+  /** Rail → Görevler: sohbet içindeki görev paneline (yoksa onay kartına) git. */
+  const railTasksClick = useCallback(() => {
+    const el = document.querySelector('.tasks') ?? document.querySelector('.approval');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
+
+  /**
+   * Faz 3 — turn kartları için gerçek köprüler.
+   * `onUndoPatch`: son uygulanan yamayı geri alır (`/undo` ile aynı yol).
+   * `onInspectChanges`: sağ dock'ta Changes (git) sekmesini açar.
+   * `onRestoreSnapshot`: mevcut `/restore <id>` onay akışını kullanır.
+   */
+  const turnUndoPatch = useCallback(() => {
+    const ws = useWorkspaceStore.getState();
+    const sid = useSessionStore.getState().activeSessionId;
+    if (!ws.root || !sid) return;
+    void (async () => {
+      try {
+        const msg = await undoLastPatch(ws.root);
+        pushExtra(sid, { type: 'sys', content: msg });
+        void useGitStore.getState().refresh(ws.root);
+      } catch (e) {
+        pushExtra(sid, {
+          type: 'err',
+          content: t('commands.undoFailed', {
+            message: e instanceof Error ? e.message : String(e),
+          }).slice(0, 300),
+        });
+      }
+    })();
+  }, [pushExtra, t]);
+
+  const turnInspectChanges = useCallback(() => {
+    useDockStore.getState().openAt('git');
+    const ws = useWorkspaceStore.getState();
+    if (ws.root) void useGitStore.getState().refresh(ws.root);
+  }, []);
+
+  const turnRestoreSnapshot = useCallback(
+    (id: string) => {
+      const ws = useWorkspaceStore.getState();
+      const sid = useSessionStore.getState().activeSessionId;
+      if (!ws.root || !sid) return;
+      void (async () => {
+        const ok = await askConfirm({
+          title: t('snapshot.restoreTitle'),
+          message: t('snapshot.restoreMessage', { name: id, id }),
+          confirmLabel: t('snapshot.restore'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+          initialFocus: 'cancel',
+        });
+        if (!ok) return;
+        try {
+          const msg = await restoreSnapshot(ws.root, id);
+          pushExtra(sid, { type: 'sys', content: msg });
+          void useGitStore.getState().refresh(ws.root);
+        } catch (e) {
+          pushExtra(sid, {
+            type: 'err',
+            content: t('commands.restoreFailed', {
+              message: e instanceof Error ? e.message : String(e),
+            }).slice(0, 300),
+          });
+        }
+      })();
+    },
+    [askConfirm, pushExtra, t],
+  );
   const statusWorkspaceClick = useCallback(() => void runRootCommand(''), [runRootCommand]);
   const statusCompact = useCallback(() => handleSendRef.current?.('/compact'), []);
   const statusGitClick = useCallback(() => useDockStore.getState().toggleAt('git'), []);
   const statusContextClick = useCallback(() => useDockStore.getState().toggleAt('context'), []);
+  const statusHistoryClick = useCallback(() => useDockStore.getState().toggleAt('history'), []);
 
   return (
     <div className="app">
@@ -1870,8 +1929,11 @@ export default function App() {
         sessionName={session?.name ?? 'macrocode'}
         onOpenSnapshots={() => setSnapshotsOpen(true)}
         onRootCommand={(arg) => void runRootCommand(arg)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onNewSession={() => useSessionStore.getState().createSession()}
       />
-      <div className="body">
+      <div className="shell">
+        <Rail onOpenSettings={() => setSettingsOpen(true)} onTasksClick={railTasksClick} />
         <Sidebar
           onOpenSettings={openSettings}
           onOpenStats={openStats}
@@ -1906,7 +1968,10 @@ export default function App() {
             }}
             onRootCommand={(arg) => void runRootCommand(arg)}
             onFocusInput={() => inputFocus.current?.()}
-            searchEnabled={!settingsOpen && !statsOpen && !historyOpen && !snapshotsOpen}
+            searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
+            onUndoPatch={turnUndoPatch}
+            onInspectChanges={turnInspectChanges}
+            onRestoreSnapshot={turnRestoreSnapshot}
           />
           <InputBar
             onSend={(t, imgs) => void handleSend(t, imgs)}
@@ -1944,10 +2009,10 @@ export default function App() {
         onCompact={streaming ? undefined : statusCompact}
         onGitClick={statusGitClick}
         onContextClick={statusContextClick}
+        onHistoryClick={statusHistoryClick}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
-      {historyOpen ? <SessionHistoryModal open onClose={() => setHistoryOpen(false)} /> : null}
       <SnapshotsModal
         open={snapshotsOpen}
         root={wsRoot}

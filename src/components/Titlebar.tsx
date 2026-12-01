@@ -11,6 +11,10 @@ interface Props {
   onOpenSnapshots?: () => void;
   /** /root tek yol: '' = diyalog, 'off', '1..5' (App'te kodlanır). */
   onRootCommand?: (arg: string) => void;
+  /** Ayarlar modalını aç (sağ üst dişli). */
+  onOpenSettings?: () => void;
+  /** Yeni oturum oluştur (prototip: ⌘N düğmesi). */
+  onNewSession?: () => void;
 }
 
 /** Platform tespiti: macOS'ta traffic light, diğerinde kare düğmeler. */
@@ -20,7 +24,13 @@ function isMac(): boolean {
   return /Mac|iPhone|iPad/.test(ua);
 }
 
-export default function Titlebar({ sessionName, onOpenSnapshots, onRootCommand }: Props) {
+export default function Titlebar({
+  sessionName,
+  onOpenSnapshots,
+  onRootCommand,
+  onOpenSettings,
+  onNewSession,
+}: Props) {
   const t = useT();
   const workspaceLabel = useWorkspaceStore((s) => s.label);
   const workspaceRoot = useWorkspaceStore((s) => s.root);
@@ -45,124 +55,131 @@ export default function Titlebar({ sessionName, onOpenSnapshots, onRootCommand }
 
   return (
     <div className="titlebar" data-tauri-drag-region>
-      {isTauri() ? (
-        mac ? (
-          <span className="traffic no-drag" role="group" aria-label={t('titlebar.windowControls')}>
-            <button
-              className="tl-btn"
-              title={t('titlebar.close')}
-              aria-label={t('titlebar.close')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .close()
-                  .catch(() => {})
-              }
+      <div className="titlebar-left">
+        {isTauri() ? (
+          mac ? (
+            <span
+              className="traffic no-drag"
+              role="group"
+              aria-label={t('titlebar.windowControls')}
             >
-              <i className="tl tl-r" />
-            </button>
-            <button
-              className="tl-btn"
-              title={t('titlebar.minimize')}
-              aria-label={t('titlebar.minimize')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .minimize()
-                  .catch(() => {})
-              }
-            >
-              <i className="tl tl-y" />
-            </button>
-            <button
-              className="tl-btn"
-              title={t('titlebar.maximize')}
-              aria-label={t('titlebar.maximize')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .toggleMaximize()
-                  .catch(() => {})
-              }
-            >
-              <i className="tl tl-g" />
-            </button>
-          </span>
+              <button
+                className="tl-btn"
+                title={t('titlebar.close')}
+                aria-label={t('titlebar.close')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .close()
+                    .catch(() => {})
+                }
+              >
+                <i className="tl tl-r" />
+              </button>
+              <button
+                className="tl-btn"
+                title={t('titlebar.minimize')}
+                aria-label={t('titlebar.minimize')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .minimize()
+                    .catch(() => {})
+                }
+              >
+                <i className="tl tl-y" />
+              </button>
+              <button
+                className="tl-btn"
+                title={t('titlebar.maximize')}
+                aria-label={t('titlebar.maximize')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .toggleMaximize()
+                    .catch(() => {})
+                }
+              >
+                <i className="tl tl-g" />
+              </button>
+            </span>
+          ) : (
+            <span className="winctl no-drag" role="group" aria-label={t('titlebar.windowControls')}>
+              <button
+                title={t('titlebar.minimize')}
+                aria-label={t('titlebar.minimize')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .minimize()
+                    .catch(() => {})
+                }
+              >
+                <Icon name="chevron-down" size="sm" className="rot-90" />
+              </button>
+              <button
+                title={t('titlebar.maximize')}
+                aria-label={t('titlebar.maximize')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .toggleMaximize()
+                    .catch(() => {})
+                }
+              >
+                <Icon name="panel" size="sm" />
+              </button>
+              <button
+                title={t('titlebar.close')}
+                aria-label={t('titlebar.close')}
+                onClick={() =>
+                  void getCurrentWindow()
+                    .close()
+                    .catch(() => {})
+                }
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            </span>
+          )
         ) : (
-          <span className="winctl no-drag" role="group" aria-label={t('titlebar.windowControls')}>
-            <button
-              title={t('titlebar.minimize')}
-              aria-label={t('titlebar.minimize')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .minimize()
-                  .catch(() => {})
-              }
-            >
-              <Icon name="chevron-down" size="sm" className="rot-90" />
-            </button>
-            <button
-              title={t('titlebar.maximize')}
-              aria-label={t('titlebar.maximize')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .toggleMaximize()
-                  .catch(() => {})
-              }
-            >
-              <Icon name="panel" size="sm" />
-            </button>
-            <button
-              title={t('titlebar.close')}
-              aria-label={t('titlebar.close')}
-              onClick={() =>
-                void getCurrentWindow()
-                  .close()
-                  .catch(() => {})
-              }
-            >
-              <Icon name="x" size="sm" />
-            </button>
+          <span className="traffic" aria-hidden="true">
+            <i className="tl tl-r" />
+            <i className="tl tl-y" />
+            <i className="tl tl-g" />
           </span>
-        )
-      ) : (
-        <span className="traffic" aria-hidden="true">
-          <i className="tl tl-r" />
-          <i className="tl tl-y" />
-          <i className="tl tl-g" />
-        </span>
-      )}
+        )}
 
-      <span className="identity">
-        <img
-          className="titlebar-logo"
-          src="macrocode-logo.svg"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-        />
-        <span className="app-name">MacroCode</span>
-        <span className="dot-sep" aria-hidden="true">
-          ·
-        </span>
-        <span className="session-name" title={sessionName}>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            {'m<'}
+          </span>
+          <span className="brand-name">
+            Macro<span>Code</span>
+          </span>
+        </div>
+
+        <span className="titlebar-session" title={sessionName}>
           {sessionName}
         </span>
-      </span>
 
-      <span className="titlebar-right no-drag">
         {workspaceRoot ? (
-          <button
-            className={`workspace-chip${wsOpen ? ' open' : ''}`}
-            title={workspaceRoot}
-            aria-label={t('titlebar.workspace', { name: workspaceLabel || workspaceRoot })}
-            aria-haspopup="menu"
-            aria-expanded={wsOpen}
-            onClick={() => setWsOpen((v) => !v)}
-          >
-            <Icon name="folder" size="sm" />
-            {workspaceLabel || workspaceRoot.split('/').filter(Boolean).pop() || workspaceRoot}
-            <Icon name="chevron-down" size="sm" />
-          </button>
+          <>
+            <span className="tb-sep" aria-hidden="true" />
+            <button
+              className={`workspace-chip${wsOpen ? ' open' : ''}`}
+              title={workspaceRoot}
+              aria-label={t('titlebar.workspace', { name: workspaceLabel || workspaceRoot })}
+              aria-haspopup="menu"
+              aria-expanded={wsOpen}
+              onClick={() => setWsOpen((v) => !v)}
+            >
+              <Icon name="folder" size="sm" />
+              <b className="workspace-chip-label">
+                {workspaceLabel || workspaceRoot.split('/').filter(Boolean).pop() || workspaceRoot}
+              </b>
+              <Icon name="chevron-down" size="sm" />
+            </button>
+          </>
         ) : null}
+      </div>
 
+      <div className="titlebar-right no-drag">
         {wsOpen && onRootCommand ? (
           <>
             <div className="dropdown-backdrop" onClick={() => setWsOpen(false)} />
@@ -237,7 +254,29 @@ export default function Titlebar({ sessionName, onOpenSnapshots, onRootCommand }
             </div>
           </>
         ) : null}
-      </span>
+
+        {onNewSession ? (
+          <button
+            className="icon-btn"
+            title={t('sidebar.newSession')}
+            aria-label={t('sidebar.newSession')}
+            onClick={onNewSession}
+          >
+            <Icon name="plus" size="sm" />
+          </button>
+        ) : null}
+
+        {onOpenSettings ? (
+          <button
+            className="icon-btn"
+            title={t('rail.settings')}
+            aria-label={t('rail.settings')}
+            onClick={onOpenSettings}
+          >
+            <Icon name="settings" size="sm" />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

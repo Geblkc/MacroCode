@@ -2,12 +2,208 @@
 
 > Bu dosya, MacroCode projesinde **yapılan tüm işlemlerin tarihli kaydıdır**.
 > Güncel mimari için bkz. `ARCHITECTURE.md` (o dosya tarihsiz, sadece mevcut durumu anlatır).
-> Son güncelleme: 2026-11-30
+> Son güncelleme: 2026-12-01
 
 **Kural:** Koda dokunan her işlem buraya tarih + kapsam + doğrulama ile eklenir.
 `ARCHITECTURE.md`'ye sadece mimari sonucu yansıtılır.
 
 ---
+
+## 2026-12-01 — Antigravity UI · Faz 3: sohbet görünümü (turn yapısı)
+
+Amaç: prototipin sohbet yüzeyini uygulamak — görev başlığı, konuşma turları,
+araç akışı, diff ve checkpoint kartları. **Motor değişmedi:** timeline,
+`MessageLine` memo'su, streaming throttle, arama, onay akışı ve `aria-live`
+aynen çalışıyor; yalnızca **sunum** katmanı gruplandı.
+
+- **`lib/turns.ts` (yeni, saf):**
+  - `buildTurns(lines)` — düz görünüm satırlarını konuşma turlarına böler.
+    Kurallar: kullanıcı satırı her zaman yeni tur açar; süren bir asistan
+    turundaki sistem/hata satırları o turda kalır (her hata yeni tur açmaz);
+    ardışık araç satırları tek `tools` segmentinde toplanır.
+  - `parsePatchPreview(output)` — `makePreview` çıktısını **gerçek** yapısal
+    diff satırlarına çevirir (yol, `+/-` sayıları, hunk satır numarası, kırpma).
+  - `parseSnapshotRef(output)` — `create_snapshot` çıktısından snapshot id/etiket.
+    Desen dilden bağımsızdır (`:` sonrası ilk `·`-parçası) — 5 dilde çalışır.
+  - 29 birim testi (`lib/turns.test.ts`).
+- **`components/agent/` (yeni):**
+  - `TaskHeader` — oturumun ilk kullanıcı mesajından başlık, `createdAt`'ten
+    başlangıç saati, gerçek mod/model, git dalı, `useSessionInsights`'tan dosya
+    sayısı, `deriveTodoState` ilerlemesi, gerçek bekleyen onay sayısı.
+  - `AgentTurn` — avatar + başlık + saat + model etiketi + kopyala/yeniden
+    oluştur; kullanıcı/asistan/**sistem** rolleri ayrı (sistem satırı "Sen" demez).
+  - `ToolStream` — kompakt araç satırları (gerçek `ToolEvent` durumundan);
+    satıra tıklayınca o aracın **tam kartı** açılır (çıktı kaybolmaz).
+  - `DiffCard` — `parsePatchPreview` çıktısını çizer; "İncele" → Changes dock.
+  - `CheckpointBar` — snapshot varsa "kaydedildi · geri alınabilir"; yoksa
+    bekleyen yama sayısıyla "onay bekliyor". İkisi de yoksa **çizilmez**.
+- **`MessageLine`:** `variant="turn"` eklendi — turn içinde gutter/meta sütunu
+  yok, işaret satır içi rozet; `row` davranışı birebir korundu. Memo
+  karşılaştırmasına `variant` eklendi.
+- **`Terminal`:** render turn yapısına geçti. **Korunanlar:** timeline +
+  `timelineModel` önbelleği, `messageViewCache`, arama (`Ctrl+F`, `data-line-key`,
+  `match-hit`/`match-current`), yapışma/scroll davranışı, `content-visibility`
+  deneyi (`.terminal-view-cv > .turn`), onay kartları, toplu onay barı, görev
+  paneli, `perfRecordTerminal`. `aria-live` yalnız konuşma bölgesine alındı —
+  görev başlığı her deltada yeniden duyurulmaz.
+- **`App.tsx`:** turn kartları için gerçek köprüler — `turnUndoPatch`
+  (`undoLastPatch` + git yenileme), `turnInspectChanges` (`dock.openAt('git')`),
+  `turnRestoreSnapshot` (mevcut `ConfirmDialog` onay akışı + `restoreSnapshot`).
+- **`styles/turn.css` (yeni, ~620 satır):** `.task-head`, `.turn*`, `.tool-stream`,
+  `.diff-card`, `.checkpoint`, `.turn-foot` — prototip ölçüleriyle, tamamı mevcut
+  token'lardan. `prefers-reduced-motion` ve `≤860px` kuralları dahil.
+- **Token:** `--col-warn-rgb` / `--col-err-rgb` eklendi (normal + yüksek kontrast).
+  Tint'ler `rgb(var(--x-rgb) / alpha)` ile yazıldı — `color-mix` kullanılmadı
+  (WebView uyumluluğu ve mevcut proje deseni).
+- **i18n (5 dil):** `turn.*`, `taskHeader.*`, `checkpoint.*`, `diffCard.*`
+  (18 anahtar). `{count}` taşıyan anahtarlar proje kuralı gereği **çoğul nesne**
+  (`one`/`other`) — parite testi bunu zorunlu kılıyor.
+- Doğrulama: `npm test` (101 dosya / 961 test) · `npm run lint` ·
+  `tsc --noEmit && vite build` · `npm run format:check` — hepsi temiz.
+
+## 2026-12-01 — Antigravity UI · Faz 2: kabuk (rail + grid + titlebar)
+
+Amaç: `design/UI.html` prototipinin kabuk düzenini uygulamak — sol ikon rayı,
+CSS grid yerleşim, prototip titlebar'ı. **Davranış korunur:** tüm kısayollar,
+dock semantiği, sidebar yeniden adlandırma/arama/import-export aynen çalışır.
+
+- **`components/Rail.tsx` (yeni):** 52px dikey gezinme. Sohbet / Görevler ·
+  ayırıcı · Git / Bağlam / Geçmiş · boşluk · Kenar çubuğu / Ayarlar.
+  - Dock öğeleri `useDockStore.toggleAt` kullanır (StatusBar rozetleriyle **tek
+    kaynak**); aktif öğe `aria-pressed` + accent çizgi ile işaretlenir.
+  - Çalışan ajan varken Görevler öğesinde nokta rozeti
+    (`useAgentActivityStore`, aktif oturum anahtarıyla).
+  - Kenar çubuğu düğmesi `sidebarCollapsed` tercihini çevirir (kalıcı).
+  - İpuçları prototip tekniğiyle hover/focus'ta; `≤860px`'de gizli.
+- **`App.tsx`:** `.body` → `.shell`; `Rail` ilk sütun olarak eklendi.
+  `railTasksClick` yeni: görev paneline (`.tasks`), yoksa onay kartına kaydırır.
+  `Titlebar`'a `onOpenSettings` + `onNewSession` geçildi.
+- **`styles/shell.css`:**
+  - `.shell` → `display: grid; grid-template-columns: var(--rail-w) auto
+    minmax(0,1fr) auto`. Sidebar kendi genişliğini, dock satır içi genişliğini
+    taşır; **dock kapalıyken bileşen `null` döndüğü için sütun kendiliğinden
+    0'a iner** — ek "collapsed" sınıfı gerekmez.
+  - Yeni `.rail*` blokları (düğme, aktif çizgi, ayırıcı, boşluk, nokta, ipucu).
+  - Titlebar: `.titlebar-left` / `.titlebar-right` grupları, `.brand` +
+    `.brand-mark` (logo yerine prototipin `m<` işareti), `.brand-name`
+    (Macro**Code** iki tonlu), `.tb-sep`, `.titlebar-session`, `.icon-btn`
+    eylemleri. Eski `.identity/.titlebar-logo/.app-name/.dot-sep` kaldırıldı.
+  - `.workspace-chip` prototipin çerçevesiz "pill"ine çevrildi (hover'da zemin,
+    `max-width: 260px`, taşma için `.workspace-chip-label`).
+- **`components/Titlebar.tsx`:** yeni prop'lar `onOpenSettings`, `onNewSession`.
+  Pencere denetimleri + marka + oturum adı + workspace tek sol grupta; menü ve
+  eylem düğmeleri sağda. Workspace menüsü (son klasörler, snapshot, kaldır)
+  **birebir korundu**.
+- **`components/Sidebar.tsx`:** başlık prototipe çevrildi — tam genişlikte
+  "Yeni görev" düğmesi (`side-new-task`) + arama. Alt şerit tek satır ikon
+  düğmelerine indirildi (istatistik, geçmiş, temizle, dışa/içe aktar, ayarlar,
+  daralt). Oturum satırı davranışı (F2/Enter/çift tık yeniden adlandırma,
+  arşiv silme onayı) değişmedi.
+- **`styles/dock.css`:** dock başlığı 40 → 42px, sekme tipografisi prototip
+  (`--font-ui`, 550), aktif sekmede ikon accent, sekmeler yatay kaydırılabilir
+  (taşma yerine `overflow-x: auto`).
+- **i18n (5 dil):** `rail.ariaLabel`, `rail.chat`, `rail.tasks`, `rail.git`,
+  `rail.context`, `rail.history`, `rail.settings`, `rail.sidebar`,
+  `rail.collapseSidebar`, `rail.expandSidebar`.
+- **Erişilebilirlik:** rail öğeleri `aria-label` + `aria-pressed`; ipuçları
+  `aria-hidden` (etiket zaten var); vurgu yalnız renge bağlı değil (sol accent
+  çizgi + ikon rengi).
+- Doğrulama: `npm test` (100 dosya / 932 test) · `npm run lint` ·
+  `tsc --noEmit && vite build` · `npm run format:check` — hepsi temiz.
+
+## 2026-12-01 — Antigravity UI · Faz 1: token katmanı
+
+Amaç: `design/UI.html` prototipinin yüzey dilini (Antigravity) **mevcut token
+adlarını koruyarak** uygulamaya taşımak. Bu faz yalnızca token katmanıdır;
+hiçbir bileşen DOM'u değişmedi, böylece geri dönüş tek dosyalık bir revert olur.
+
+**Kararlar (kullanıcı onaylı):** tek yüzey (classic/agent ayrımı yok) ·
+sohbet DOM'u korunur + sarmalayıcı katman · Browser paneli ve Agent Manager bu
+turda kapsam dışı · hesap/avatar UI'ı yok · Sidebar davranışı korunur · komut
+paleti mevcut haliyle kalır.
+
+- **`styles/global.css` (`:root`):** yüzey rampası prototip paletine çekildi
+  (`--bg-base #08090b`, `--bg-panel #0b0d11`, `--bg-raised #12151b`,
+  `--bg-overlay #171b23`, `--bg-inset #0e1015`), yeni `--bg-rail #090a0d`.
+  Kenarlar prototipin `--line-soft/--line/--line-strong` üçlüsüne indirgendi
+  (`#141820 / #1b1f27 / #2b313d`). Metin rampası prototipten alındı
+  (`#e9ecf2 / #98a1b2 / #737d8c`); **sapma:** prototipin `--dim #67707f`
+  değeri koyu zeminde 3.98:1 kaldığı için AA eşiğini geçen `#737d8c`
+  (4.8:1) kullanıldı. Dekoratif etiketler için ayrı `--text-faint #4a5260`.
+- **Rol renkleri:** `--col-user #7aa2ff`, `--col-sys #b39cff`, `--col-tool
+  #6fd6ff` prototipe hizalandı (`--col-ai/--col-err/--col-warn` zaten aynıydı).
+- **Gölge/yarıçap/ölçü:** `--sh-2` / `--sh-3` prototipin derin katmanlı
+  gölgeleri; `--r-xs..--r-lg` → 4/6/9/14px + yeni `--r-xl 18px`;
+  `--h-titlebar 40→46px`, `--h-statusbar 24→26px`, `--sidebar-w 240→272px`,
+  yeni `--rail-w 52px` ve `--dock-w 372px`.
+- **Tipografi:** `--line-height` 1.65 → 1.55 (arayüz gövdesi; markdown kendi
+  1.65'ini korur) + `--tracking-ui -0.005em` (prototip body letter-spacing).
+- **Kaydırma çubuğu:** global `::-webkit-scrollbar` (10px, saydam iz, 3px
+  saydam kenarlıkla incelmiş başparmak) `--scroll-thumb/--scroll-thumb-hover`
+  token'larıyla eklendi.
+- **Prototip alias'ları:** `--titlebar-h`, `--status-h`, `--side-w`, `--line`,
+  `--line-soft`, `--line-strong`, `--text`, `--muted`, `--dim`, `--faint`,
+  `--accent-soft`, `--blue/--violet/--amber/--red/--cyan`, `--ease` — hepsi
+  yukarıdaki tek kaynaktan `var()` ile türetilir (ikinci renk tanımı yok).
+- **`styles/high-contrast.css`:** `--bg-rail`, `--text-faint`,
+  `--scroll-thumb(-hover)` override'ları eklendi. Alias'lar `var()` zinciriyle
+  çalıştığı için ayrı tanım gerekmiyor.
+- **`store/settings.ts`:** `SIDEBAR_DEFAULT 240 → 272` (token ile hizalı).
+- **`store/dock.ts`:** `DOCK_DEFAULT_WIDTH 340 → 372` (token ile hizalı).
+  Persist edilmiş kullanıcı genişlikleri korunur; yalnız ilk açılış varsayılanı
+  değişir.
+- **`.prettierignore`:** `design/` eklendi (tek dosyalık, elle biçimlendirilmiş
+  referans prototip; koda dahil değil).
+- Doğrulama: `npm test` (100 dosya / 932 test) · `npm run lint` ·
+  `tsc --noEmit && vite build` · `npm run format:check` — hepsi temiz.
+
+## 2026-11-30 — Oturum geçmişi modaldan sağ dock sekmesine taşındı
+
+Amaç: bağlam ve Git panellerinin açılıp kapanma sistemiyle **aynı** davranış.
+Oturum geçmişi artık sağ dock'un üçüncü sekmesi; modal katmanı kaldırıldı.
+
+- **`store/dock.ts`:** `DockTab = 'git' | 'context' | 'history'`. Persist edilen
+  şema aynı (`macrocode-dock`), eski kayıtlı `tab` değerleri bozulmadan okunur.
+- **`components/dock/RightDock.tsx`:** `TABS` dizisi artık `{ id, labelKey, icon }`
+  taşıyor; Git/Bağlam/Geçmiş sırası. İkon seçimi id karşılaştırmasından çıktı.
+  `dock-content` içerik dalı üç sekme için de ayrı bileşenlere gidiyor.
+- **`components/SessionHistoryPanel.tsx` (yeni):** modal gövdesi panele çevrildi.
+  - `open`/`onClose` prop'ları ve odak tuzağı (`useFocusTrap`) kaldırıldı —
+    panel modal değil, dock'un parçası.
+  - **Geri yüklemede panel AÇIK kalır** (eskiden `onClose()` çağrılıyordu);
+    toast korunur. Kalıcı silme onayı için `ConfirmDialog` yerinde duruyor.
+  - Satır aksiyon butonlarından metin (`Geri Yükle`) kaldırıldı, yalnızca ikon
+    + `aria-label` kaldı — 280px'lik dock'ta satır taşmasın.
+  - Her mount'ta arama/filtre sıfır başlar (eski "kapandıktan sonra temizle"
+    efekti gereksizleşti, silindi).
+- **`App.tsx`:** `historyOpen` state'i ve `SessionHistoryModal` mount'u kaldırıldı.
+  Kısayol kilidi (`settingsOpen || statsOpen || ...`) ve `searchEnabled` prop'u
+  sadeleşti. `openHistory` → `useDockStore.getState().toggleAt('history')`
+  (Sidebar butonu artık diğer panellerle aynı semantiği kullanıyor).
+  StatusBar'a `onHistoryClick` geçildi.
+- **`StatusBar.tsx`:** sağ tarafta **Geçmiş rozeti** (clock ikonu, `aria-pressed`,
+  aktifken `.open` → accent). Bağlam/Git rozetleriyle aynı desen.
+- **i18n (5 dil):** `dock.tab.history` + `status.historyTitle`. Anahtar paritesi
+  `i18n.test.ts` ile zorunlu — tr/en/de/fr/es hepsi eklendi.
+- **CSS:** `session-history.css` panel odaklı yeniden yazıldı
+  (`.sh-panel` / `.sh-toolbar` / `.sh-scroll`, dar genişlikte satır sarma;
+  `.history-modal` ve `.history-list` kaldırıldı). `context.css`'e
+  `.sb-history` rozet stili eklendi.
+- **Silinen dosya:** `components/SessionHistoryModal.tsx`.
+- Doğrulama: `tsc --noEmit` · `eslint` · `prettier --check` · `npm test`
+  (100 dosya / 932 test) temiz.
+
+## 2026-11-30 — Karşılama ekranında sürüm numarası
+
+- **`Welcome.tsx`:** `MacroCode` başlığının altına soluk bir sürüm satırı
+  (`v{APP_VERSION}`) eklendi. Sürüm `lib/appInfo.ts`'ten import ediliyor —
+  `package.json` tek kaynak, About sekmesiyle aynı değer, sabit yazılmıyor.
+  Çevrilebilir metin olmadığı için yeni i18n anahtarı eklenmedi.
+- **CSS:** `message.css` → `.welcome-version` bloğu (`.welcome h1` hemen
+  ardında). `--text-tertiary` token'ı kullanılıyor: başlığın bir tık soluğu,
+  WCAG kontrastı token'da garantili ve `high-contrast.css` Override'ı otomatik
+  gelir (`opacity` kullanılmadı).
+- Doğrulama: `tsc --noEmit`, `eslint`, `prettier --check`, `npm test` temiz.
 
 ## 2026-11-30 — v1.2.5 sürüm hazırlığı
 

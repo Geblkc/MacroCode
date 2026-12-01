@@ -1,5 +1,6 @@
 /**
- * Sağ dock yerleşimi — Git ve Bağlam (Context) sekmeleri aynı paneli paylaşır.
+ * Sağ dock yerleşimi — Git, Bağlam (Context) ve Oturum geçmişi sekmeleri
+ * aynı paneli paylaşır.
  *
  * Yalnızca görünüm tercihleri (open/width/tab) persist edilir; repo veya
  * oturum verisi burada tutulmaz.
@@ -7,11 +8,12 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
-export type DockTab = 'git' | 'context';
+export type DockTab = 'git' | 'context' | 'history';
 
 export const DOCK_MIN_WIDTH = 280;
 export const DOCK_MAX_WIDTH = 560;
-export const DOCK_DEFAULT_WIDTH = 340;
+/** Prototip kabuk ölçüsü (design/UI.html: --dock-w 372px). */
+export const DOCK_DEFAULT_WIDTH = 372;
 
 export function clampDockWidth(px: number): number {
   if (!Number.isFinite(px)) return DOCK_DEFAULT_WIDTH;

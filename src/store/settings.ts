@@ -257,7 +257,8 @@ export type ClockFormat = '24h' | '12h';
 
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 420;
-export const SIDEBAR_DEFAULT = 240;
+/** Prototip kabuk ölçüsü (design/UI.html: --side-w 272px). */
+export const SIDEBAR_DEFAULT = 272;
 
 /** Sidebar genişliğini güvenli aralığa sıkıştır. */
 export function clampSidebarWidth(px: number): number {

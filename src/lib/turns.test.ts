@@ -1,0 +1,248 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildTurns,
+  firstAssistantLine,
+  hasTools,
+  lastTs,
+  parsePatchPreview,
+  parseSnapshotRef,
+  roleOf,
+  shortId,
+  toolsOf,
+  type TurnLine,
+} from './turns';
+
+interface L extends TurnLine {
+  content?: string;
+}
+
+const line = (key: string, type: string, ts: number, tool?: unknown): L => ({
+  key,
+  type,
+  ts,
+  ...(tool ? { tool } : {}),
+});
+
+describe('roleOf', () => {
+  it('kullanıcı ve asistan satırlarını eşler', () => {
+    expect(roleOf('user')).toBe('user');
+    expect(roleOf('ai')).toBe('assistant');
+  });
+
+  it('sys/err/warn sistem sayılır', () => {
+    expect(roleOf('sys')).toBe('system');
+    expect(roleOf('err')).toBe('system');
+    expect(roleOf('warn')).toBe('system');
+  });
+
+  it('bilinmeyen tip sistem sayılır', () => {
+    expect(roleOf('zzz')).toBe('system');
+  });
+});
+
+describe('buildTurns', () => {
+  it('boş girdi → boş dizi', () => {
+    expect(buildTurns([])).toEqual([]);
+  });
+
+  it('kullanıcı satırı her zaman yeni tur açar', () => {
+    const turns = buildTurns([line('u1', 'user', 1), line('u2', 'user', 2)]);
+    expect(turns).toHaveLength(2);
+    expect(turns[0].role).toBe('user');
+    expect(turns[1].role).toBe('user');
+  });
+
+  it('ardışık asistan satırları tek turda toplanır', () => {
+    const turns = buildTurns([line('a1', 'ai', 1), line('a2', 'ai', 2)]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0].role).toBe('assistant');
+    expect(turns[0].segments).toHaveLength(2);
+  });
+
+  it('asistan turu sürerken gelen sistem satırı o turda kalır', () => {
+    const turns = buildTurns([line('a1', 'ai', 1), line('e1', 'err', 2), line('a2', 'ai', 3)]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0].role).toBe('assistant');
+    expect(turns[0].segments).toHaveLength(3);
+  });
+
+  it('baştaki sistem satırı kendi turunu açar ve biriktirir', () => {
+    const turns = buildTurns([line('s1', 'sys', 1), line('s2', 'sys', 2)]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0].role).toBe('system');
+    expect(turns[0].segments).toHaveLength(2);
+  });
+
+  it('kullanıcı satırı süren sistem turunu böler', () => {
+    const turns = buildTurns([line('s1', 'sys', 1), line('u1', 'user', 2)]);
+    expect(turns.map((t) => t.role)).toEqual(['system', 'user']);
+  });
+
+  it('ardışık araç satırları tek tools segmentinde toplanır', () => {
+    const turns = buildTurns([
+      line('a1', 'ai', 1),
+      line('t1', 'sys', 2, { name: 'read_file' }),
+      line('t2', 'sys', 3, { name: 'grep' }),
+      line('t3', 'sys', 4, { name: 'exec' }),
+    ]);
+    expect(turns).toHaveLength(1);
+    const tools = turns[0].segments.filter((s) => s.kind === 'tools');
+    expect(tools).toHaveLength(1);
+    expect(toolsOf(turns[0])).toHaveLength(3);
+  });
+
+  it('araç bloğu metinle bölününce yeni segment açılır', () => {
+    const turns = buildTurns([
+      line('a1', 'ai', 1),
+      line('t1', 'sys', 2, { name: 'read_file' }),
+      line('a2', 'ai', 3),
+      line('t2', 'sys', 4, { name: 'exec' }),
+    ]);
+    const tools = turns[0].segments.filter((s) => s.kind === 'tools');
+    expect(tools).toHaveLength(2);
+  });
+
+  it('araç segmenti anahtarı ilk araç satırından türer', () => {
+    const turns = buildTurns([line('t1', 'sys', 1, { name: 'exec' })]);
+    const seg = turns[0].segments[0];
+    expect(seg.kind).toBe('tools');
+    if (seg.kind === 'tools') expect(seg.key).toBe('tools-t1');
+  });
+
+  it('tam konuşma akışını beklendiği gibi gruplar', () => {
+    const turns = buildTurns([
+      line('u1', 'user', 1),
+      line('a1', 'ai', 2),
+      line('t1', 'sys', 3, { name: 'read_file' }),
+      line('a2', 'ai', 4),
+      line('u2', 'user', 5),
+      line('a3', 'ai', 6),
+    ]);
+    expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(turns[1].segments.map((s) => s.kind)).toEqual(['line', 'tools', 'line']);
+  });
+
+  it('tur anahtarı ilk satırın anahtarıdır', () => {
+    const turns = buildTurns([line('u1', 'user', 1), line('a1', 'ai', 2)]);
+    expect(turns[0].key).toBe('u1');
+    expect(turns[1].key).toBe('a1');
+  });
+
+  it('öğe referansları korunur (arama çapası bozulmaz)', () => {
+    const a1 = line('a1', 'ai', 1);
+    const turns = buildTurns([a1]);
+    const seg = turns[0].segments[0];
+    expect(seg.kind === 'line' && seg.line).toBe(a1);
+  });
+});
+
+describe('yardımcılar', () => {
+  it('firstAssistantLine ilk ai satırını döndürür', () => {
+    const turns = buildTurns([
+      line('u1', 'user', 1),
+      line('a1', 'ai', 2),
+      line('t1', 'sys', 3, { name: 'exec' }),
+      line('a2', 'ai', 4),
+    ]);
+    expect(firstAssistantLine(turns[0])).toBeUndefined();
+    expect(firstAssistantLine(turns[1])?.key).toBe('a1');
+  });
+
+  it('hasTools araç varlığını bildirir', () => {
+    const withTool = buildTurns([line('a1', 'ai', 1), line('t1', 'sys', 2, { name: 'x' })]);
+    const without = buildTurns([line('a1', 'ai', 1)]);
+    expect(hasTools(withTool[0])).toBe(true);
+    expect(hasTools(without[0])).toBe(false);
+  });
+
+  it('lastTs son parçanın zaman damgasını verir', () => {
+    const turns = buildTurns([
+      line('a1', 'ai', 1),
+      line('t1', 'sys', 5, { name: 'x' }),
+      line('t2', 'sys', 9, { name: 'y' }),
+    ]);
+    expect(lastTs(turns[0])).toBe(9);
+  });
+
+  it('boş turda lastTs tur başlangıcını verir', () => {
+    const turns = buildTurns([line('a1', 'ai', 7)]);
+    expect(lastTs(turns[0])).toBe(7);
+  });
+});
+
+describe('parsePatchPreview', () => {
+  const preview = [
+    '--- src/lib/providers/common.ts (önizleme)',
+    '@@ -119,2 +119,3 @@',
+    '-     const res = await fetch(url, { ...init });',
+    '-     if (!res.ok) throw new Error(await res.text());',
+    '+     const res = await fetchWithRetry(url, init, { attempts: 2 });',
+    '+     if (!res.ok) throw await httpError(res);',
+    '+     yield* parseSSE(res.body, { signal, onDelta });',
+  ].join('\n');
+
+  it('dosya yolunu ve +/- sayılarını çıkarır', () => {
+    const d = parsePatchPreview(preview);
+    expect(d).not.toBeNull();
+    expect(d!.path).toBe('src/lib/providers/common.ts');
+    expect(d!.add).toBe(3);
+    expect(d!.del).toBe(2);
+  });
+
+  it('satır numarasını hunk başlığından başlatır', () => {
+    const d = parsePatchPreview(preview)!;
+    const firstAdd = d.rows.find((r) => r.sign === 'add');
+    expect(firstAdd?.line).toBe(119);
+  });
+
+  it('silinen satırlara numara vermez', () => {
+    const d = parsePatchPreview(preview)!;
+    expect(d.rows.filter((r) => r.sign === 'del').every((r) => r.line === undefined)).toBe(true);
+  });
+
+  it('satır sayısını kırpar ve kalanı hidden olarak sayar', () => {
+    const d = parsePatchPreview(preview, 2)!;
+    expect(d.rows).toHaveLength(2);
+    expect(d.hidden).toBe(3);
+  });
+
+  it('önizleme değilse null döner', () => {
+    expect(parsePatchPreview('sadece bir çıktı')).toBeNull();
+    expect(parsePatchPreview('')).toBeNull();
+    expect(parsePatchPreview('--- dosya\n(satır yok)')).toBeNull();
+  });
+
+  it('kesme işaretinde durur', () => {
+    const d = parsePatchPreview(`${preview}\n…[diff kesildi]`)!;
+    expect(d.rows).toHaveLength(5);
+  });
+});
+
+describe('parseSnapshotRef', () => {
+  it('oluşturma çıktısından id ve etiket çıkarır', () => {
+    const out = '/// anlık görüntü oluşturuldu: a91c4f2b33aa · 42 dosya · önce-retry';
+    const ref = parseSnapshotRef(out, 123)!;
+    expect(ref.id).toBe('a91c4f2b33aa');
+    expect(ref.label).toBe('önce-retry');
+    expect(ref.createdAt).toBe(123);
+  });
+
+  it('etiket yoksa boş döner', () => {
+    const ref = parseSnapshotRef('/// anlık görüntü oluşturuldu: abc123 · 3 dosya')!;
+    expect(ref.id).toBe('abc123');
+    expect(ref.label).toBe('');
+  });
+
+  it('biçim uymuyorsa null', () => {
+    expect(parseSnapshotRef('')).toBeNull();
+    expect(parseSnapshotRef('işaret yok')).toBeNull();
+    expect(parseSnapshotRef('/// oluşturuldu: ab')).toBeNull();
+  });
+});
+
+describe('shortId', () => {
+  it('başına # ekler ve kırpar', () => {
+    expect(shortId('a91c4f2b33aa')).toBe('#a91c4f2');
+    expect(shortId('#a91c4f2b33aa', 4)).toBe('#a91c');
+  });
+});

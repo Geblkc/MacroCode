@@ -255,6 +255,36 @@ export const fr: Record<TranslationKey, Message> = {
   },
 
   /* ── Panneau de tâches ── */
+  /* ── Phase 3 — tours de discussion ── */
+  'turn.you': 'Vous',
+  'turn.assistant': 'MacroCode',
+  'turn.copy': 'Copier la réponse',
+  'turn.retry': 'Régénérer',
+  'turn.toolsTitle': 'Flux d’outils',
+  'turn.usage': '{tokens} jetons',
+  'turn.toolsCount': { one: '{count} appel d’outil', other: '{count} appels d’outil' },
+  'taskHeader.kicker': 'Tâche',
+  'taskHeader.startedAt': 'démarré {time}',
+  'taskHeader.chipBranch': '{branch}',
+  'taskHeader.chipFiles': { one: '{count} fichier', other: '{count} fichiers' },
+  'taskHeader.chipPending': {
+    one: '{count} en attente d’approbation',
+    other: '{count} en attente d’approbation',
+  },
+  'taskHeader.chipTools': { one: '{count} appel d’outil', other: '{count} appels d’outil' },
+  'checkpoint.title': 'Modifications enregistrées',
+  'checkpoint.detail': 'snapshot {id} · réversible',
+  'checkpoint.undo': 'Annuler',
+  'checkpoint.inspect': 'Inspecter',
+  'checkpoint.pending': 'Modifications en attente',
+  'checkpoint.pendingDetail': {
+    one: '{count} patch en attente',
+    other: '{count} patches en attente',
+  },
+  'diffCard.title': 'Aperçu du diff',
+  'diffCard.open': 'Ouvrir le diff',
+  'diffCard.inspect': 'Inspecter les changements',
+  'diffCard.more': { one: '+{count} ligne', other: '+{count} lignes' },
   'task.title': 'Tâches',
   'task.progress': '{done}/{total} terminées',
   'task.empty': 'Aucune tâche',
@@ -1295,12 +1325,26 @@ export const fr: Record<TranslationKey, Message> = {
   'snapshot.restoreHint': 'Ramener le projet à ce point',
 
   /* ── Dock droit / Panneau contexte ── */
+  /* ── Rail gauche ── */
+  'rail.ariaLabel': 'Navigation principale',
+  'rail.chat': 'Discussion',
+  'rail.tasks': 'Tâches',
+  'rail.git': 'Contrôle de source',
+  'rail.context': 'Contexte',
+  'rail.history': 'Historique',
+  'rail.settings': 'Paramètres',
+  'rail.sidebar': 'Barre latérale',
+  'rail.collapseSidebar': 'Réduire la barre latérale',
+  'rail.expandSidebar': 'Développer la barre latérale',
+
   'common.copyFailed': 'Copie impossible',
   'dock.title': 'Panneau droit',
   'dock.resize': 'Redimensionner le panneau',
   'dock.tab.git': 'Git',
   'dock.tab.context': 'Contexte',
+  'dock.tab.history': 'Historique',
   'status.contextTitle': 'Ouvrir le panneau Contexte',
+  'status.historyTitle': 'Ouvrir l’historique des sessions',
   'context.noSession': 'Aucune session active',
   'context.noSessionHint':
     'Les jetons, le coût et les tâches apparaissent ici dès qu’une session démarre.',

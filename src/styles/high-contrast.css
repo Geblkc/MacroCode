@@ -13,6 +13,7 @@
   --bg-raised: #161b23;
   --bg-overlay: #1f2630;
   --bg-inset: #080b0f;
+  --bg-rail: #04060a;
 
   --border-subtle: #39424f;
   --border-default: #4c5766;
@@ -21,7 +22,14 @@
   --text-primary: #ffffff;
   --text-secondary: #d6dee9;
   --text-tertiary: #a9b4c2;
+  --text-faint: #8b95a3;
   --text-disabled: #6c7683;
+
+  /* Prototip alias'ları `var()` zinciriyle normal palette çalışır; yüksek
+     kontrast yalnızca kaynak token'ları ezer. Kaydırma çubuğu ise ham renk
+     tuttuğu için burada ayrıca tanımlanır. */
+  --scroll-thumb: #4c5766;
+  --scroll-thumb-hover: #6b7787;
 
   --accent: #00f58a;
   --accent-hover: #4cffaa;
@@ -43,6 +51,9 @@
   --col-plan-rgb: 253 224 71;
   --col-ask-rgb: 196 181 253;
   --col-effort-rgb: 249 168 212;
+  /* Faz 3: tur/kart tint'leri (anlamsal renklerin üçlüleri). */
+  --col-warn-rgb: 255 210 122; /* #ffd27a */
+  --col-err-rgb: 255 163 163; /* #ffa3a3 */
 
   --sh-2: 0 4px 14px -2px rgba(0, 0, 0, 0.8);
   --sh-3: 0 24px 60px -10px rgba(0, 0, 0, 0.9);

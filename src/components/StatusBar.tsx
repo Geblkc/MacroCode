@@ -27,6 +27,8 @@ interface Props {
   onGitClick?: () => void;
   /** Bağlam rozetine tıkla → Bağlam panelini aç/kapat. */
   onContextClick?: () => void;
+  /** Oturum geçmişi rozetine tıkla → geçmiş sekmesini aç/kapat. */
+  onHistoryClick?: () => void;
 }
 
 function fmtCount(n: number): string {
@@ -43,6 +45,7 @@ function StatusBar({
   onCompact,
   onGitClick,
   onContextClick,
+  onHistoryClick,
 }: Props) {
   const t = useT();
   const agentActivity = useActiveAgentActivity();
@@ -77,6 +80,7 @@ function StatusBar({
   const dockTab = useDockStore((s) => s.tab);
   const gitOpen = dockOpen && dockTab === 'git';
   const contextOpen = dockOpen && dockTab === 'context';
+  const historyOpen = dockOpen && dockTab === 'history';
 
   const model = active.model || currentModel;
   const provider = active.provider ?? currentProvider;
@@ -277,6 +281,22 @@ function StatusBar({
       </span>
 
       <span className="sb-right">
+        {onHistoryClick ? (
+          <>
+            <button
+              type="button"
+              className={`sb-item btn-reset clickable sb-history${historyOpen ? ' open' : ''}`}
+              title={t('status.historyTitle')}
+              aria-label={t('status.historyTitle')}
+              aria-pressed={historyOpen}
+              onClick={onHistoryClick}
+            >
+              <Icon name="clock" size="sm" />
+              <span>{t('dock.tab.history')}</span>
+            </button>
+            <span className="sb-sep" aria-hidden="true" />
+          </>
+        ) : null}
         {onContextClick ? (
           <>
             <button

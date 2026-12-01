@@ -1,8 +1,12 @@
 /**
  * Karşılama ekranı — boş oturumda gösterilir.
- * Marka: logo + ürün adı. Workspace yoksa agent ipucu satırı eklenir
- * (klasör seçme altyapısının görünür giriş noktası).
+ * Marka: logo + ürün adı + sürüm (soluk). Workspace yoksa agent ipucu satırı
+ * eklenir (klasör seçme altyapısının görünür giriş noktası).
+ *
+ * Sürüm numarası `package.json`'dan gömülür (`lib/appInfo.ts` → `APP_VERSION`);
+ * burada sabit yazılmaz.
  */
+import { APP_VERSION } from '../lib/appInfo';
 import { useT } from '../lib/i18n';
 import { useWorkspaceStore } from '../store/workspace';
 import { Icon } from './icons';
@@ -44,6 +48,7 @@ export default function Welcome({ onRootCommand }: Props) {
         </g>
       </svg>
       <h1>MacroCode</h1>
+      <div className="welcome-version">v{APP_VERSION}</div>
       {onRootCommand && !root ? (
         <button className="welcome-hint" onClick={() => onRootCommand('')}>
           <Icon name="folder" size="md" />

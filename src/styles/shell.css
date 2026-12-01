@@ -13,20 +13,226 @@
   position: relative;
 }
 
-/* ── Titlebar (40px) ── */
+/* ── Kabuk: CSS grid (rail · sidebar · main · dock) ──
+   Sütun genişlikleri `auto` bırakıldı: sidebar kendi `--sidebar-w`'sini,
+   dock ise satır içi genişliğini taşır. Dock kapalıyken (bileşen `null`)
+   sütun kendiliğinden 0'a iner — ek bir "collapsed" sınıfı gerekmez. */
+
+.shell {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--rail-w) auto minmax(0, 1fr) auto;
+  position: relative;
+}
+
+/* Dock/sidebar genişlik geçişi grid içinde de yumuşak kalsın. */
+.shell > .sidebar {
+  transition: width var(--dur-3) var(--ease-out);
+}
+
+/* ── Sol ray (52px) — design/UI.html `.rail` ── */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 0;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--border-subtle);
+  z-index: 20;
+  min-height: 0;
+}
+
+.rail-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-md);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
+}
+
+.rail-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-overlay);
+}
+
+.rail-btn.active {
+  color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+/* Aktif öğe göstergesi: soldaki ince accent çizgi (prototip). */
+.rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.rail-ico {
+  width: 17px;
+  height: 17px;
+}
+
+.rail-divider {
+  width: 22px;
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 6px 0;
+  flex-shrink: 0;
+}
+
+.rail-spacer {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Çalışan ajan noktası */
+.rail-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-rail);
+}
+
+/* İpucu balonu — yalnızca hover/focus ile görünür. */
+.rail-tip {
+  position: absolute;
+  left: 46px;
+  top: 50%;
+  transform: translateY(-50%) translateX(-3px);
+  padding: 4px 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+  z-index: 60;
+  box-shadow: var(--sh-2);
+}
+
+.rail-btn:hover .rail-tip,
+.rail-btn:focus-visible .rail-tip {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+/* Dokunmatik/küçük ekranda ipuçları gerekmez. */
+@media (max-width: 860px) {
+  .rail-tip {
+    display: none;
+  }
+}
+
+/* ── Titlebar (prototip düzeni: marka · workspace · eylemler) ── */
 
 .titlebar {
   height: var(--h-titlebar);
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   padding: 0 var(--sp-4);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
   position: relative;
-  z-index: 60;
+  z-index: 80;
+}
+
+.titlebar-left,
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.titlebar-right {
+  margin-left: auto;
+  position: relative;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  width: 25px;
+  height: 25px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 120% at 30% 15%, #18251d, #070a08 70%);
+  border: 1px solid #233129;
+  color: var(--accent);
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: -1.5px;
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 0 12px rgba(0, 230, 118, 0.14),
+    0 0 18px -8px rgba(0, 230, 118, 0.6);
+}
+
+.brand-name {
+  font-family: var(--font-ui);
+  font-weight: 620;
+  font-size: var(--fs-md);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.brand-name span {
+  color: var(--text-tertiary);
+  font-weight: 450;
+}
+
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+/* Geçerli oturum adı — marka ile workspace arasında, soluk. */
+.titlebar-session {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 30ch;
 }
 
 .winctl {
@@ -117,85 +323,51 @@
   transform: rotate(90deg);
 }
 
-/* Kimlik kümesi (sol hizalı) */
-.identity {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.titlebar-logo {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.app-name {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: var(--fs-md);
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
-.dot-sep {
-  color: var(--text-disabled);
-  font-size: var(--fs-sm);
-  flex-shrink: 0;
-}
-
-.session-name {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-.titlebar-right {
-  position: relative;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  flex-shrink: 0;
+/* Pencere denetimleri için kalan boşluk (prototip düzeni) */
+.titlebar-left .winctl,
+.titlebar-left .traffic {
+  margin-right: var(--sp-1);
 }
 
 .no-drag {
   -webkit-app-region: no-drag;
 }
 
+/* Workspace rozeti — prototip `.workspace-pill` (çerçevesiz, hover'da zemin). */
 .workspace-chip {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
+  padding: 0 9px 0 7px;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
+  font-weight: 500;
   color: var(--text-secondary);
-  background: var(--bg-inset);
+  background: transparent;
   white-space: nowrap;
+  max-width: 260px;
   cursor: pointer;
   transition:
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out),
-    transform var(--dur-1) var(--ease-out);
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 
 .workspace-chip:hover,
 .workspace-chip.open {
-  border-color: var(--accent);
+  background: var(--bg-overlay);
   color: var(--text-primary);
 }
-.workspace-chip:active {
-  transform: scale(0.97);
+
+/* Uzun yol adı taşmasın (prototip: `.workspace-pill b`). */
+.workspace-chip-label {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .status-dot {
@@ -518,33 +690,46 @@
 
 .side-head {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-4) var(--sp-3) var(--sp-2);
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: 14px 14px 10px;
   flex-shrink: 0;
 }
 
-.side-label {
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  white-space: nowrap;
+.side-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
 }
 
-.count-chip {
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--text-tertiary);
-  background: var(--bg-inset);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  padding: 1px 6px;
-  min-width: 18px;
-  text-align: center;
+/* Prototip: tam genişlikte "Yeni görev" düğmesi. */
+.side-new-task {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  width: 100%;
+  border-radius: var(--r-md);
+  border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, rgba(0, 230, 118, 0.11), rgba(0, 230, 118, 0.05));
+  color: #9af0be;
+  font: 550 var(--fs-sm) / 1 var(--font-ui);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.side-new-task:hover {
+  border-color: rgba(0, 230, 118, 0.55);
+  background: rgba(0, 230, 118, 0.13);
+}
+
+.side-new-task:active {
+  transform: translateY(1px);
 }
 
 .icon-btn {
@@ -582,16 +767,15 @@
 }
 
 .side-search {
-  margin: 0 var(--sp-3) var(--sp-3);
   height: 30px;
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 0 9px;
   background: var(--bg-inset);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   flex-shrink: 0;
   transition:
     border-color var(--dur-1) var(--ease-out),
@@ -618,7 +802,7 @@
 .side-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 var(--sp-2);
+  padding: 4px var(--sp-3) 12px;
   min-height: 0;
 }
 
@@ -633,29 +817,40 @@
   position: sticky;
   top: 0;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   background: var(--bg-panel);
   padding: 10px 8px 4px;
   font-family: var(--font-ui);
   font-size: var(--fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
+}
+
+/* Prototip: grup başlığından sonra ince çizgi. */
+.group-head::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
 }
 
 .session-item {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: var(--sp-3);
+  gap: 9px;
   width: 100%;
   text-align: left;
-  padding: 7px 8px 7px 10px;
-  border-radius: var(--r-sm);
+  padding: 8px 8px 8px 9px;
+  border-radius: var(--r-md);
   cursor: pointer;
   color: var(--text-secondary);
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   font: inherit;
   transition: background var(--dur-1) var(--ease-out);
 }
@@ -664,15 +859,16 @@
 }
 .session-item.active {
   background: var(--bg-raised);
+  border-color: var(--border-default);
 }
 .session-item.active::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
+  left: -1px;
+  top: 9px;
+  bottom: 9px;
   width: 2px;
-  border-radius: 0 2px 2px 0;
+  border-radius: 2px;
   background: var(--accent);
 }
 
@@ -775,11 +971,22 @@
 
 .side-foot {
   border-top: 1px solid var(--border-subtle);
-  padding: var(--sp-3);
+  padding: 9px 10px;
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+  align-items: center;
+  gap: var(--sp-1);
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* Prototip alt şeridi: ikon düğmeleri; daraltma en sağda. */
+.side-foot .icon-btn {
+  width: 27px;
+  height: 27px;
+}
+
+.side-foot .side-collapse-btn {
+  margin-left: auto;
 }
 
 .side-resize {
@@ -795,21 +1002,20 @@
   background: var(--accent-line);
 }
 
-.sidebar.collapsed .side-label,
-.sidebar.collapsed .count-chip,
+.sidebar.collapsed .new-task-label,
 .sidebar.collapsed .side-search,
 .sidebar.collapsed .session-body,
 .sidebar.collapsed .session-actions,
-.sidebar.collapsed .group-head,
-.sidebar.collapsed .side-foot .btn span {
+.sidebar.collapsed .group-head {
   display: none;
 }
 .sidebar.collapsed .side-head {
-  justify-content: center;
+  align-items: center;
   padding: var(--sp-3) 0;
 }
-.sidebar.collapsed .side-head .icon-btn {
-  margin-left: 0;
+.sidebar.collapsed .side-new-task {
+  width: 32px;
+  padding: 0;
 }
 .sidebar.collapsed .session-item {
   justify-content: center;
@@ -817,21 +1023,14 @@
 }
 .sidebar.collapsed .side-foot {
   align-items: center;
+  flex-direction: column;
+  gap: var(--sp-1);
 }
-.sidebar.collapsed .side-btn-new {
-  display: none;
-} /* + başlıkta zaten var */
 .sidebar.collapsed .side-resize {
   display: none;
 }
-.sidebar.collapsed .side-foot .row {
-  flex-direction: column;
-  width: 100%;
-}
-.sidebar.collapsed .side-foot .btn {
-  width: 100%;
-  padding: 0;
-  flex: none;
+.sidebar.collapsed .side-foot .side-collapse-btn {
+  margin-left: 0;
 }
 
 /* ── Butonlar ── */

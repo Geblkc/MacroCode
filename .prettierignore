@@ -24,3 +24,6 @@ src-tauri/icons/
 docs/
 .github/
 LICENSE
+
+# Tasarım referansları (prototip): tek dosya, elle biçimlendirilmiş HTML
+design/

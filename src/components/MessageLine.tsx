@@ -23,6 +23,11 @@ interface Props {
   emphasis?: boolean;
   /** Arama kaydırma hedefi için DOM çapası (`data-line-key`). */
   dataLineKey?: string;
+  /**
+   * Faz 3 — turn içi görünüm: sol gutter sütunu ve sağ meta sütunu çizilmez
+   * (avatar/başlık/altlık `AgentTurn` tarafından sağlanır). Varsayılan: `row`.
+   */
+  variant?: 'row' | 'turn';
 }
 
 /**
@@ -63,11 +68,17 @@ function MessageLineInner({
   className,
   emphasis,
   dataLineKey,
+  variant = 'row',
 }: Props) {
   const t = useT();
   const mdRef = useRef<HTMLDivElement>(null);
-  // Kök satır sınıfı: `msg msg-<tip>` + arama vurgusu.
-  const rootClass = `msg msg-${type}${emphasis ? ' help-group' : ''}${className ? ` ${className}` : ''}`;
+  const compact = variant === 'turn';
+  // Kök satır sınıfı: satır varyantında `msg msg-<tip>`, turn varyantında sade
+  // blok (`turn-line`). Arama vurgu sınıfı (`match-hit`) her iki varyantta da
+  // aynı şekilde eklenir — `Terminal` üzerinden gelir.
+  const rootClass = compact
+    ? `turn-line turn-line-${type}${emphasis ? ' help-group' : ''}${className ? ` ${className}` : ''}`
+    : `msg msg-${type}${emphasis ? ' help-group' : ''}${className ? ` ${className}` : ''}`;
 
   // ── Faz 4: stream throttle (trailing-edge) ──
   // İçerik her delta'da değişir; render yalnız STREAM_RENDER_MS gecikmeyle yapılır.
@@ -107,21 +118,86 @@ function MessageLineInner({
   if (type === 'sys' || type === 'err' || type === 'warn') {
     const prefix = type === 'err' ? '✗' : type === 'warn' ? '!' : '///';
     const body = content.replace(/^(\/\/\/|✗|!)\s*/, '');
+    const inner = (
+      <>
+        <div className={type === 'sys' ? 'logline' : `log-${type}`}>{body}</div>
+        {type === 'err' && onRetry && (
+          <button type="button" className="retry-btn" onClick={onRetry}>
+            <Icon name="refresh" size="sm" />
+            <span>{t('message.retry')}</span>
+          </button>
+        )}
+      </>
+    );
+    // Turn varyantı: gutter/meta sütunları yok, işaret satır içinde küçük bir
+    // rozet olarak durur (turn zaten kendi başlığını taşır).
+    if (compact) {
+      return (
+        <div className={rootClass} data-line-key={dataLineKey}>
+          <span className="turn-line-mark" aria-hidden="true">
+            {prefix}
+          </span>
+          <div className="body-col">{inner}</div>
+        </div>
+      );
+    }
     return (
       <div className={rootClass} data-line-key={dataLineKey}>
         <div className="gutter" aria-hidden="true">
           {prefix}
         </div>
-        <div className="body-col">
-          <div className={type === 'sys' ? 'logline' : `log-${type}`}>{body}</div>
-          {type === 'err' && onRetry && (
-            <button type="button" className="retry-btn" onClick={onRetry}>
-              <Icon name="refresh" size="sm" />
-              <span>{t('message.retry')}</span>
-            </button>
-          )}
-        </div>
+        <div className="body-col">{inner}</div>
         {meta ? <div className="meta-col">{meta}</div> : <div className="meta-col" />}
+      </div>
+    );
+  }
+
+  const bodyInner = (
+    <>
+      {showReasoning && (
+        <details className="reasoning">
+          <summary>
+            <Icon name="spark" size="sm" />
+            {t('message.thinking')}
+            <Icon name="chevron-down" size="sm" className="chev" />
+          </summary>
+          <pre className="reasoning-body">{reasoning}</pre>
+        </details>
+      )}
+
+      {type === 'ai' ? (
+        thinking ? (
+          <span className="thinking">
+            <span className="thinking-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="sr-only">{t('message.thinking')}</span>
+          </span>
+        ) : (
+          <div ref={mdRef} className={`card-ai${isStreaming ? ' streaming' : ''}`} />
+        )
+      ) : (
+        <div className="card-user">{content}</div>
+      )}
+
+      {images && images.length > 0 && (
+        <div className="msg-images">
+          {images.map((src, i) => (
+            <img key={i} src={src} alt={t('message.imageAlt', { n: i + 1 })} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  // Turn varyantı: kopyalama eylemi turn başlığında (AgentTurn) yaşar.
+  if (compact) {
+    return (
+      <div className={rootClass} data-line-key={dataLineKey}>
+        <div className="body-col">{bodyInner}</div>
+        {isStreaming && !thinking ? <span className="caret" aria-hidden="true" /> : null}
       </div>
     );
   }
@@ -132,43 +208,7 @@ function MessageLineInner({
         {PREFIX[type]}
       </div>
 
-      <div className="body-col">
-        {showReasoning && (
-          <details className="reasoning">
-            <summary>
-              <Icon name="spark" size="sm" />
-              {t('message.thinking')}
-              <Icon name="chevron-down" size="sm" className="chev" />
-            </summary>
-            <pre className="reasoning-body">{reasoning}</pre>
-          </details>
-        )}
-
-        {type === 'ai' ? (
-          thinking ? (
-            <span className="thinking">
-              <span className="thinking-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="sr-only">{t('message.thinking')}</span>
-            </span>
-          ) : (
-            <div ref={mdRef} className={`card-ai${isStreaming ? ' streaming' : ''}`} />
-          )
-        ) : (
-          <div className="card-user">{content}</div>
-        )}
-
-        {images && images.length > 0 && (
-          <div className="msg-images">
-            {images.map((src, i) => (
-              <img key={i} src={src} alt={t('message.imageAlt', { n: i + 1 })} />
-            ))}
-          </div>
-        )}
-      </div>
+      <div className="body-col">{bodyInner}</div>
 
       {meta ? <div className="meta-col">{meta}</div> : <div className="meta-col" />}
 
@@ -208,6 +248,7 @@ export default memo(MessageLineInner, (a, b) => {
     a.onCopy === b.onCopy &&
     a.onRetry === b.onRetry &&
     a.className === b.className &&
-    a.dataLineKey === b.dataLineKey
+    a.dataLineKey === b.dataLineKey &&
+    a.variant === b.variant
   );
 });
