@@ -133,6 +133,10 @@ export const es: Record<TranslationKey, Message> = {
   'terminal.searchPlaceholder': 'buscar…',
   'terminal.searchCount': '{current} / {total}',
   'terminal.searchHint': 'Enter siguiente · Shift+Enter anterior · Esc cierra',
+  'terminal.showOlder': {
+    one: 'Mostrar {count} mensaje anterior',
+    other: 'Mostrar {count} mensajes anteriores',
+  },
 
   /* ── Línea de mensaje ── */
   'message.copy': 'Copiar la respuesta',
@@ -179,28 +183,7 @@ export const es: Record<TranslationKey, Message> = {
   'input.metaImages': { one: ' · {count} imagen', other: ' · {count} imágenes' },
 
   /* ── Barra de estado ── */
-  'status.ariaLabel': 'Estado de la sesión',
-  'status.connected': 'conectado',
-  'status.disconnected': 'sin conexión',
-  'status.contextUsage':
-    'última solicitud: {used} / {total} ({percent} %) · compactación automática al {compactAt} %',
-  'status.contextCompact': 'Compactar ahora (/compact)',
-  'status.tokenCounter': 'Contador de tokens de la sesión (entrada / salida)',
-  'status.sessionTotals': 'total de la sesión: ↑{input} ↓{output}',
   'status.retrying': '⟳ intento {attempt}/{total} · {seconds} s',
-  'status.estimatedCost': 'Coste estimado de la sesión (según la tabla de precios)',
-  'status.pendingTitle': 'Aprobaciones pendientes: haz clic',
-  'status.pendingCount': { one: '{count} aprobación', other: '{count} aprobaciones' },
-  'status.streaming': 'generando',
-  'status.approvalMode': 'Modo de aprobación',
-  'status.approval.manual': 'manual',
-  'status.approval.autoRead': 'solo lectura',
-  'status.approval.autoEdit': 'edición automática',
-  'status.mcpActive': {
-    one: '{count} servidor MCP activo',
-    other: '{count} servidores MCP activos',
-  },
-  'status.workspaceTitle': 'Cambiar la carpeta del proyecto (diálogo de selección)',
 
   /* ── Actividad del agente ── */
   'agentActivity.preparing': 'El agente se está preparando',
@@ -1124,12 +1107,7 @@ export const es: Record<TranslationKey, Message> = {
   'session.defaultName': 'nueva sesión',
 
   /* ── Integración con Git ── */
-  'status.git': 'Git: {branch}',
   'status.gitDirty': '{count} cambios',
-  'status.gitClean': 'limpio',
-  'status.gitTitle': 'Abrir el panel de Git',
-  'status.gitNoRepo': 'no es un repositorio git',
-  'status.gitDetached': 'HEAD separado',
 
   'commands.help.group.git': 'git',
   'commands.desc.git': 'panel y operaciones de git',
@@ -1336,6 +1314,9 @@ export const es: Record<TranslationKey, Message> = {
   'rail.ariaLabel': 'Navegación principal',
   'rail.chat': 'Chat',
   'rail.tasks': 'Tareas',
+  'rail.agents': 'Agentes',
+  'rail.artifacts': 'Artefactos',
+  'rail.terminal': 'Terminal',
   'rail.git': 'Control de código',
   'rail.context': 'Contexto',
   'rail.history': 'Historial',
@@ -1345,13 +1326,67 @@ export const es: Record<TranslationKey, Message> = {
   'rail.expandSidebar': 'Expandir la barra lateral',
 
   'common.copyFailed': 'No se pudo copiar',
+  'agentManager.kicker': 'Control de misiones',
+  'agentManager.title': 'Agent Manager',
+  'agentManager.sub': 'Supervisa, dirige y revisa todos los agentes desde un solo lugar.',
+  'agentManager.filter.all': 'Todos',
+  'agentManager.filter.running': 'En ejecución',
+  'agentManager.filter.review': 'Revisión',
+  'agentManager.newAgent': 'Nuevo agente',
+  'agentManager.empty': 'Aún no hay agentes',
+  'agentManager.emptyHint': 'Las tarjetas aparecen cuando inicias una sesión.',
+  'agentManager.showMore': { one: '+{count} más', other: '+{count} más' },
+  'agentManager.status.running': 'En ejecución',
+  'agentManager.status.review': 'Revisión',
+  'agentManager.status.done': 'Completado',
+  'agentManager.open': 'Abrir',
+  'agentManager.artifactsBtn': 'Artefactos',
+  'agentManager.abort': 'Detener',
+  'agentManager.reviewOpen': 'Ver aprobaciones',
+  'agentManager.artifactsUnit': { one: '{count} artefacto', other: '{count} artefactos' },
+  'agentManager.filesUnit': { one: '{count} archivo', other: '{count} archivos' },
+  'agentManager.feedTitle': 'Actividad en vivo',
+  'agentManager.feedLive': 'tiempo real',
+  'agentManager.feedEmpty': 'Aún no hay actividad',
+  'agentManager.badgeApproval': 'aprobación',
+  'agentManager.badgeRun': 'ejecución',
+  'agentManager.pending': {
+    one: '{count} aprobación pendiente',
+    other: '{count} aprobaciones pendientes',
+  },
+
   'dock.title': 'Panel derecho',
   'dock.resize': 'Redimensionar el panel',
-  'dock.tab.git': 'Git',
+  'dock.tab.artifacts': 'Artefactos',
+  'dock.tab.changes': 'Cambios',
+  'dock.tab.browser': 'Navegador',
+  'dock.tab.terminal': 'Terminal',
   'dock.tab.context': 'Contexto',
   'dock.tab.history': 'Historial',
+
+  'artifacts.kicker': 'ARTEFACTOS',
+  'artifacts.empty': 'Aún no hay artefactos',
+  'artifacts.emptyHint':
+    'Los pasos del plan, los archivos modificados y los snapshots aparecen aquí.',
+  'artifacts.plan': 'Plan',
+  'artifacts.progress': '{done}/{total} pasos',
+  'artifacts.noTasks': 'Aún no hay pasos de plan.',
+  'artifacts.files': 'Archivos modificados',
+  'artifacts.snapshots': 'Snapshots',
+  'artifacts.media': 'Capturas de pantalla',
+  'artifacts.restore': 'Restaurar',
+  'artifacts.filesUnit': 'archivos',
+  'artifacts.patchUnit': 'parches',
+
+  'browser.empty': 'Sin vista de navegador',
+  'browser.emptyHint':
+    'No hay subagente de navegador en esta versión. Las capturas reales aparecerán aquí cuando existan.',
+
+  'terminalPanel.title': 'Salida de comandos',
+  'terminalPanel.empty': 'Aún no hay salida de comandos',
+  'terminalPanel.emptyHint': 'Los resultados de las herramientas aparecen aquí en solo lectura.',
+  'terminalPanel.hint': 'Solo lectura · más recientes primero',
   'status.contextTitle': 'Abrir el panel de contexto',
-  'status.historyTitle': 'Abrir el historial de sesiones',
   'context.noSession': 'No hay sesión activa',
   'context.noSessionHint':
     'Los tokens, el coste y las tareas aparecen aquí cuando empieza una sesión.',

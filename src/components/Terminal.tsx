@@ -10,8 +10,15 @@ import DiffCard from './agent/DiffCard';
 import CheckpointBar from './agent/CheckpointBar';
 import type { ExtraLine, Message, Session, TerminalLine, ToolEvent } from '../types';
 import { createTimelineModel } from '../lib/timelineModel';
-import { buildTurns, parsePatchPreview, parseSnapshotRef, toolsOf } from '../lib/turns';
-import type { SnapshotRef } from '../lib/turns';
+import {
+  TURN_WINDOW,
+  buildTurns,
+  findDiffPreview,
+  findSnapshotRef,
+  toolsOf,
+  windowTurns,
+} from '../lib/turns';
+import type { DiffPreview, SnapshotRef } from '../lib/turns';
 import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib/engine/policy';
@@ -475,6 +482,36 @@ export default function Terminal({
   // Görünüm satırları konuşma turlarına bölünür; içerik/memo/arama bozulmaz.
   const turns = useMemo(() => buildTurns(view), [view]);
 
+  /**
+   * Faz 6 — uzun konuşmalarda pencereleme. Son `TURN_WINDOW` turu çizilir;
+   * daha eskileri kullanıcı isteğiyle (tek tıkla 100'er tur) eklenir.
+   * Oturum değişince pencere sıfırlanır.
+   */
+  const [visibleTurnCount, setVisibleTurnCount] = useState(TURN_WINDOW);
+  const olderHeightRef = useRef<number | null>(null);
+  const { visible: visibleTurns, hidden: hiddenTurns } = windowTurns(turns, visibleTurnCount);
+
+  useEffect(() => {
+    setVisibleTurnCount(TURN_WINDOW);
+    olderHeightRef.current = null;
+  }, [session?.id]);
+
+  const showOlder = useCallback(() => {
+    olderHeightRef.current = scrollRef.current?.scrollHeight ?? null;
+    setVisibleTurnCount((n) => n + TURN_WINDOW);
+  }, []);
+
+  //Eklenen eski turlar yukarıya girdiği için aynı görünüm noktasını koru;
+  //alta yapışık kullanıcıda ise en sona dön.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const prev = olderHeightRef.current;
+    if (!el || prev === null) return;
+    olderHeightRef.current = null;
+    if (stickRef.current) el.scrollTop = el.scrollHeight;
+    else el.scrollTop += el.scrollHeight - prev;
+  }, [visibleTurnCount]);
+
   /** Açık araç kartı (kompakt satıra tıklanınca tam kart açılır). */
   const [expandedToolId, setExpandedToolId] = useState<string | null>(null);
   const toggleTool = useCallback((id: string) => {
@@ -486,30 +523,23 @@ export default function Terminal({
   }, [session?.id]);
 
   // ── Faz 3 — gerçek veriden diff / checkpoint ──
-  // Kartlar uydurulmaz: yalnız son araç çıktısı ayrıştırılabilirse çizilir.
-  const lastTurnExtra = useMemo(() => {
-    const last = turns[turns.length - 1];
-    if (!last) return null;
-    const tools = toolsOf(last);
-    for (let i = tools.length - 1; i >= 0; i--) {
-      const tool = tools[i].tool;
-      if (tool?.output) return tool;
+  // Her asistan turu kendi kartlarını taşır; böylece kullanıcı yeni mesaj
+  // yazsa da önceki yama/snapshot bilgisi kaybolmaz. İki kart birbirinden
+  // bağımsız ayrıştırılır: turda önce yama sonra snapshot çalışsa da diff
+  // görünür. Kartlar uydurulmaz; yalnız gerçek araç çıktısı ayrıştırılabilirse
+  // çizilir.
+  const turnArtifacts = useMemo(() => {
+    const map = new Map<string, { diff: DiffPreview | null; snapshot: SnapshotRef | null }>();
+    for (const turn of turns) {
+      if (turn.role !== 'assistant') continue;
+      const tools = toolsOf(turn);
+      if (tools.length === 0) continue;
+      const diff = findDiffPreview(tools);
+      const snapshot = findSnapshotRef(tools);
+      if (diff || snapshot) map.set(turn.key, { diff, snapshot });
     }
-    return null;
+    return map;
   }, [turns]);
-
-  const diffPreview = useMemo(() => {
-    const tool = lastTurnExtra;
-    if (!tool) return null;
-    if (tool.name !== 'propose_patch' && tool.name !== 'edit_file') return null;
-    return parsePatchPreview(tool.output ?? '');
-  }, [lastTurnExtra]);
-
-  const snapshotRef = useMemo<SnapshotRef | null>(() => {
-    const tool = lastTurnExtra;
-    if (!tool || tool.name !== 'create_snapshot') return null;
-    return parseSnapshotRef(tool.output ?? '');
-  }, [lastTurnExtra]);
 
   /**
    * Checkpoint şeridi için bekleyen yama sayısı.
@@ -566,7 +596,14 @@ export default function Terminal({
             ) : null}
 
             <div role="log" aria-live="polite" aria-relevant="additions">
-              {turns.map((turn, turnIdx) => {
+              {hiddenTurns > 0 ? (
+                <div className="term-older">
+                  <button type="button" className="ghost-btn" onClick={showOlder}>
+                    {t('terminal.showOlder', { count: hiddenTurns })}
+                  </button>
+                </div>
+              ) : null}
+              {visibleTurns.map((turn, turnIdx) => {
                 const marks = turn.segments
                   .flatMap((seg) =>
                     seg.kind === 'line' ? [seg.line.key] : seg.lines.map((l) => l.key),
@@ -583,7 +620,8 @@ export default function Terminal({
                 ) as { kind: 'line'; line: ViewLine } | undefined;
                 const onRetry = retryFn ? retryFn.line.retry : undefined;
 
-                const isLastTurn = turnIdx === turns.length - 1;
+                const isLastTurn = turnIdx === visibleTurns.length - 1;
+                const artifacts = turnArtifacts.get(turn.key);
                 const time = formatClock(turn.ts, clockFormat);
 
                 // Assistant turunda model görünen adı (gerçek oturum modeli).
@@ -675,24 +713,27 @@ export default function Terminal({
                       );
                     })}
 
-                    {/* Gerçek diff/checkpoint yalnız son asistan turunda, gerçek
-                      araç çıktısından ayrıştırılabildiyse çizilir. */}
-                    {isLastTurn && turn.role === 'assistant' ? (
+                    {/* Gerçek diff/checkpoint her asistan turunda, yalnız gerçek
+                      araç çıktısından ayrıştırılabildiyse çizilir. Bekleyen
+                      onay şeridi yalnız son turda gösterilir (kuyruk tekildir). */}
+                    {turn.role === 'assistant' && (artifacts || isLastTurn) ? (
                       <>
-                        {diffPreview ? (
-                          <DiffCard preview={diffPreview} onInspect={onInspectChanges} />
+                        {artifacts?.diff ? (
+                          <DiffCard preview={artifacts.diff} onInspect={onInspectChanges} />
                         ) : null}
-                        <CheckpointBar
-                          snapshot={snapshotRef}
-                          pendingPatches={pendingCountForCheckpoint}
-                          onUndo={onUndoPatch}
-                          onInspect={
-                            onInspectChanges ??
-                            (snapshotRef && onRestoreSnapshot
-                              ? () => onRestoreSnapshot(snapshotRef.id)
-                              : undefined)
-                          }
-                        />
+                        {artifacts?.snapshot || (isLastTurn && pendingCountForCheckpoint > 0) ? (
+                          <CheckpointBar
+                            snapshot={artifacts?.snapshot ?? null}
+                            pendingPatches={isLastTurn ? pendingCountForCheckpoint : 0}
+                            onUndo={isLastTurn ? onUndoPatch : undefined}
+                            onRestore={
+                              artifacts?.snapshot && onRestoreSnapshot
+                                ? () => onRestoreSnapshot(artifacts.snapshot!.id)
+                                : undefined
+                            }
+                            onInspect={onInspectChanges}
+                          />
+                        ) : null}
                       </>
                     ) : null}
                   </AgentTurn>

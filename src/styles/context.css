@@ -445,29 +445,3 @@
   color: var(--text-disabled);
   flex-shrink: 0;
 }
-
-/* ── Durum çubuğu Context rozeti ── */
-
-.sb-context {
-  gap: 5px;
-}
-.sb-context.open {
-  color: var(--accent);
-}
-.sb-context-count {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-.sb-context.open .sb-context-count {
-  color: var(--accent);
-}
-
-/* ── Durum çubuğu Oturum geçmişi rozeti ── */
-
-.sb-history {
-  gap: 5px;
-}
-.sb-history.open {
-  color: var(--accent);
-}

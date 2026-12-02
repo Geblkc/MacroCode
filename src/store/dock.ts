@@ -1,6 +1,6 @@
 /**
- * Sağ dock yerleşimi — Git, Bağlam (Context) ve Oturum geçmişi sekmeleri
- * aynı paneli paylaşır.
+ * Sağ dock yerleşimi — Çıktılar (Artifacts), Değişiklikler, Tarayıcı,
+ * Terminal, Bağlam ve Oturum geçmişi sekmeleri aynı paneli paylaşır.
  *
  * Yalnızca görünüm tercihleri (open/width/tab) persist edilir; repo veya
  * oturum verisi burada tutulmaz.
@@ -8,7 +8,28 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
-export type DockTab = 'git' | 'context' | 'history';
+export type DockTab = 'artifacts' | 'changes' | 'browser' | 'terminal' | 'context' | 'history';
+
+/** Sekme sırası — sağ dock başlığındaki görünüm sırası. */
+export const DOCK_TABS: readonly DockTab[] = [
+  'artifacts',
+  'changes',
+  'browser',
+  'terminal',
+  'context',
+  'history',
+];
+
+/**
+ * Eski kalıcı sekme değerini normalize eder.
+ *
+ * `git` sekmesi Faz 4'te `changes` oldu (aynı GitPanel). Bilinmeyen değerler
+ * ilk sekmeye düşer — kayıt bozulsa da dock açılır.
+ */
+export function normalizeDockTab(value: unknown): DockTab {
+  if (value === 'git') return 'changes';
+  return DOCK_TABS.includes(value as DockTab) ? (value as DockTab) : 'artifacts';
+}
 
 export const DOCK_MIN_WIDTH = 280;
 export const DOCK_MAX_WIDTH = 560;
@@ -68,7 +89,7 @@ export const useDockStore = create<DockStore>()(
     (set) => ({
       open: legacy.open ?? false,
       width: legacy.width ?? DOCK_DEFAULT_WIDTH,
-      tab: 'git',
+      tab: 'artifacts',
 
       setOpen: (open) => set({ open }),
       toggle: () => set((s) => ({ open: !s.open })),
@@ -84,6 +105,20 @@ export const useDockStore = create<DockStore>()(
         typeof localStorage !== 'undefined' ? localStorage : noopStorage,
       ),
       partialize: (s) => ({ open: s.open, width: s.width, tab: s.tab }),
+      /**
+       * Faz 4: eski `git` sekmesi `changes` oldu. Persist edilmiş değer
+       * doğrulanmadan yüklenirse dock boş panel açabilirdi.
+       */
+      merge: (persisted, current) => {
+        const p = persisted as { open?: unknown; width?: unknown; tab?: unknown } | undefined;
+        if (!p) return current;
+        return {
+          ...current,
+          ...(typeof p.open === 'boolean' ? { open: p.open } : {}),
+          ...(typeof p.width === 'number' ? { width: clampDockWidth(p.width) } : {}),
+          tab: normalizeDockTab(p.tab),
+        };
+      },
     },
   ),
 );

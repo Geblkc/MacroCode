@@ -7,10 +7,15 @@ import { useAgentActivityStore } from '../store/agentActivity';
 import { useSessionStore } from '../store/session';
 import { Icon, type IconName } from './icons';
 
+export type WorkspaceView = 'chat' | 'agents';
+
 interface Props {
   onOpenSettings: () => void;
   /** Görev listesine (sohbet içindeki TaskPanel) kaydır. */
   onTasksClick?: () => void;
+  /** Ana kolondaki görünüm (sohbet / Agent Manager). */
+  view: WorkspaceView;
+  onViewChange: (view: WorkspaceView) => void;
 }
 
 interface RailItem {
@@ -19,6 +24,8 @@ interface RailItem {
   labelKey: TranslationKey;
   /** Dock sekmesine bağlı öğeler: tıklama paneli açar/kapatır. */
   tab?: DockTab;
+  /** Ana kolon görünümüne bağlı öğeler: tıklama görünümü değiştirir. */
+  view?: WorkspaceView;
 }
 
 /**
@@ -26,10 +33,10 @@ interface RailItem {
  *
  * Davranış mevcut kısayol/rozet semantiğiyle **aynıdır**: Git/Bağlam/Geçmiş
  * öğeleri `useDockStore.toggleAt` üzerinden sağ dock sekmesini açar/kapatır
- * (StatusBar rozetleriyle tek kaynak). Görevler öğesi sohbet içindeki görev
+ * (sağ dock sekme durumuyla tek kaynak). Görevler öğesi sohbet içindeki görev
  * paneline kaydırır; çalışan ajan varken nokta rozeti taşır.
  */
-function Rail({ onOpenSettings, onTasksClick }: Props) {
+function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
   const t = useT();
   const dockOpen = useDockStore((s) => s.open);
   const dockTab = useDockStore((s) => s.tab);
@@ -43,21 +50,28 @@ function Rail({ onOpenSettings, onTasksClick }: Props) {
     activeSessionId ? Boolean(s.activities[activeSessionId]) : false,
   );
 
-  // İlk grup: sohbet yüzeyi ve görevler (dock'tan bağımsız).
+  // İlk grup: ana kolon görünümleri ve görevler (dock'tan bağımsız).
   const primary: RailItem[] = [
-    { id: 'chat', icon: 'message', labelKey: 'rail.chat' },
+    { id: 'chat', icon: 'message', labelKey: 'rail.chat', view: 'chat' },
+    { id: 'agents', icon: 'cpu', labelKey: 'rail.agents', view: 'agents' },
     { id: 'tasks', icon: 'list-checks', labelKey: 'rail.tasks' },
   ];
 
   // İkinci grup: sağ dock sekmeleri.
   const panels: RailItem[] = [
-    { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'git' },
+    { id: 'artifacts', icon: 'spark', labelKey: 'rail.artifacts', tab: 'artifacts' },
+    { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'changes' },
+    { id: 'terminal', icon: 'terminal', labelKey: 'rail.terminal', tab: 'terminal' },
     { id: 'context', icon: 'bar-chart', labelKey: 'rail.context', tab: 'context' },
     { id: 'history', icon: 'clock', labelKey: 'rail.history', tab: 'history' },
   ];
 
   const renderItem = (item: RailItem) => {
-    const active = item.tab ? dockOpen && dockTab === item.tab : false;
+    const active = item.tab
+      ? dockOpen && dockTab === item.tab
+      : item.view
+        ? view === item.view
+        : false;
     const showDot = item.id === 'tasks' && agentRunning;
     const label = t(item.labelKey);
     return (
@@ -71,6 +85,10 @@ function Rail({ onOpenSettings, onTasksClick }: Props) {
         onClick={() => {
           if (item.tab) {
             toggleAt(item.tab);
+            return;
+          }
+          if (item.view) {
+            onViewChange(item.view);
             return;
           }
           if (item.id === 'tasks') onTasksClick?.();

@@ -1,0 +1,578 @@
+/* ══════════════════════════════════════════════════════════════════
+   Agent Manager — gerçek oturumlardan türetilen ajan kartları + akış
+   Prototip: design/UI.html `#viewAgents`. Renkler mevcut token'lardan.
+   ══════════════════════════════════════════════════════════════════ */
+
+.agent-manager {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base);
+}
+
+/* ── Başlık + filtreler ── */
+
+.am-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.am-head-title {
+  min-width: 0;
+}
+
+.am-kicker {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.am-head h1 {
+  margin: 4px 0 3px;
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.am-head p {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.am-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.am-filter {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-inset);
+}
+
+.am-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.am-filter button:hover {
+  color: var(--text-secondary);
+}
+
+.am-filter button.active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.am-filter button span {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+.am-filter button.active span {
+  color: var(--accent);
+}
+
+.am-new {
+  white-space: nowrap;
+}
+
+/* ── Nabız noktası (çalışan ajan göstergesi) ── */
+.pulse-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: am-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes am-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.3;
+    transform: scale(0.72);
+  }
+}
+
+/* ── Kart ızgarası ── */
+
+.am-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.am-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.am-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md, 8px);
+  background: var(--bg-panel);
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.am-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--border-default);
+}
+
+.am-card.running::before {
+  background: var(--accent);
+}
+
+.am-card.review::before {
+  background: var(--col-warn);
+}
+
+.am-card.done {
+  opacity: 0.86;
+}
+
+.am-card:hover {
+  opacity: 1;
+  border-color: var(--border-default);
+}
+
+.am-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.am-card-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.am-avatar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  color: var(--text-tertiary);
+}
+
+.am-avatar.running {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+.am-avatar.review {
+  color: var(--col-warn);
+}
+
+.am-card-id-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.am-card-id-text b {
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 620;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.am-card-id-text span {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.am-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.am-status.running {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-subtle, var(--bg-raised));
+}
+
+.am-status.review {
+  color: var(--col-warn);
+}
+
+.am-card-task {
+  margin: 0;
+  min-height: 28px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ── İnceleme uyarısı ── */
+
+.am-review-callout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid rgb(var(--col-warn-rgb, 255 200 97) / 0.28);
+  border-radius: var(--r-sm, 5px);
+  background: rgb(var(--col-warn-rgb, 255 200 97) / 0.06);
+  color: var(--col-warn);
+}
+
+.am-review-callout > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.am-review-callout b {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.am-review-callout span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Adımlar / ilerleme ── */
+
+.am-card-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.am-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-tertiary);
+}
+
+.am-step.active {
+  color: var(--text-secondary);
+}
+
+.am-step em {
+  margin-left: auto;
+  max-width: 45%;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: normal;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.am-progress {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.am-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ── Kart altı ── */
+
+.am-card-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.am-card-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.am-card-time {
+  margin-left: auto;
+}
+
+.am-card-actions {
+  display: inline-flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.am-card-actions .ghost-btn {
+  flex: 1;
+}
+
+.am-more {
+  align-self: center;
+}
+
+/* ── Boş durum ── */
+
+.am-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--text-tertiary);
+}
+
+.am-empty .icon {
+  color: var(--text-disabled);
+}
+
+.am-empty b {
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.am-empty span {
+  max-width: 320px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+/* ── Canlı aktivite akışı ── */
+
+.am-feed {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md, 8px);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.am-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.am-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.am-feed-empty {
+  margin: 0;
+  padding: 18px 12px;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.am-feed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-2xs);
+}
+
+.am-feed-row:last-child {
+  border-bottom: 0;
+}
+
+.am-feed-time {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.am-badge {
+  flex-shrink: 0;
+  min-width: 58px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.am-badge.review,
+.am-badge.approval {
+  color: var(--col-warn);
+}
+
+.am-badge.run {
+  color: var(--accent);
+}
+
+.am-feed-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.am-feed-text:hover {
+  color: var(--text-primary);
+}
+
+.am-feed-text b {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* ── Dar ekran ── */
+
+@media (max-width: 900px) {
+  .am-head {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 12px 14px 10px;
+  }
+
+  .am-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .am-scroll {
+    padding: 12px 14px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-card,
+  .am-filter button {
+    transition: none;
+  }
+
+  .pulse-dot,
+  .spin {
+    animation: none !important;
+  }
+
+  .pulse-dot {
+    opacity: 0.85;
+  }
+}

@@ -11,8 +11,8 @@ interface Props {
   onOpenSnapshots?: () => void;
   /** /root tek yol: '' = diyalog, 'off', '1..5' (App'te kodlanır). */
   onRootCommand?: (arg: string) => void;
-  /** Ayarlar modalını aç (sağ üst dişli). */
-  onOpenSettings?: () => void;
+  /** Sağ üstteki düğme: Bağlam panelini açar (yeşil dişli yerine bağlam). */
+  onOpenContext?: () => void;
   /** Yeni oturum oluştur (prototip: ⌘N düğmesi). */
   onNewSession?: () => void;
 }
@@ -28,7 +28,7 @@ export default function Titlebar({
   sessionName,
   onOpenSnapshots,
   onRootCommand,
-  onOpenSettings,
+  onOpenContext,
   onNewSession,
 }: Props) {
   const t = useT();
@@ -266,14 +266,14 @@ export default function Titlebar({
           </button>
         ) : null}
 
-        {onOpenSettings ? (
+        {onOpenContext ? (
           <button
             className="icon-btn"
-            title={t('rail.settings')}
-            aria-label={t('rail.settings')}
-            onClick={onOpenSettings}
+            title={t('status.contextTitle')}
+            aria-label={t('status.contextTitle')}
+            onClick={onOpenContext}
           >
-            <Icon name="settings" size="sm" />
+            <Icon name="bar-chart" size="sm" />
           </button>
         ) : null}
       </div>

@@ -1,7 +1,7 @@
-# MacroCode · Antigravity Arayüzü Uygulama Planı
+# MacroCode · Yeni Arayüz Uygulama Planı
 
 > Bu dosya Plan modunda oluşturuldu. Proje dosyalarında değişiklik yapılmadı.
-> Referans tasarım: `design/antigravity-ui.html` (tek dosya, mock veri, etkileşimli prototip).
+> Referans tasarım: `design/UI.html` (tek dosya, mock veri, etkileşimli prototip).
 > Uygulamaya geçmek için Build/Implementation agent moduna geçilmelidir.
 > Not: Kullanıcı planı prototipin “yanına” istemiş olsa da Plan modu kuralı gereği dosya yalnızca bu dizine yazıldı; uygulama aşamasında istenirse `design/` altına kopyalanabilir.
 
@@ -169,7 +169,7 @@ export interface Artifact {
 
 - `docs/ARCHITECTURE.md`: yeni kabuk, artifact veri modeli, yüzey flag’i, dock sekmeleri (zorunlu — kod değiştiğinde güncellenir).
 - `docs/DEVLOG.md`: tarihli uygulama kaydı; `CHANGELOG.md` sürüm notu.
-- `design/antigravity-ui.html` korunur; istenirse uygulama planı yanına kopyalanır.
+- `design/UI.html` korunur; istenirse uygulama planı yanına kopyalanır.
 - Komutlar: `npm test`, `npm run lint`, `npm run build`, `npm run format:check`, `npm run tauri dev` smoke test.
 
 ---

@@ -1,6 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useT } from '../../lib/i18n';
 import type { TranslationKey } from '../../lib/i18n';
+import { nextTabIndex } from '../../lib/tabNav';
 import { useDockStore, type DockTab } from '../../store/dock';
 import { useGitStore } from '../../store/git';
 import { useWorkspaceStore } from '../../store/workspace';
@@ -9,23 +11,31 @@ import GitPanel from '../git/GitPanel';
 import type { GitConfirmFn } from '../git/types';
 import ContextPanel from '../context/ContextPanel';
 import SessionHistoryPanel from '../SessionHistoryPanel';
+import ArtifactsPane from './ArtifactsPane';
+import BrowserPane from './BrowserPane';
+import TerminalPane from './TerminalPane';
 
 interface Props {
   confirm: GitConfirmFn;
+  /** Artifacts sekmesinden snapshot geri yükleme (onay akışı App'te). */
+  onRestoreSnapshot?: (id: string) => void;
 }
 
 const TABS: Array<{ id: DockTab; labelKey: TranslationKey; icon: IconName }> = [
-  { id: 'git', labelKey: 'dock.tab.git', icon: 'branch' },
+  { id: 'artifacts', labelKey: 'dock.tab.artifacts', icon: 'spark' },
+  { id: 'changes', labelKey: 'dock.tab.changes', icon: 'branch' },
+  { id: 'browser', labelKey: 'dock.tab.browser', icon: 'globe' },
+  { id: 'terminal', labelKey: 'dock.tab.terminal', icon: 'terminal' },
   { id: 'context', labelKey: 'dock.tab.context', icon: 'bar-chart' },
   { id: 'history', labelKey: 'dock.tab.history', icon: 'clock' },
 ];
 
 /**
- * Sağ dock — Git, Bağlam ve Oturum geçmişi sekmelerini aynı panel/genişlikte
- * barındırır. Yeniden boyutlandırma ve kapatma burada; sekme içerikleri kendi
- * bileşenlerinde kalır.
+ * Sağ dock — Artifacts, Değişiklikler, Tarayıcı, Terminal, Bağlam ve Oturum
+ * geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
+ * ve kapatma burada; sekme içerikleri kendi bileşenlerinde kalır.
  */
-export default function RightDock({ confirm }: Props) {
+export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
   const t = useT();
   const open = useDockStore((s) => s.open);
   const width = useDockStore((s) => s.width);
@@ -37,6 +47,31 @@ export default function RightDock({ confirm }: Props) {
   const root = useWorkspaceStore((s) => s.root);
   const gitLoading = useGitStore((s) => s.loading);
   const refreshGit = useGitStore((s) => s.refresh);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const tabBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  /** Faz 6: sekme şeridi klavyeyle gezinilebilir (↑↓←→ / Home / End). */
+  const onTabKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+      const next = nextTabIndex(e.key, index, TABS.length);
+      if (next < 0) return;
+      e.preventDefault();
+      setTab(TABS[next].id);
+      tabBtnRefs.current[next]?.focus();
+    },
+    [setTab],
+  );
+
+  /**
+   * Sekme şeridi dar dock'ta yatay kayar. Aktif sekme her zaman görünür
+   * olmalı; aksi halde klavye/ray ile açılan sekme ekran dışında kalır.
+   */
+  useEffect(() => {
+    const strip = tabsRef.current;
+    if (!strip) return;
+    const active = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab, open]);
 
   const startResize = useCallback(
     (e: React.PointerEvent) => {
@@ -69,41 +104,69 @@ export default function RightDock({ confirm }: Props) {
       />
 
       <div className="dock-head">
-        <div className="dock-tabs" role="tablist" aria-label={t('dock.title')}>
-          {TABS.map((item) => (
+        <div className="dock-tabs" role="tablist" aria-label={t('dock.title')} ref={tabsRef}>
+          {TABS.map((item, i) => (
             <button
               key={item.id}
               role="tab"
+              id={`dock-tab-${item.id}`}
               aria-selected={tab === item.id}
+              aria-controls="dock-content"
+              tabIndex={tab === item.id ? 0 : -1}
               className={`dock-tab${tab === item.id ? ' active' : ''}`}
               onClick={() => setTab(item.id)}
+              onKeyDown={(e) => onTabKeyDown(e, i)}
               title={t(item.labelKey)}
+              ref={(el) => {
+                tabBtnRefs.current[i] = el;
+              }}
             >
               <Icon name={item.icon} size="sm" />
-              {t(item.labelKey)}
+              <span className="dock-tab-label">{t(item.labelKey)}</span>
             </button>
           ))}
         </div>
         <div className="dock-head-actions">
-          {tab === 'git' ? (
+          {tab === 'changes' ? (
             <button
               className="icon-btn"
               title={t('common.refresh')}
+              aria-label={t('common.refresh')}
               onClick={() => void refreshGit(root)}
               disabled={gitLoading}
             >
               <Icon name="refresh" size="sm" />
             </button>
           ) : null}
-          <button className="icon-btn" title={t('common.close')} onClick={() => setOpen(false)}>
+          <button
+            className="icon-btn"
+            title={t('common.close')}
+            aria-label={t('common.close')}
+            onClick={() => setOpen(false)}
+          >
             <Icon name="x" size="sm" />
           </button>
         </div>
       </div>
 
-      <div className="dock-content">
-        {tab === 'git' ? (
+      <div
+        className="dock-content"
+        id="dock-content"
+        role="tabpanel"
+        tabIndex={0}
+        aria-labelledby={`dock-tab-${tab}`}
+      >
+        {tab === 'artifacts' ? (
+          <ArtifactsPane
+            onOpenChanges={() => setTab('changes')}
+            onRestoreSnapshot={onRestoreSnapshot}
+          />
+        ) : tab === 'changes' ? (
           <GitPanel confirm={confirm} />
+        ) : tab === 'browser' ? (
+          <BrowserPane />
+        ) : tab === 'terminal' ? (
+          <TerminalPane />
         ) : tab === 'context' ? (
           <ContextPanel />
         ) : (

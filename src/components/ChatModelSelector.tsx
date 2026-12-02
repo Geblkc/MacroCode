@@ -22,7 +22,7 @@ interface Props {
 }
 
 /**
- * Sohbet kutusunun model seçicisi (Antigravity tarzı alt satır çipi).
+ * Sohbet kutusunun model seçicisi (alt satır çipi).
  *
  * Titlebar'dan taşındı: aynı görünürlük/süzgeç kuralları, aynı ortak
  * `ModelDropdown` paneli. Panel, kompozör ekranın altında olduğu için yukarı

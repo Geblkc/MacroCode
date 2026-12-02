@@ -256,3 +256,59 @@ export function shortId(id: string, len = 7): string {
   const clean = id.replace(/^#/, '');
   return `#${clean.slice(0, len)}`;
 }
+
+/**
+ * Turdaki **son** yama önizlemesini bulur.
+ *
+ * `parsePatchPreview` yalnız `propose_patch`/`edit_file` çıktısını anlar.
+ * Tarama geriye doğrudur: aynı turda önce yama sonra snapshot çalışsa bile
+ * diff kartı kaybolmaz (iki kart birbirinden bağımsızdır).
+ */
+export function findDiffPreview<T extends TurnLine>(lines: readonly T[]): DiffPreview | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const tool = lines[i].tool as { name?: string; output?: string } | null | undefined;
+    if (!tool?.output) continue;
+    if (tool.name !== 'propose_patch' && tool.name !== 'edit_file') continue;
+    const preview = parsePatchPreview(tool.output);
+    if (preview) return preview;
+  }
+  return null;
+}
+
+/** Bir karede çizilen azami tur sayısı (uzun konuşma penceresi). */
+export const TURN_WINDOW = 100;
+
+/**
+ * Faz 6 — uzun konuşmalarda tur penceresi (saf).
+ *
+ * Son `count` tur döner; kaç tura atlandığı `hidden` ile bildirilir. `count`
+ * listeden büyük/geçersizse liste bütün olarak döner — dar kalmış taşma yok.
+ */
+export function windowTurns<T>(
+  items: readonly T[],
+  count: number,
+): {
+  visible: T[];
+  hidden: number;
+} {
+  if (!Number.isFinite(count) || count <= 0 || items.length <= count) {
+    return { visible: [...items], hidden: 0 };
+  }
+  return { visible: [...items].slice(items.length - count), hidden: items.length - count };
+}
+
+/**
+ * Turdaki **son** snapshot referansını bulur.
+ *
+ * Snapshot şeridi diff'ten bağımsızdır: turda ikisi de varsa iki kart birlikte
+ * çizilir. Yalnız `create_snapshot` çıktısı kabul edilir.
+ */
+export function findSnapshotRef<T extends TurnLine>(lines: readonly T[]): SnapshotRef | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const tool = lines[i].tool as { name?: string; output?: string } | null | undefined;
+    if (!tool?.output || tool.name !== 'create_snapshot') continue;
+    const ref = parseSnapshotRef(tool.output);
+    if (ref) return ref;
+  }
+  return null;
+}

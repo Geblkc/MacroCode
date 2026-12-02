@@ -716,27 +716,3 @@
     z-index: 80;
   }
 }
-
-/* ── Durum çubuğu Git rozeti ── */
-
-.sb-git {
-  gap: 5px;
-}
-.sb-git-branch {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-secondary);
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sb-git.open .sb-git-branch {
-  color: var(--accent);
-}
-.sb-git-dirty {
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-.sb-git-dirty.dirty {
-  color: var(--col-warn);
-}

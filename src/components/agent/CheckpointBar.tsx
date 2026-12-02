@@ -10,6 +10,8 @@ interface Props {
   pendingPatches?: number;
   onUndo?: () => void;
   onInspect?: () => void;
+  /** Snapshot'ı geri yükle (mevcut onay akışından geçer). */
+  onRestore?: () => void;
 }
 
 /**
@@ -22,7 +24,7 @@ interface Props {
  *
  * Snapshot yoksa ve bekleyen yama yoksa hiçbir şey çizilmez (sahte durum yok).
  */
-function CheckpointBar({ snapshot, pendingPatches = 0, onUndo, onInspect }: Props) {
+function CheckpointBar({ snapshot, pendingPatches = 0, onUndo, onInspect, onRestore }: Props) {
   const t = useT();
 
   if (!snapshot && pendingPatches === 0) return null;
@@ -45,6 +47,11 @@ function CheckpointBar({ snapshot, pendingPatches = 0, onUndo, onInspect }: Prop
         </div>
       </div>
       <div className="checkpoint-actions">
+        {!isPending && onRestore ? (
+          <button type="button" className="ghost-btn accent" onClick={onRestore}>
+            {t('snapshot.restore')}
+          </button>
+        ) : null}
         {!isPending && onUndo ? (
           <button type="button" className="ghost-btn" onClick={onUndo}>
             {t('checkpoint.undo')}

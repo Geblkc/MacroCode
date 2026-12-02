@@ -4,13 +4,14 @@ import Titlebar from './components/Titlebar';
 import Sidebar from './components/Sidebar';
 import Terminal from './components/Terminal';
 import InputBar from './components/InputBar';
-import StatusBar from './components/StatusBar';
 import SettingsModal from './components/SettingsModal';
 import StatsScreen from './components/StatsScreen';
 import ConfirmDialog from './components/ConfirmDialog';
 import SnapshotsModal from './components/SnapshotsModal';
 import RightDock from './components/dock/RightDock';
 import Rail from './components/Rail';
+import type { WorkspaceView } from './components/Rail';
+import AgentManager from './components/AgentManager';
 import ToastHost from './components/Toast';
 import { useStream } from './hooks/useStream';
 import { getActiveAgentRun, useAgent } from './hooks/useAgent';
@@ -173,10 +174,24 @@ export default function App() {
     abortAgent(id ?? undefined);
   }, [abortStream, abortAgent]);
 
+  /**
+   * Agent Manager kartındaki "Durdur" — aktif oturumdan bağımsız, belirtilen
+   * oturumun akışını keser (stream + agent aynı kimlikle).
+   */
+  const abortSession = useCallback(
+    (sessionId: string) => {
+      abortStream(sessionId);
+      abortAgent(sessionId);
+    },
+    [abortStream, abortAgent],
+  );
+
   const activeId = useSessionStore((s) => s.activeSessionId);
+  /** Ana kolon görünümü: sohbet veya Agent Manager (rail'den geçiş). */
+  const [view, setView] = useState<WorkspaceView>('chat');
   /**
    * Faz 2: tüm `sessions` dizisine abone olmak her token'da App'i (dolayısıyla
-   * Sidebar/StatusBar'ı) uyandırıyordu. App yalnız aktif oturumu ve oturum
+   * Sidebar'ı) uyandırıyordu. App yalnız aktif oturumu ve oturum
    * kimlik listesini izler.
    */
   const session = useSessionStore(
@@ -1289,7 +1304,7 @@ export default function App() {
             root: useWorkspaceStore.getState().root,
             api: gitApi,
             push: (line) => pushExtra(sessionId, line),
-            openPanel: () => useDockStore.getState().openAt('git'),
+            openPanel: () => useDockStore.getState().openAt('changes'),
             confirm: askConfirm,
           });
           if (handled) {
@@ -1821,7 +1836,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsOpen, statsOpen, snapshotsOpen, confirmReq, streaming, pendingBySession, abort, t]);
 
-  // Faz 2: memo'lu Sidebar/StatusBar'ın prop kimlikleri streaming sırasında
+  // Faz 2: memo'lu Sidebar'ın prop kimlikleri streaming sırasında
   // değişmesin (aksi halde memo anlamsız kalır).
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const openStats = useCallback(() => setStatsOpen(true), []);
@@ -1844,10 +1859,6 @@ export default function App() {
     },
     [t],
   );
-  const statusPendingClick = useCallback(() => {
-    const el = document.querySelector('.approval');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, []);
   /** Rail → Görevler: sohbet içindeki görev paneline (yoksa onay kartına) git. */
   const railTasksClick = useCallback(() => {
     const el = document.querySelector('.tasks') ?? document.querySelector('.approval');
@@ -1881,7 +1892,7 @@ export default function App() {
   }, [pushExtra, t]);
 
   const turnInspectChanges = useCallback(() => {
-    useDockStore.getState().openAt('git');
+    useDockStore.getState().openAt('changes');
     const ws = useWorkspaceStore.getState();
     if (ws.root) void useGitStore.getState().refresh(ws.root);
   }, []);
@@ -1917,23 +1928,23 @@ export default function App() {
     },
     [askConfirm, pushExtra, t],
   );
-  const statusWorkspaceClick = useCallback(() => void runRootCommand(''), [runRootCommand]);
-  const statusCompact = useCallback(() => handleSendRef.current?.('/compact'), []);
-  const statusGitClick = useCallback(() => useDockStore.getState().toggleAt('git'), []);
-  const statusContextClick = useCallback(() => useDockStore.getState().toggleAt('context'), []);
-  const statusHistoryClick = useCallback(() => useDockStore.getState().toggleAt('history'), []);
-
   return (
     <div className="app">
       <Titlebar
         sessionName={session?.name ?? 'macrocode'}
         onOpenSnapshots={() => setSnapshotsOpen(true)}
         onRootCommand={(arg) => void runRootCommand(arg)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        // Sağ üstteki düğme Bağlam panelini açar (yeşil dişli artık rayda).
+        onOpenContext={() => useDockStore.getState().openAt('context')}
         onNewSession={() => useSessionStore.getState().createSession()}
       />
       <div className="shell">
-        <Rail onOpenSettings={() => setSettingsOpen(true)} onTasksClick={railTasksClick} />
+        <Rail
+          onOpenSettings={() => setSettingsOpen(true)}
+          onTasksClick={railTasksClick}
+          view={view}
+          onViewChange={setView}
+        />
         <Sidebar
           onOpenSettings={openSettings}
           onOpenStats={openStats}
@@ -1944,73 +1955,84 @@ export default function App() {
           onRequestDelete={requestDelete}
         />
         <div className="main-col">
-          <Terminal
-            session={session}
-            extras={activeId ? (extrasBySession[activeId] ?? []) : []}
-            clearedBefore={activeId ? (clearedBefore[activeId] ?? null) : null}
-            pending={activeId ? (pendingBySession[activeId] ?? []) : []}
-            clockFormat={clockFormat}
-            showTimestamps={showTimestamps}
-            onApprove={(id) => {
-              if (activeId) void handleApprove(activeId, id);
-            }}
-            onReject={(id) => {
-              if (activeId) void handleReject(activeId, id);
-            }}
-            onApproveAll={() => {
-              if (activeId) void handleApprove(activeId);
-            }}
-            onRejectAll={() => {
-              if (activeId) void handleReject(activeId);
-            }}
-            onAlwaysAllow={(cmd) => {
-              if (activeId) handleAlwaysAllow(activeId, cmd);
-            }}
-            onRootCommand={(arg) => void runRootCommand(arg)}
-            onFocusInput={() => inputFocus.current?.()}
-            searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
-            onUndoPatch={turnUndoPatch}
-            onInspectChanges={turnInspectChanges}
-            onRestoreSnapshot={turnRestoreSnapshot}
-          />
-          <InputBar
-            onSend={(t, imgs) => void handleSend(t, imgs)}
-            onAbort={abort}
-            onClear={() => {
-              if (activeId) clearView(activeId);
-            }}
-            streaming={streaming}
-            pendingCount={activeId ? (pendingBySession[activeId]?.length ?? 0) : 0}
-            // Enter yalnız TEK bekleyende onaylar (InputBar'da sınırlandırılır);
-            // Esc toplu reddetme — güvenli taraf (id'siz = tümü).
-            onApprove={() => {
-              if (activeId) void handleApprove(activeId);
-            }}
-            onReject={() => {
-              if (activeId) void handleReject(activeId);
-            }}
-            focusRef={inputFocus}
-            mode={session?.agentMode ?? 'build'}
-            onModeChange={(m) => {
-              if (activeId) {
-                useSessionStore.getState().setAgentMode(activeId, m);
-              }
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
+          {view === 'agents' ? (
+            <AgentManager
+              pendingBySession={pendingBySession}
+              onOpenSession={(id) => {
+                useSessionStore.getState().setActiveSession(id);
+                setView('chat');
+              }}
+              onAbort={abortSession}
+              onInspectArtifacts={(id) => {
+                useSessionStore.getState().setActiveSession(id);
+                useDockStore.getState().openAt('artifacts');
+              }}
+              onNewAgent={() => {
+                useSessionStore.getState().createSession();
+                setView('chat');
+              }}
+            />
+          ) : (
+            <>
+              <Terminal
+                session={session}
+                extras={activeId ? (extrasBySession[activeId] ?? []) : []}
+                clearedBefore={activeId ? (clearedBefore[activeId] ?? null) : null}
+                pending={activeId ? (pendingBySession[activeId] ?? []) : []}
+                clockFormat={clockFormat}
+                showTimestamps={showTimestamps}
+                onApprove={(id) => {
+                  if (activeId) void handleApprove(activeId, id);
+                }}
+                onReject={(id) => {
+                  if (activeId) void handleReject(activeId, id);
+                }}
+                onApproveAll={() => {
+                  if (activeId) void handleApprove(activeId);
+                }}
+                onRejectAll={() => {
+                  if (activeId) void handleReject(activeId);
+                }}
+                onAlwaysAllow={(cmd) => {
+                  if (activeId) handleAlwaysAllow(activeId, cmd);
+                }}
+                onRootCommand={(arg) => void runRootCommand(arg)}
+                onFocusInput={() => inputFocus.current?.()}
+                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
+                onUndoPatch={turnUndoPatch}
+                onInspectChanges={turnInspectChanges}
+                onRestoreSnapshot={turnRestoreSnapshot}
+              />
+              <InputBar
+                onSend={(t, imgs) => void handleSend(t, imgs)}
+                onAbort={abort}
+                onClear={() => {
+                  if (activeId) clearView(activeId);
+                }}
+                streaming={streaming}
+                pendingCount={activeId ? (pendingBySession[activeId]?.length ?? 0) : 0}
+                // Enter yalnız TEK bekleyende onaylar (InputBar'da sınırlandırılır);
+                // Esc toplu reddetme — güvenli taraf (id'siz = tümü).
+                onApprove={() => {
+                  if (activeId) void handleApprove(activeId);
+                }}
+                onReject={() => {
+                  if (activeId) void handleReject(activeId);
+                }}
+                focusRef={inputFocus}
+                mode={session?.agentMode ?? 'build'}
+                onModeChange={(m) => {
+                  if (activeId) {
+                    useSessionStore.getState().setAgentMode(activeId, m);
+                  }
+                }}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            </>
+          )}
         </div>
-        <RightDock confirm={askConfirm} />
+        <RightDock confirm={askConfirm} onRestoreSnapshot={turnRestoreSnapshot} />
       </div>
-      <StatusBar
-        pendingCount={activeId ? (pendingBySession[activeId]?.length ?? 0) : 0}
-        isStreaming={streaming}
-        onPendingClick={statusPendingClick}
-        onWorkspaceClick={statusWorkspaceClick}
-        onCompact={streaming ? undefined : statusCompact}
-        onGitClick={statusGitClick}
-        onContextClick={statusContextClick}
-        onHistoryClick={statusHistoryClick}
-      />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
       <SnapshotsModal

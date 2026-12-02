@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTurns,
   firstAssistantLine,
+  findDiffPreview,
+  findSnapshotRef,
   hasTools,
   lastTs,
   parsePatchPreview,
@@ -9,6 +11,7 @@ import {
   roleOf,
   shortId,
   toolsOf,
+  windowTurns,
   type TurnLine,
 } from './turns';
 
@@ -244,5 +247,66 @@ describe('shortId', () => {
   it('başına # ekler ve kırpar', () => {
     expect(shortId('a91c4f2b33aa')).toBe('#a91c4f2');
     expect(shortId('#a91c4f2b33aa', 4)).toBe('#a91c');
+  });
+});
+
+describe('windowTurns', () => {
+  it('listen sonunu korur ve atlanan tur sayısını bildirir', () => {
+    const items = Array.from({ length: 250 }, (_, i) => `t${i}`);
+    const { visible, hidden } = windowTurns(items, 100);
+    expect(hidden).toBe(150);
+    expect(visible).toHaveLength(100);
+    expect(visible[0]).toBe('t150');
+    expect(visible[visible.length - 1]).toBe('t249');
+  });
+
+  it('küçük listeyi ve geçersiz pencereyi güvenli taşır', () => {
+    const items = ['a', 'b'];
+    expect(windowTurns(items, 100)).toEqual({ visible: ['a', 'b'], hidden: 0 });
+    expect(windowTurns(items, 0)).toEqual({ visible: ['a', 'b'], hidden: 0 });
+    expect(windowTurns([], 50)).toEqual({ visible: [], hidden: 0 });
+  });
+});
+
+describe('findDiffPreview / findSnapshotRef', () => {
+  const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,2 @@', '- eski', '+ yeni', '+ ek'].join(
+    '\n',
+  );
+  const snap = '/// anlık görüntü oluşturuldu: abc123 · streaming-retry';
+
+  const toolLine = (key: string, name: string, output?: string): L =>
+    line(key, 'sys', 1, { name, output, status: 'ok', id: key, args: '' });
+
+  it('aynı turda yama ve snapshot birlikte bulunur', () => {
+    const lines = [toolLine('t1', 'propose_patch', patch), toolLine('t2', 'create_snapshot', snap)];
+    expect(findDiffPreview(lines)?.path).toBe('src/a.ts');
+    expect(findSnapshotRef(lines)?.id).toBe('abc123');
+  });
+
+  it('snapshot diff kartını gizlemez', () => {
+    // Eski hata: son araç snapshot olunca diff kayboluyordu.
+    const lines = [toolLine('t1', 'edit_file', patch), toolLine('t2', 'create_snapshot', snap)];
+    expect(findDiffPreview(lines)).not.toBeNull();
+  });
+
+  it('birden fazla yamada sonuncuyu seçer', () => {
+    const second = ['--- src/b.ts (önizleme)', '@@ -1,1 +1,1 @@', '- a', '+ b'].join('\n');
+    const lines = [toolLine('t1', 'propose_patch', patch), toolLine('t2', 'propose_patch', second)];
+    expect(findDiffPreview(lines)?.path).toBe('src/b.ts');
+  });
+
+  it('ilgisiz araçları ve bozuk çıktıyı yok sayar', () => {
+    const lines = [
+      toolLine('t1', 'read_file', '43 KB'),
+      toolLine('t2', 'propose_patch', 'çıktı yok'),
+      toolLine('t3', 'create_snapshot', 'biçimsiz'),
+    ];
+    expect(findDiffPreview(lines)).toBeNull();
+    expect(findSnapshotRef(lines)).toBeNull();
+  });
+
+  it('araç yoksa null döner', () => {
+    expect(findDiffPreview([])).toBeNull();
+    expect(findSnapshotRef([])).toBeNull();
   });
 });

@@ -46,7 +46,7 @@ interface SessionStore {
   streamingSessions: Record<string, boolean>;
   /**
    * Faz 2: token/bağlam/maliyet türevlerinin sürümü. Yalnızca bu değerler
-   * değiştiğinde artar; streaming metin deltaları artırmaz. StatusBar gibi
+   * değiştiğinde artar; streaming metin deltaları artırmaz. Bağlam paneli gibi
    * tüketiciler O(mesaj) hesaplarını bu sürüme bağlar.
    */
   usageRevision: number;

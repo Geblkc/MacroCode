@@ -60,14 +60,14 @@ describe('i18n — çeviri', () => {
 
   it('İngilizce çoğul sayıyı doğru biçimlendirir', () => {
     const t = makeT('en');
-    expect(t('status.pendingCount', { count: 1 })).toBe('1 approval');
-    expect(t('status.pendingCount', { count: 4 })).toBe('4 approvals');
+    expect(t('sessionHistory.messages', { count: 1 })).toBe('1 message');
+    expect(t('sessionHistory.messages', { count: 4 })).toBe('4 messages');
   });
 
   it('Almanca çoğul sayıyı doğru biçimlendirir', () => {
     const t = makeT('de');
-    expect(t('status.pendingCount', { count: 1 })).toBe('1 Genehmigung');
-    expect(t('status.pendingCount', { count: 4 })).toBe('4 Genehmigungen');
+    expect(t('sessionHistory.messages', { count: 1 })).toBe('1 Nachricht');
+    expect(t('sessionHistory.messages', { count: 4 })).toBe('4 Nachrichten');
   });
 
   it('tekil/çoğul farkı her dilde doğru uygulanır', () => {
@@ -75,10 +75,10 @@ describe('i18n — çeviri', () => {
     expect(makeT('en')('sidebar.time.daysAgo', { count: 3 })).toBe('3 days ago');
     expect(makeT('de')('sidebar.time.daysAgo', { count: 1 })).toBe('vor 1 Tag');
     expect(makeT('de')('sidebar.time.daysAgo', { count: 3 })).toBe('vor 3 Tagen');
-    expect(makeT('fr')('status.mcpActive', { count: 1 })).toBe('1 serveur MCP actif');
-    expect(makeT('fr')('status.mcpActive', { count: 3 })).toBe('3 serveurs MCP actifs');
-    expect(makeT('es')('status.mcpActive', { count: 1 })).toBe('1 servidor MCP activo');
-    expect(makeT('es')('status.mcpActive', { count: 3 })).toBe('3 servidores MCP activos');
+    expect(makeT('fr')('sessionHistory.messages', { count: 1 })).toBe('1 message');
+    expect(makeT('fr')('sessionHistory.messages', { count: 3 })).toBe('3 messages');
+    expect(makeT('es')('sessionHistory.messages', { count: 1 })).toBe('1 mensaje');
+    expect(makeT('es')('sessionHistory.messages', { count: 3 })).toBe('3 mensajes');
   });
 
   it('sayaç içeren her anahtar İngilizcede çoğul biçimlidir', () => {

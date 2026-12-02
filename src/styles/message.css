@@ -524,6 +524,17 @@
   text-align: right;
 }
 
+/* Faz 6: uzun konuşmalarda pencerelenen eski turlar için açma düğmesi. */
+.term-older {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 10px;
+}
+
+.term-older .ghost-btn {
+  font-size: var(--fs-2xs);
+}
+
 .term-search-hint {
   font-size: var(--fs-2xs);
   color: var(--text-tertiary);

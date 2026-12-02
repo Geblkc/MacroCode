@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════
-   Kabuk — titlebar, sidebar, status bar, input bar
+   Kabuk — titlebar, sidebar, input bar
    ══════════════════════════════════════════════════════════════════ */
 
 /* ── Ana kolon (App.tsx `main-col`) ── */
@@ -1121,166 +1121,6 @@
   gap: var(--sp-2);
 }
 
-/* ── Status bar (24px) ── */
-
-.statusbar {
-  height: var(--h-statusbar);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: 0 var(--sp-4);
-  background: var(--bg-panel);
-  border-top: 1px solid var(--border-subtle);
-  font-size: var(--fs-xs);
-  color: var(--text-tertiary);
-  user-select: none;
-  overflow: hidden;
-}
-
-/* Faz 7: streaming rozeti (nabız atan nokta) */
-.stream-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-  animation: stream-pulse 1.2s ease-in-out infinite;
-}
-@keyframes stream-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(0.7);
-  }
-}
-
-/* Agent durum rozeti — aşama ne olursa olsun net bir çalışma göstergesi. */
-.sb-run-status {
-  color: var(--accent);
-}
-
-.sb-run-status.phase-tool {
-  color: var(--col-tool);
-}
-
-.sb-run-status.phase-awaiting_approval,
-.sb-run-status.phase-retrying {
-  color: var(--col-warn);
-}
-
-.sb-run-spinner {
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
-  border: 1.5px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: sb-run-spin 0.85s linear infinite;
-}
-
-@keyframes sb-run-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.sb-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.sb-item.strong {
-  color: var(--text-secondary);
-}
-.sb-item.clickable {
-  cursor: pointer;
-  transition: color var(--dur-1) var(--ease-out);
-}
-.sb-item.clickable:hover {
-  color: var(--text-primary);
-}
-.sb-sep {
-  width: 1px;
-  height: 12px;
-  background: var(--border-default);
-  flex-shrink: 0;
-}
-.sb-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-}
-
-.ctx-meter {
-  width: 56px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--bg-inset);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-}
-.ctx-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 2px;
-  transition: width var(--dur-3) var(--ease-out);
-}
-.ctx-fill.warn {
-  background: var(--col-warn);
-}
-.ctx-fill.err {
-  background: var(--col-err);
-}
-
-/* Bağlam göstergesi eşik renkleri (metin + çubuk). */
-.sb-item.ctx-warn {
-  color: var(--col-warn);
-}
-.sb-item.ctx-err {
-  color: var(--col-err);
-}
-.sb-item.ctx-err .ctx-fill {
-  animation: sb-pulse 1.4s var(--ease-in-out) infinite;
-}
-
-/* Oturum toplamı (Σ) — son istek bağlamından görsel olarak ayrışır. */
-.sb-sigma {
-  display: inline-block;
-  margin-right: 2px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-}
-
-.sb-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 200, 97, 0.12);
-  border: 1px solid rgba(255, 200, 97, 0.3);
-  color: var(--col-warn);
-  font-weight: 600;
-  animation: sb-pulse 2s var(--ease-in-out) infinite;
-}
-@keyframes sb-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.62;
-  }
-}
-
 /* ── Input bar ── */
 
 .inputbar {
@@ -1404,7 +1244,7 @@
   color: var(--text-tertiary);
 }
 
-/* ── Kompozör (Antigravity tarzı tek yüzey) ── */
+/* ── Kompozör (tek yüzey) ── */
 
 .composer {
   display: flex;
@@ -1645,28 +1485,15 @@
   .workspace-chip {
     display: none;
   }
-  .sb-right .sb-item:first-child {
-    display: none;
-  }
 }
 
 @media (max-width: 1000px) {
   .sidebar {
     width: 200px;
   }
-  .statusbar {
-    gap: var(--sp-3);
-  }
-  .statusbar .sb-item:nth-of-type(6),
-  .statusbar .sb-item:nth-of-type(7) {
-    display: none;
-  }
 }
 
 @media (max-width: 860px) {
-  .sb-right {
-    display: none;
-  }
   .model-chip .mprov {
     display: none;
   }
@@ -1997,12 +1824,4 @@
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
   line-height: 1.4;
-}
-
-.sb-mode-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 500;
-  color: var(--text-primary);
 }

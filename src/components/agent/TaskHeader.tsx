@@ -50,7 +50,7 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
   );
 
   const title = firstUser
-    ? (firstUser.content.trim().split('\n')[0] ?? '').slice(0, 120)
+    ? (firstUser.content.trim().split('\n')[0] ?? '')
     : session.name || t('taskHeader.kicker');
 
   const mode = session.agentMode ?? 'build';
@@ -101,7 +101,7 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
         ) : null}
       </div>
 
-      <h1>{title}</h1>
+      <h1 title={title}>{title}</h1>
 
       <div className="task-chips">
         {gitBranch ? (

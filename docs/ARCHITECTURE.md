@@ -7,11 +7,17 @@
 > **Ağ dayanıklılığı** eklendi: akış ortası kopmalar `NetworkStreamError` olarak sınıflandırılır,
 > GUI/store rollback'i ile güvenli retry yapılır, Rust proxy'de connect timeout + tek bağlantı retry'si var (bkz. §7.2–§7.3).
 > **Çoklu dil (i18n)** eklendi: TR/EN/DE/FR/ES — sıfır bağımlılık, elle yazılmış motor (bkz. §18).
-> **Görsel yeniden tasarım** uygulandı: yeni token sistemi, durum çubuğu, ikon seti, zengin markdown + sözdizimi renklendirme, yeniden tasarlanan ayarlar modalı, yüksek kontrast modu.
+> **Görsel yeniden tasarım** uygulandı: yeni token sistemi, ikon seti, zengin markdown + sözdizimi renklendirme, yeniden tasarlanan ayarlar modalı, yüksek kontrast modu.
 > **Klasör seçme altyapısı** eklendi: `tauri-plugin-dialog` ile yerel klasör diyaloğu
 > (argümansız `/root`), yol doğrulama+normalize katmanı (`lib/workspace.ts`),
-> Titlebar workspace menüsü (son klasörler/Son 5 off), StatusBar rozet tıklaması,
+> Titlebar workspace menüsü (son klasörler/Son 5 off), Titlebar Bağlam düğmesi,
 > Welcome agent ipucu ve boot'ta eksik kök uyarısı.
+>
+> **Alt durum çubuğu (StatusBar) kaldırıldı (2026-12-02):** app altındaki 26px'lik
+> çubuk kaldırıldı; taşıyıcı bilgiler (model/mod, bağlam, token/maliyet, onay,
+> streaming, rozetler, workspace) hep başka yüzeylerde zaten mevcut (InputBar,
+> rail, sağ dock, Titlebar). İçerikleri için `status.*` anahtarlarından yalnızca
+> başka yerde kullanılanlar kaldı.
 > **Slash komut otomatik tamamlama** eklendi: `COMMAND_SPECS` tek kaynak komut tablosu
 > (22 komut + `commands.desc.*` kısa açıklamalar), inputbar `/` öneri menüsü
 > (↑↓ gez · Tab tamamla · Enter gönder · Esc kapat; zorunlu argümanlı komutlarda
@@ -36,7 +42,7 @@
 > `attachImages` hattından geçer (max 4 · `image/*` · ≤1568px JPEG); sürükleme
 > `.dropping` kesikli vurgu + `drop-hint` (`input.dropHint`) ile işaretlenir,
 > streaming'de buton gizliyken paste/drop da yok sayılır. **Gösterim & polish
-> (Faz 7)** eklendi: StatusBar'da streaming rozeti (nabız atan nokta +
+> (Faz 7)** eklendi: InputBar üstünde agent aktivite şeridi (canlı faz + nabız
 > `status.streaming`), Terminal `.terminal-view` `role="log" aria-live="polite"`
 > (yeni satırlar duyurulur), model dropdown'ı `ModelDropdown.tsx` olarak ortak
 > bileşene çıkarıldı (Titlebar pill + `ModelPicker` + ChatTab özetleyici aynı
@@ -45,7 +51,7 @@
 > **Agent çalışma modları** eklendi: `build` (tam yetki) / `plan` (salt-okunur
 > analiz) / `ask` (danışma) — `Session.agentMode` persist, araç süzme +
 > ikinci savunma hattı disallow listesi `engine/agentModes.ts`'te, UI
-> `ModeSelector.tsx` (InputBar rozeti) + StatusBar etiketi, komutlar
+> `ModeSelector.tsx` (InputBar rozeti), komutlar
 > `/mode`·`/build`·`/plan`·`/ask`; sağlayıcı hatalarında 402/bakiye ve JSON
 > gövde mesajı ayrıştırma (`httpErrorMessage`). Modlar artık `exec_readonly`
 > aracıyla salt-okunur kabuk incelemesi yapabilir (güvenli komutlar onaysız;
@@ -229,13 +235,19 @@ MacroCode/
 │   │   └── tabNav.ts            # Sekme/alt-seme klavye navigasyonu (nextTabIndex) — Faz 13
 │   ├── components/
 │   │   ├── Titlebar.tsx         # Kabuk başlığı: pencere denetimleri, marka, oturum adı, workspace rozeti/menüsü, yeni oturum + ayarlar
-│   │   ├── Rail.tsx             # Sol 52px ikon rayı — gezinme + dock sekmeleri (toggleAt tek kaynak) + daraltma/ayarlar
+│   │   ├── Rail.tsx             # Sol 52px ikon rayı — gezinme + dock sekmeleri (toggleAt) + sohbet/ajans görünüm geçişi + daraltma/ayarlar
+│   │   ├── AgentManager.tsx     # Faz 5 — ajan kartları, filtreler, canlı aktivite; oturum bazlı aksiyonlar
 │   │   ├── agent/               # Faz 3 — sohbet turn yüzeyi
 │   │   │   ├── TaskHeader.tsx   # Görev başlığı (ilk user mesajı, mod, model, dal, dosya/onay çipleri)
 │   │   │   ├── AgentTurn.tsx    # Tur sarmalayıcı: avatar, başlık, saat, model etiketi, kopyala/yeniden oluştur
 │   │   │   ├── ToolStream.tsx   # Kompakt araç satırları (gerçek ToolEvent); tıkla → tam kart
 │   │   │   ├── DiffCard.tsx     # parsePatchPreview → gerçek diff önizlemesi
 │   │   │   └── CheckpointBar.tsx # Snapshot / bekleyen yama durumu (gerçek veri)
+│   │   ├── dock/                # Faz 4 — sağ dock kabuğu + sekmeler
+│   │   │   ├── RightDock.tsx    # Sekme şeridi (yatay kayar), genişlik/kapatma
+│   │   │   ├── ArtifactsPane.tsx# Plan, değişen dosyalar, snapshot, ekler
+│   │   │   ├── TerminalPane.tsx # Salt-okunur exec çıktısı (son 20)
+│   │   │   └── BrowserPane.tsx  # Dürüst boş durum (iframe/CSP yok)
 │   │   ├── ModelDropdown.tsx    # Ortak model paneli: arama + gruplama + kilitli satır + klavye (Faz 7)
 │   │   ├── Sidebar.tsx          # Session listesi (yeniden adlandırma + onaylı silme) + footer butonları + JSON import/export
 │   │   ├── Terminal.tsx         # Mesaj görünümü, scroll stick, clearedBefore, thumbnail
@@ -268,7 +280,9 @@ MacroCode/
 │   │   ├── tauri-config.test.ts # capability/migration sözleşme koruması (Faz 7 A1)
 │   │   ├── commands.ts          # COMMAND_SPECS tek kaynak + filterCommands + /slash komut işleyici + /export(md|json) + /backup + /tokens(gerçek+yaklaşık+maliyet) + backup parse/build
 │   │   ├── pricing.ts           # costForMessage/formatCost/sessionCost (1M token/USD birimi)
-│   │   ├── turns.ts             # Faz 3 — SAF turn gruplama + gerçek diff/snapshot ayrıştırma (React bağımsız)
+│   │   ├── turns.ts             # Faz 3 — SAF turn gruplama + gerçek diff/snapshot ayrıştırma + Faz 6 uzun konuşma penceresi (`windowTurns`)
+│   │   ├── artifacts.ts         # Faz 4 — SAF oturum çıktıları (görev, dosya, snapshot, komut, görsel; React bağımsız)
+│   │   ├── agentManager.ts      # Faz 5 — SAF ajan kartları + aktivite akışı (gerçek durum/sayaç/saat)
 │   │   ├── markdown.ts          # Blok + satır içi markdown tokenizer + güvenli DOM render
 │   │   ├── search.ts            # konuşma içi arama (saf): findHits satır bazlı + stepHit tur gezinmesi
 │   │   ├── engine/              # UI'dan bağımsız motor (vitest'li)
@@ -602,7 +616,7 @@ partialize: (s) => isTauri()
   `checkRootExists()` (Rust `list_dir` jail'i üzerinden varlık kontrolü) →
   `setWorkspace()` (`store/workspace.ts`, `pushRecent` saf güncelleme).
 - UI giriş noktaları: Titlebar `workspace-chip` (açılır menü: seç / son klasörler
-  / kaldır), StatusBar klasör rozeti (tıkla → diyalog), Welcome agent ipucu.
+  / kaldır), Titlebar workspace menüsü, Welcome agent ipucu.
 - Boot'ta persist edilmiş kök artık yoksa `!` uyarı satırı düşer
   (otomatik silme yok — kullanıcı karar verir).
 
@@ -1067,7 +1081,7 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
   onaylı. Onay diyalogları hook uyarısını taşır. `pull` yalnızca `--ff-only`.
 - **AI commit mesajı:** yalnızca açık onayla; secret dosyalar diff'ten çıkarılır,
   12 KB'a kısaltılır; mesaj kutuya yazılır, **otomatik commit yoktur**.
-- **UI:** sağ dock paneli (`components/git/`), durum çubuğu branch rozeti,
+- **UI:** sağ dock paneli (`components/git/`) + Changes sekmesi branch rozeti,
   `/git` komutları; tüm metinler 5 dilde.
 
 ---
@@ -1131,7 +1145,6 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 ├──────────┴───────────────────────────────────────────────────┤
 │ ❯ mesajını yaz…                                     [Gönder] │ ← InputBar
 ├──────────────────────────────────────────────────────────────┤
-│ ● anthropic │ model │ ctx 12.4k/1M │ ↑8.2k ↓1.1k │ ⚠ 2 onay │ ← StatusBar 24px
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -1156,7 +1169,11 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 - **Yerleşim (2026-12-01, prototip `design/UI.html`)**: iki grup —
   `.titlebar-left` (pencere denetimleri · `m<` marka işareti + Macro**Code** ·
   oturum adı · workspace rozeti/menüsü) ve `.titlebar-right` (yeni oturum ·
-  ayarlar). Eylem düğmeleri `onNewSession` / `onOpenSettings` prop'larıyla gelir.
+  **bağlam**). Eylem düğmeleri `onNewSession` / `onOpenContext` prop'larıyla
+  gelir — sağ üstteki düğme artık **Bağlam panelini açar**
+  (`openAt('context')`, `bar-chart` ikonu); ayarlar modalı ray altındaki
+  dişliden ve sidebar footer'ından açılır (`onOpenSettings` o katmanlarda
+  durmaya devam eder).
 - Pencere düğmeleri platforma göre: macOS traffic light · Windows/Linux kare glifler.
 - Workspace rozeti (yalnız `/root` ayarlıysa, prototipin çerçevesiz "pill"i;
   `max-width: 260px` + etikette ellipsis) — tıklanınca klasör diyaloğu
@@ -1175,7 +1192,7 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 - 52px dikey ikon rayı — kabuğun **ilk** grid sütunu (`--rail-w`).
 - Öğeler: Sohbet · Görevler — ayırıcı — Git · Bağlam · Geçmiş — boşluk —
   Kenar çubuğu · Ayarlar.
-- Dock öğeleri **`useDockStore.toggleAt`** çağırır: StatusBar rozetleriyle aynı
+- Dock öğeleri **`useDockStore.toggleAt`** çağırır: ray düğmeleriyle aynı
   tek kaynak, aynı aç/kapat semantiği. Aktif öğe `aria-pressed` + sol accent
   çizgiyle işaretlenir (>renk tek başına anlam taşımaz).
 - **Görevler** öğesi sohbet içindeki `.tasks` paneline kaydırır (yoksa onay
@@ -1203,8 +1220,8 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 > `var(--rail-w) auto minmax(0,1fr) auto`. Sütunlar sırasıyla `Rail`,
 > `Sidebar`, `main-col` (`Terminal` + `InputBar`), `RightDock`. Dock kapalıyken
 > bileşen `null` döndüğü için dördüncü sütun kendiliğinden 0'a iner; ayrı bir
-> "collapsed" sınıfı yoktur. `.app` hâlâ dikey flex'tir (titlebar · shell ·
-> statusbar).
+> "collapsed" sınıfı yoktur. `.app` dikey flex'tir (titlebar · shell) —
+> alt durum çubuğu 2026-12-02'de kaldırıldı.
 
 ### 11.4 `Terminal.tsx`
 
@@ -1219,10 +1236,13 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 - **3 kolonlu grid** (row varyantı): gutter (22px) | içerik (1fr) | meta (112px).
 - Araç çağrıları **id ile eşleştirilir** (çağrı + sonuç tek kartta birleşir);
   turn içinde `agent/ToolStream` kompakt satır gösterir, tıklayınca tam kart açılır.
-- **Faz 3 kartları:** `agent/TaskHeader` (gerçek oturum verisinden başlık),
+- **Faz 3 kartları:** `agent/TaskHeader` (gerçek oturum verisinden başlık; uzun
+  başlık 2 satırda ellipsis ile kırpılır, tam metin `title`'da),
   `agent/DiffCard` (`parsePatchPreview` → gerçek `propose_patch` önizlemesi),
-  `agent/CheckpointBar` (gerçek snapshot / bekleyen yama). Kartlar
-  ayrıştırılamazsa **çizilmez** — mock kart yoktur.
+  `agent/CheckpointBar` (gerçek snapshot / bekleyen yama + snapshot geri yükleme).
+  Her asistan turu kendi kartlarını taşır ve diff/snapshot **bağımsız** ayrıştırılır
+  (`findDiffPreview` / `findSnapshotRef`); sonraki mesajlar eski kartları silmez.
+  Ayrıştırılamazsa kart **çizilmez** — mock kart yoktur.
 - Boş oturum → `<Welcome />` (logo + ürün adı).
 - Otomatik scroll (120px stick eşiği) + "yeni mesaj" butonu.
 - **aria-live (Faz 7):** konuşma bölgesi → `role="log" aria-live="polite"`
@@ -1402,9 +1422,13 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 | Bileşen | Rol |
 |---|---|
 | `icons.tsx` | 36 ikonluk SVG seti (16px, 1.5 stroke, `currentColor`) — emoji yok |
-| `StatusBar.tsx` | sağlayıcı · model · **agent modu rozeti** · context ölçer · token ↑↓ · maliyet · bekleyen onay · **streaming rozeti (nabız)** · onay modu · sağ tarafta **Geçmiş / Bağlam / Git rozetleri** (tıkla → dock sekmesini aç/kapat) · workspace (tıkla → klasör diyaloğu) · MCP |
 | `Welcome.tsx` | karşılama ekranı (logo + MacroCode + soluk sürüm satırı) |
 | `SessionHistoryPanel.tsx` | oturum geçmişi — sağ dock sekmesi: arama + filtre (tümü/aktif/arşiv), geri yükle (panel açık kalır), arşivde kalıcı sil (ConfirmDialog). Eski modal yerini aldı. |
+| `dock/ArtifactsPane.tsx` | Faz 4 — oturum çıktıları: görev/plan listesi, değişen dosyalar, snapshot walkthrough (geri yükle), ekran görüntüleri; ilerleme halkası. Veri yoksa bölüm çizilmez. |
+| `dock/TerminalPane.tsx` | Faz 4 — salt-okunur komut özeti: `exec`/`exec_readonly` sonuçlarının son 20'si; yeni shell başlatmaz. |
+| `dock/BrowserPane.tsx` | Faz 4 — tarayıcı alt ajanı olmadığı için dürüst boş durum; iframe yok (CSP `frame-src 'none'`). |
+| `dock/RightDock.tsx` | Sağ dock kabuğu: 6 sekme (`artifacts/changes/browser/terminal/context/history`), yatay kayar şerit + aktif sekmeyi görünür tutma, genişlik/kapatma. Faz 6: sekmeler klavyeyle gezinilebilir (`nextTabIndex`), içerik `role="tabpanel"`. |
+| `AgentManager.tsx` | Faz 5 — ana kolon görünümü: oturumlardan türetilen çalışan/inceleme/tamamlandı kartları, gerçek sayılı filtreler, aktivite akışı. Aksiyonlar oturum kimliğiyle çalışır; ilk 50 kart + "daha fazla göster". Faz 6: filtreler klavyeyle gezinilebilir (`tabpanel` + roving `tabIndex`), kart türetmesi 120 ms throttle + `memo`. |
 | `ToolCallCard.tsx` | araç kartı (ikon, ad, argüman, süre, durum, genişletilebilir çıktı) |
 | `ApprovalCard.tsx` | onay kartı (L4: `approvalDetail` özet + tam gövde, Tümünü göster, büyük yük uyarısı, Onayla/Reddet, "her zaman çalıştır") |
 | `TaskPanel.tsx` | görev checklist paneli |
@@ -1413,6 +1437,22 @@ güvenlik/kapsam dokümanı: `docs/GIT.md`.
 | `ModelDropdown.tsx` | ortak model paneli: arama + sağlayıcı gruplama + yetenek rozetleri + "anahtar ekle" + clear/extra satır + panel içi klavye (Faz 7) |
 | `Segmented.tsx` | alt sekme kontrolü (segmented) — Faz 13 |
 | `Toast.tsx` | kısa bildirim konteyneri (sağ alt) — Faz 13 |
+
+### 11.9.1 Agent Manager veri akışı (Faz 5)
+
+- Görünüm state'i App'te yereldir (`WorkspaceView = 'chat' | 'agents'`),
+  persist **edilmez**; rail düğmesi geçişi yapar, mevcut kısayollar/callback
+  imzaları değişmez.
+- Kartlar saf `lib/agentManager.ts` ile türetilir: `Session[]` +
+  `agentActivity.activities` + `streamingSessions` + App'in canlı
+  `pendingBySession` kuyruğu → durum, faz, adım oranı, dosya/çıktı sayısı.
+  Saatler gerçek mesaj/onay zaman damgasıdır; simülasyon/mock veri yoktur.
+- `runId` karşılaştırması `agentActivity` store'da kalır; eski turun geç
+  `end` çağrısı yeni turun aktivitesini silmez.
+- Aksiyonlar oturum kimliğiyle çalışır: "Aç" aktif oturumu ayarlayıp sohbete
+  geçer, "Çıktılar" `openAt('artifacts')`, "Durdur" `abortStream(id)` +
+  `abortAgent(id)`. Onay, sohbetteki tek-kart akışında çözülür (toplu onay
+  kullanılmaz).
 
 ### 11.10 Toast bildirimleri (`lib/toast.ts` + `components/Toast.tsx`)
 
@@ -1584,7 +1624,7 @@ Uzak özel Ollama URL'leri CSP'ye takılır — gerekirse `connect-src` genişle
 
 **Kural:** Yeni renk **yalnızca** buraya eklenir; bileşenlerde ham hex kullanılmaz.
 Görsel yeniden tasarım (2026-10-19) ile token seti genişletildi; **2026-12-01'de
-palet `design/UI.html` (Antigravity) prototipine hizalandı** — token *adları*
+palet `design/UI.html` prototipine hizalandı** — token *adları*
 korundu, yalnız değerler değişti.
 
 **Yüzey rampası** (karanlık → açık; saf siyah yerine kaldırılmış taban):
@@ -1638,7 +1678,7 @@ markdown 1.65) · `--tracking-ui` -0.005em
 
 **Hareket:** `--ease-out` · `--ease-in-out` · `--dur-1..--dur-4` (90/160/240/420ms) · `--t-fast` (hızlı etkileşimler)
 
-**Ölçü:** `--h-titlebar` 46px · `--h-statusbar` 26px · `--rail-w` 52px ·
+**Ölçü:** `--h-titlebar` 46px · `--rail-w` 52px ·
 `--sidebar-w` 272px (Sidebar.tsx sürükler) · `--dock-w` 372px · `--measure` 78ch
 
 **Kaydırma çubuğu:** `--scroll-thumb` `#232832` / `--scroll-thumb-hover` `#333A48`
@@ -1676,8 +1716,9 @@ tercihi de karşılanır.
   (max 94vw / 88vh) · Terminal ölçüsü 78ch
 - Pencere 1100×700, min 800×500, `decorations: false`
 - Modal overlay `rgba(0,0,0,.70)` + `blur(8px)`, z-index 300. Dropdown backdrop 200, menü 201
-- Duyarlılık: <1180px workspace chipi gizlenir · <1000px mesaj meta kolonu gizlenir ve
-  sidebar 200px'e iner · <860px durum çubuğunun sağ bölümü gizlenir
+- Duyarlılık: <1180px workspace chipi gizlenir ve sağ dock sütun yerine sohbetin
+  üzerine kaplama olarak açılır · <1000px mesaj meta kolonu gizlenir ve
+  sidebar 200px'e iner · <900px başlık küçülür
 
 ## 15. Mimari Kısıtlar (güncel)
 

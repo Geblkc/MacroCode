@@ -7,7 +7,7 @@
 
 :root {
   /* ── Yüzey rampası (karanlık → açık) ──
-     Değerler `design/UI.html` prototip paletinden alınır (Antigravity yüzey
+     Değerler `design/UI.html` prototip paletinden alınır (yeni yüzey
      dili): daha derin taban + daha sıcak panel rampası. */
   --bg-sunken: #070809; /* kod gövdesi, içe gömülü kuyu */
   --bg-base: #08090b; /* uygulama zemini */
@@ -116,7 +116,6 @@
 
   /* ── Ölçü (prototip kabuk ölçüleri) ── */
   --h-titlebar: 46px;
-  --h-statusbar: 26px;
   --rail-w: 52px; /* sol ikon rayı */
   /* Sidebar.tsx bu değişkeni kök elemana yazar; varsayılan burada. */
   --sidebar-w: 272px;
@@ -135,7 +134,6 @@
      Yeni bileşenler bu adları kullanabilir; değerler yukarıdaki
      tek kaynaktan türetilir, ikinci bir renk tanımı yoktur. */
   --titlebar-h: var(--h-titlebar);
-  --status-h: var(--h-statusbar);
   --side-w: var(--sidebar-w);
   --line: var(--border-default);
   --line-soft: var(--border-subtle);
@@ -381,15 +379,14 @@ body {
 
   /* Çalışma durumu azaltılmış harekette de statik olarak anlaşılır kalmalı. */
   .agent-activity-visual::after,
-  .sb-run-spinner,
   .tool-status.run .icon,
   .thinking-dots i,
-  .stream-dot {
+  .stream-dot,
+  .pulse-dot {
     animation: none !important;
   }
 
-  .agent-activity-visual::after,
-  .sb-run-spinner {
+  .agent-activity-visual::after {
     border-color: currentColor;
     opacity: 0.8;
   }

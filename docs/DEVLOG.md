@@ -1,15 +1,202 @@
+## 2026-12-02 — Alt durum çubuğu (StatusBar) tamamen kaldırıldı
+
+Kullanıcı talebi: app'in en altındaki çubuk gereksiz görünüyor, kaldırılmasını
+istedi; **bilgilerin başka yere taşınmasını istemedi**.
+
+- `components/StatusBar.tsx` **silindi** (provider, model, mod, bağlam ölçer,
+  token ↑↓, maliyet, bekleyen onay, streaming rozeti, onay modu, MCP sayacı,
+  workspace/klasör, Geçmiş/Bağlam/Değişiklikler rozetleri). Hepsi başka
+  yüzeylerde zaten mevcuttu: InputBar (model + mod + aktivite şeridi), sol ray,
+  sağ dock sekmeleri, Titlebar (workspace rozeti + Bağlam düğmesi).
+- `App.tsx`: `<StatusBar/>` + 6 `status*` callback'i (pending/workspace/compact/
+  git/context/history) ve import kaldırıldı. App ağacında yerlerine bir şey
+  eklenmedi — composer aynı yerde kaldı, uygulama 26px kısalır.
+- Stiller: `.statusbar`, `.sb-*` (shell.css), `.sb-git*` (git.css), `.sb-context/
+  .sb-history` (context.css) kuralları, `--h-statusbar` / `--status-h`
+  token'ları ve `global.css` reduced-motion `.sb-run-spinner` girdileri silindi.
+  `toast.css` offset'i `--h-statusbar`'a bağlıydı → `bottom: var(--sp-4)`.
+- i18n: StatusBar'a özel 23 `status.*` anahtarı 5 lokalden kaldırıldı
+  (`status.retrying`, `status.gitDirty`, `status.contextTitle` başka yerde
+  kullanıldığı için **korundu**). `i18n.test.ts` çoğul örneği
+  `status.pendingCount` → `sessionHistory.messages` olarak güncellendi.
+- Yorumlar: StatusBar'dan söz eden 4 yorum satırı (Rail/session/App) gerçeğe
+  uyduruldu.
+- Doğrulama: `tsc`, lint, build, `format:check` ve **993 test** temiz; kod
+  tabanında `StatusBar`/`.sb-`/`--h-statusbar` referansı kalmadı.
+
 # MacroCode — Değişiklik Raporu
 
 > Bu dosya, MacroCode projesinde **yapılan tüm işlemlerin tarihli kaydıdır**.
 > Güncel mimari için bkz. `ARCHITECTURE.md` (o dosya tarihsiz, sadece mevcut durumu anlatır).
-> Son güncelleme: 2026-12-01
+> Son güncelleme: 2026-12-02
 
 **Kural:** Koda dokunan her işlem buraya tarih + kapsam + doğrulama ile eklenir.
 `ARCHITECTURE.md`'ye sadece mimari sonucu yansıtılır.
 
 ---
 
-## 2026-12-01 — Antigravity UI · Faz 3: sohbet görünümü (turn yapısı)
+## 2026-12-02 — Titlebar sağ düğmesi artık Bağlam panelini açıyor
+
+Kullanıcı talebi: sağ üstteki ayarlar girişinin işlevi değiştirilsin —
+bağlam ekranını açsın.
+
+- `components/Titlebar.tsx`: `onOpenSettings` prop'u kaldırıldı, yerine
+  `onOpenContext`. Düğme ikonu `settings` → `bar-chart`; title/aria-label
+  `status.contextTitle` (5 dilde mevcut anahtar).
+- `App.tsx`: sağ üst düğme `useDockStore.openAt('context')` ile Bağlam
+  sekmesini açar. Ayarların diğer girişleri (ray dişlisi, sidebar footer)
+  **korundu** → ayarlara erişim kaybolmadı.
+- Doğrulama: 1280×820'de düğme tıklaması sağ dock'ta Bağlam sekmesini açtı
+  (gerçek token/maliyet/model kullanımı/ görev verileriyle).
+
+## 2026-12-02 — Yeni arayüz · Faz 6: Poliş, erişilebilirlik ve performans
+
+Önceki fazlardaki yeni yüzeylerin son ayarı. **Davranış değişmedi** — yalnızca
+erişilebilirlik, i18n ve yüksek yük önlemleri eklendi.
+
+- **Klavye ile sekme gezinmesi:** `nextTabIndex` (ayarlar/segmented ile aynı
+  saf kural) hem sağ dock şeridinde hem Agent Manager filtrelerine bağlandı:
+  ↑↓/←→ bir sonraki/önceki, Home/End başa/sona; roving `tabIndex` + odağın
+  yeni sekmeye taşınması. `dock-content` ve `am-content` `role="tabpanel"`,
+  `aria-controls`/`aria-labelledby` ile bağlandı.
+- **ARIA etiketleri:** dock başlığındaki ikon düğmelere (yenile/kapat)
+  `aria-label`; dekoratif ikonlar `aria-hidden`; Agent Manager kart
+  aksiyonlarına düğme adı + oturum adı.
+- **Görünmez durum göstergesi düzeltildi:** `.pulse-dot` (prototipten alınmış
+  sınıf) tanımsız kalmıştı — çalışan ajan rozetindeki nabız noktası hiç
+  görünmüyordu. `styles/agent-manager.css` ile tanımlandı.
+- **Uzun konuşma penceresi:** `windowTurns` (saf, `lib/turns.ts`) son **100**
+  turu çizer; "N daha eski mesajı göster" her tıkta 100 tur ekler. Yeni içerik
+  üste girince görünüm konumu korunur, alta yapışık oturumda ise sona dönülür.
+  Oturum değişince pencere sıfırlanır. (2 yeni testi.)
+- **Performans:** Agent Manager türetmesi 120 ms'de bir çalışır (streaming her
+  token'da oturum dizisini değiştirir), kartlar `memo`, saat tik'i yalnız
+  çalışan ajan varken 1 saniyeye kurulur. `MessageLine`/turn bileşenleri zaten
+  memo; `perfMark` noktaları korundu.
+- **`prefers-reduced-motion`:** genel kurala ek olarak `.pulse-dot` ve `.spin`
+  animasyonsuz; nabız noktası statik opaklıkla görünür.
+- **i18n:** 5 dilde `terminal.showOlder` anahtarı (İngilizce çoğul nesnesi).
+- Doğrulama: **993 test** (104 dosya), tsc/lint/build/format temiz. 1280×820
+  ve 1600×1000'de yüksek kontrast görseli, 900×600 yatay taşma yok; klavye
+  gezinmesi (ArrowRight + odağın yerini bulması) ve düğme etiketleri ölçüldü.
+
+## 2026-12-02 — Yeni arayüz · Faz 5: Agent Manager
+
+Amaç: prototipin "Mission control" görünümünü gerçek oturum verisiyle
+uygulamak. **Mock kart/saat/komut yok**; durumlar çalışma zamanı sinyallerinden
+gelir.
+
+- **Saf türetme (`lib/agentManager.ts`):** `buildAgentCards`,
+  `buildActivityFeed`, `countByStatus`, `filterAgentCards`, `approvalPreview`,
+  `formatDuration`, `formatClock`. Durum önceliği: `agentActivity`/streaming →
+  **çalışıyor**, bekleyen onay → **inceleme**, diğerleri → **tamamlandı**.
+  Kartlar durum + son aktiviteye göre sıralanır; ilk 50 kart, fazlası "daha
+  fazla göster" ile açılır (yeni bağımlılık/sanallaştırma yok).
+- **Aktivite akışı:** araç sonuçları (sistem mesajları), bekleyen onaylar ve
+  çalışan ajan fazı; saatler gerçek mesaj/onay zaman damgasıdır.
+- **Görünüm geçişi:** rail'e **Ajanlar** düğmesi eklendi; ana kolon sohbet /
+  Agent Manager arasında geçiş yapar. State App'te yerel (`WorkspaceView`),
+  kalıcı değil — mevcut kısayollar ve callback imzaları değişmedi.
+- **Kart aksiyonları:** "Aç" aktif oturumu ayarlayıp sohbete geçer; "Çıktılar"
+  sağ dock'ta ilgili oturumun artifacts panelini açar; "Durdur" **oturum
+  kimliğiyle** `abortStream` + `abortAgent` çağırır (aktif oturum bağımsız).
+  İnceleme kartındaki "Onayları gör" sohbete götürür — toplu onay yerine
+  mevcut tek-kart onay akışı korunur (M1 güvenlik kararı).
+- `runId` guard'ı `agentActivity` store'da korunur: eski turun geç temizliği
+  yeni kartın fazını bozmaz (birim testi var).
+- i18n: 5 dilde `rail.agents` + 24 `agentManager.*` anahtarı; sayaçlı
+  anahtarlar İngilizcede çoğul nesnesi (i18n parite testi geçti).
+- Doğrulama: **991 test** (104 dosya; yeni `lib/agentManager.test.ts` 13 test),
+  `tsc`, lint, build, `format:check` temiz. 1280×820'de 4 kart (2 çalışan +
+  1 inceleme + 1 tamamlandı), filtrelerde gerçek sayılar, 5 satırlık akış;
+  900×600'de yatay taşma yok. Kart "Aç" sohbet görünümüne geçti.
+
+## 2026-12-02 — Yeni arayüz · Faz 4: Artifacts dock (çıktılar, değişiklikler, terminal)
+
+Amaç: prototipin sağ dock'unu gerçek oturum verisiyle doldurmak — **mock kart
+yok**. Faz 3'te eklenen turn kartları sohbette kalır; dock aynı verinin
+oturum geneli görünümünü sunar.
+
+- **Sekmeler:** `git` → `changes` (aynı `GitPanel`); yeni `artifacts`,
+  `browser`, `terminal` sekmeleri. Sıra: Çıktılar · Değişiklikler · Tarayıcı ·
+  Terminal · Bağlam · Geçmiş.
+  - `store/dock.ts`: `DOCK_TABS`, `normalizeDockTab` ve persist `merge`.
+    Eski kayıtlı `git` değeri `changes`'e taşınır; bozuk değer ilk sekmeye
+    düşer. `DockTab` tipi genişledi.
+  - Rail'e **Çıktılar** ve **Terminal** düğmeleri eklendi; mevcut
+    `toggleAt` semantiği korunur (rozetlerle tek kaynak).
+  - Dar dock'ta altı sekme taşar: şerit yatay kayar ve aktif sekme
+    `scrollIntoView` ile görünür tutulur (klavye/rail ile açılan sekme
+    ekran dışında kalmaz).
+- **Artifacts paneli (`components/dock/ArtifactsPane.tsx`):** başlık + oturum
+  adı + ilerleme halkası (tamamlanan/toplam görev), plan adımları
+  (`deriveTodoState`), değişen dosyalar (`collectChangedFiles`), snapshot
+  walkthrough (`create_snapshot` çıktısı → "Geri yükle") ve mesaj ekleri.
+  Veri yoksa bölüm çizilmez; tamamen boşsa dürüst boş durum.
+- **Saf türetme (`lib/artifacts.ts`):** `collectSnapshots`,
+  `collectCommands`, `collectImages`, `countPatches`,
+  `buildSessionArtifacts`, `artifactProgress`. Görev/dosya listesi
+  `useSessionInsights` ile **aynı** kaynaktan gelir (TaskPanel ile tutarlı).
+  `parseSnapshotRef` yeniden kullanılır; snapshot kimliği 12 karakterlik
+  önektir, Rust tarafı önek eşleşmesini destekler.
+- **Terminal paneli:** yeni shell yok; yalnız `exec`/`exec_readonly`
+  sonuçlarının son 20 tanesi salt okunur gösterilir.
+- **Tarayıcı paneli:** gerçek tarayıcı alt ajanı olmadığı için iframe/URL
+  uydurulmaz; CSP `frame-src 'none'` korunur, boş durum gösterilir.
+- **Geri yükleme:** Artifacts'taki snapshot düğmesi App'teki mevcut
+  `ConfirmDialog` akışını (`turnRestoreSnapshot`) kullanır.
+- i18n: 5 dilde `dock.tab.*`, `artifacts.*`, `browser.*`, `terminalPanel.*`,
+  `rail.artifacts/terminal` anahtarları. Eski `terminal.*` sohbet anahtarlarıyla
+  çakışmaması için panel anahtarları `terminalPanel.*` adlandırıldı.
+- Doğrulama: **978 test** (2 yeni dosya: `lib/artifacts.test.ts`,
+  `store/dock.test.ts`), `tsc`, lint, build, `format:check` temiz.
+  1280×820'de plan/dosya/snapshot/ilerleme gerçek veriyle çizildi; snapshot
+  "Geri yükle" onay diyaloğunu açtı; 900×600'de dock overlay olarak açıldı.
+
+## 2026-12-02 — Yeni arayüz · Faz 3 düzeltmeleri (diff, snapshot geri yükleme, başlık)
+
+Önceki incelemede bulunan üç sorun giderildi.
+
+- **Diff kartı hiç görünmüyordu:** `Terminal` turdaki **son** çıktılı aracı
+  seçiyordu; normal akış `propose_patch → create_snapshot` olduğu için son araç
+  snapshot oluyor ve diff kayboluyordu. Ayrıca kartlar yalnız son assistant
+  turunda çiziliyor, yeni mesaj gelince eski bilgi siliniyordu.
+  - `lib/turns.ts`: `findDiffPreview` / `findSnapshotRef` (saf, geriye tarama).
+    İki kart birbirinden **bağımsız**; `edit_file` de diff kaynağı.
+  - `Terminal`: `turnArtifacts` haritası — her asistan turu kendi kartlarını
+    taşır; bekleyen onay şeridi yalnız son turda (kuyruk tekil).
+  - 5 yeni birim testi (`lib/turns.test.ts`, toplam 34).
+- **Snapshot geri yükleme ölü koddu:** `onInspectChanges` her zaman dolu olduğu
+  için `onRestoreSnapshot` hiç kullanılmıyordu. `CheckpointBar`'a `onRestore`
+  prop'u + "Geri Yükle" düğmesi eklendi; mevcut `ConfirmDialog` onay akışı
+  (`snapshot.restoreTitle/Message`) çalışıyor. "Geri al" yalnız son turda
+  (uzağındaki bir snapshot için "son yamayı geri al" yanıltıcı olurdu).
+- **Görev başlığı kelime ortasında kesiliyordu:** `TaskHeader`'daki
+  `slice(0, 120)` kaldırıldı; `.task-head h1` 2 satır `line-clamp` + ellipsis,
+  tam metin `title` niteliğinde.
+- Doğrulama: `tsc --noEmit`, `turns.test` 34/34; 1280×820'de diff + checkpoint
+  birlikte görünüyor, sonraki mesajlardan sonra da kalıyor; "Geri Yükle"
+  onay diyaloğunu açıyor.
+
+## 2026-12-02 — Yeni arayüz · Dar ekranda dock kaplaması (sıkışıklık düzeltmesi)
+
+Amaç: 1180px altında sağ dock açıkken sohbetin aşırı daralmasını gidermek.
+
+- **Sorun:** `821–1180px` aralığında dock grid sütununda kalıyordu. 900×600'de
+  rail 52 + sidebar 200 + dock 372 → sohbet kolonu **276px**; composer üç
+  satıra kırılıyor, alt araç çubuğu sarıyordu.
+- **`styles/dock.css`:** kaplama (overlay) eşiği `820px` → **`1180px`**.
+  Bu genişliklerde dock artık grid sütunu tüketmez; sohbet tam genişlikte
+  kalır, dock sağdan sohbetin üzerine açılır (`z-index: 80`, gölge).
+  - Kaplama modunda genişlik satır içi `style.width`'ten gelir; `max-width:
+    90vw` ile dar pencerede ekranı tamamen kaplaması engellenir.
+  - Kaplama modunda sürükleme tutamacı gizlenir (grid dışında anlamsız).
+- Ölçüm (dock açık): 900px → sohbet **276 → 648px**, composer 3 satır → 1
+  satır · 1024px → 700px · 1180px → 856px · ≥1281px grid davranışı aynı.
+- Doğrulama: 1600/1280/1180/1024/900 genişliklerinde ekran görüntüsü; yatay
+  taşma yok (`scrollWidth === clientWidth`); `npm run format:check` temiz.
+
+## 2026-12-01 — Yeni arayüz · Faz 3: sohbet görünümü (turn yapısı)
 
 Amaç: prototipin sohbet yüzeyini uygulamak — görev başlığı, konuşma turları,
 araç akışı, diff ve checkpoint kartları. **Motor değişmedi:** timeline,
@@ -61,7 +248,7 @@ aynen çalışıyor; yalnızca **sunum** katmanı gruplandı.
 - Doğrulama: `npm test` (101 dosya / 961 test) · `npm run lint` ·
   `tsc --noEmit && vite build` · `npm run format:check` — hepsi temiz.
 
-## 2026-12-01 — Antigravity UI · Faz 2: kabuk (rail + grid + titlebar)
+## 2026-12-01 — Yeni arayüz · Faz 2: kabuk (rail + grid + titlebar)
 
 Amaç: `design/UI.html` prototipinin kabuk düzenini uygulamak — sol ikon rayı,
 CSS grid yerleşim, prototip titlebar'ı. **Davranış korunur:** tüm kısayollar,
@@ -111,9 +298,9 @@ dock semantiği, sidebar yeniden adlandırma/arama/import-export aynen çalış�
 - Doğrulama: `npm test` (100 dosya / 932 test) · `npm run lint` ·
   `tsc --noEmit && vite build` · `npm run format:check` — hepsi temiz.
 
-## 2026-12-01 — Antigravity UI · Faz 1: token katmanı
+## 2026-12-01 — Yeni arayüz · Faz 1: token katmanı
 
-Amaç: `design/UI.html` prototipinin yüzey dilini (Antigravity) **mevcut token
+Amaç: `design/UI.html` prototipinin yüzey dilini **mevcut token
 adlarını koruyarak** uygulamaya taşımak. Bu faz yalnızca token katmanıdır;
 hiçbir bileşen DOM'u değişmedi, böylece geri dönüş tek dosyalık bir revert olur.
 
