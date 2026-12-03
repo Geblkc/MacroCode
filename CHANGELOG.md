@@ -2,6 +2,23 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.3.0] — 2026-12-03
+
+Full notes: [`docs/releases/v1.3.0.md`](docs/releases/v1.3.0.md).
+
+### Added
+- Icon rail and grid shell with dock navigation, session history panel and
+  turn-based conversation rendering.
+- Artifacts dock and Agent Manager with real session and activity data.
+- Keyboard-accessible tabs, reduced-motion support and a 100-turn window.
+
+### Changed
+- Terminal renders conversation turns while preserving timeline caching,
+  search, approvals and scroll behavior.
+- Bottom status bar removed; its information remains in the input bar, rail,
+  titlebar and dock tabs.
+- Obsolete UI prototype files removed.
+
 ## [1.2.5] — 2026-11-30
 
 Full notes: [`docs/releases/v1.2.5.md`](docs/releases/v1.2.5.md).

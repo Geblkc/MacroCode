@@ -1,3 +1,13 @@
+## 2026-12-03 — v1.3.0 sürüm hazırlığı
+
+- Sürüm `1.2.5` → `1.3.0`: `package.json`, `package-lock.json`,
+  `src-tauri/Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json`.
+- Yayın notları `docs/releases/v1.3.0.md` düz yazı olarak hazırlandı (emoji
+  kullanılmadı); `CHANGELOG.md` girdisi eklendi. Güvenlik denetim raporu repoya
+  alınmadı.
+- Doğrulama: `npm test` 993/993 (104 dosya), `tsc`, `lint`, `format:check`,
+  `build`, `check:secrets` temiz; Rust motor kodu v1.2.5'ten beri değişmedi.
+
 ## 2026-12-02 — Alt durum çubuğu (StatusBar) tamamen kaldırıldı
 
 Kullanıcı talebi: app'in en altındaki çubuk gereksiz görünüyor, kaldırılmasını
