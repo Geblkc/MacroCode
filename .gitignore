@@ -30,6 +30,9 @@ tmp/
 *.bak
 # ajan çalışma artefaktları (yedekler, snapshot'lar, araç çıktıları)
 .macrocode/
+# dokümanlar: yalnızca sürüm notları depoya girer, diğer .md yerelde kalır
+docs/**/*.md
+!docs/releases/**
 # API anahtarları / yerel ortam dosyaları asla depoya girmez
 keys.json
 .env
