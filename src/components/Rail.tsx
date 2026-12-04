@@ -62,7 +62,8 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
     { id: 'artifacts', icon: 'spark', labelKey: 'rail.artifacts', tab: 'artifacts' },
     { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'changes' },
     { id: 'terminal', icon: 'terminal', labelKey: 'rail.terminal', tab: 'terminal' },
-    { id: 'context', icon: 'bar-chart', labelKey: 'rail.context', tab: 'context' },
+    { id: 'context', icon: 'activity', labelKey: 'rail.context', tab: 'context' },
+    { id: 'overview', icon: 'bar-chart', labelKey: 'rail.overview', tab: 'overview' },
     { id: 'history', icon: 'clock', labelKey: 'rail.history', tab: 'history' },
   ];
 

@@ -1,6 +1,6 @@
 /**
  * Sağ dock yerleşimi — Çıktılar (Artifacts), Değişiklikler, Tarayıcı,
- * Terminal, Bağlam ve Oturum geçmişi sekmeleri aynı paneli paylaşır.
+ * Terminal, Bağlam, Genel bakış ve Oturum geçmişi sekmeleri aynı paneli paylaşır.
  *
  * Yalnızca görünüm tercihleri (open/width/tab) persist edilir; repo veya
  * oturum verisi burada tutulmaz.
@@ -8,7 +8,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
-export type DockTab = 'artifacts' | 'changes' | 'browser' | 'terminal' | 'context' | 'history';
+export type DockTab =
+  'artifacts' | 'changes' | 'browser' | 'terminal' | 'context' | 'overview' | 'history';
 
 /** Sekme sırası — sağ dock başlığındaki görünüm sırası. */
 export const DOCK_TABS: readonly DockTab[] = [
@@ -17,6 +18,7 @@ export const DOCK_TABS: readonly DockTab[] = [
   'browser',
   'terminal',
   'context',
+  'overview',
   'history',
 ];
 

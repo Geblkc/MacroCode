@@ -1,6 +1,7 @@
 import type { Session } from '../types';
 import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
+import { normalizeScope } from './workspaceScope';
 import { isTauri } from './tauri';
 import { logError, redact } from './logger';
 import { errorMessage, isDatabaseBusyError } from './dbErrors';
@@ -195,6 +196,15 @@ export function parseSession(data: string): Session | null {
     // taraf** olan `plan`; alan hiç yoksa dokunulmaz (oturum varsayılanı build).
     if ('agentMode' in s) {
       s.agentMode = normalizeAgentMode(s.agentMode, 'plan');
+    }
+    // Workspace kapsamı normalize edilir: ters eğik çizgi/sondaki ayraç
+    // farkı yüzünden aynı klasör iki ayrı kapsam açmasın. Bozuk değer
+    // (`42`, `{}`) veya `'/'` → klasörsüz kova (`UNSCOPED`). Eski kayıtlarda
+    // alan yoksa dokunulmaz (oturum genel kovada kalır; otomatik damga YOK).
+    if ('workspace' in s) {
+      const scope = normalizeScope(s.workspace as unknown as string);
+      if (scope) s.workspace = scope;
+      else delete s.workspace;
     }
     // P0-3: SQLite'ta kalmış eski model ID'lerini sessizce güncelle.
     if (typeof s.model === 'string' && s.model) {

@@ -9,6 +9,7 @@ import {
 } from './providers';
 import { sessionCost, formatCost } from './pricing';
 import { canChangeAgentMode, isValidAgentMode, normalizeAgentMode } from './engine/agentModes';
+import { normalizeScope } from './workspaceScope';
 import { redact } from './logger';
 import { t, type TranslationKey } from './i18n/core';
 import type {
@@ -430,6 +431,11 @@ function normalizeSession(raw: unknown): Session {
   // Bölüm 9: değer normalize edilir (`'PLAN '` → `plan`); tanınmayan bir mod
   // güvenli tarafa (`plan`) çekilir, sessizce build'e düşmez.
   const agentMode: AgentMode | undefined = normalizeAgentMode(v.agentMode, 'plan');
+  // Workspace kapsamı yedekle birlikte taşınır (ters eğik çizgi/sondaki ayraç
+  // normalize edilir). Yedekte alan YOKSA kapsam uydurulmaz: içe aktarma
+  // çağıranı (App) o oturumları mevcut klasöre damgalar — kullanıcı eylemiyle
+  // belirlenir, burada sessizce bir klasöre kilitlenmez.
+  const workspaceScope = normalizeScope(v.workspace as string | undefined);
   // Arşiv durumu yedekle birlikte taşınır; eski yedeklerde alan yoksa undefined.
   const deletedAt = typeof v.deletedAt === 'number' ? v.deletedAt : undefined;
   return {
@@ -443,6 +449,7 @@ function normalizeSession(raw: unknown): Session {
     systemPrompt: typeof v.systemPrompt === 'string' ? v.systemPrompt : '',
     ...(agentMode ? { agentMode } : {}),
     ...(compaction ? { compaction } : {}),
+    ...(workspaceScope ? { workspace: workspaceScope } : {}),
     ...(deletedAt !== undefined ? { deletedAt } : {}),
   };
 }

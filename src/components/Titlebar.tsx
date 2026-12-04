@@ -273,7 +273,7 @@ export default function Titlebar({
             aria-label={t('status.contextTitle')}
             onClick={onOpenContext}
           >
-            <Icon name="bar-chart" size="sm" />
+            <Icon name="activity" size="sm" />
           </button>
         ) : null}
       </div>

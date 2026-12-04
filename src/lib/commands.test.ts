@@ -371,6 +371,44 @@ describe('B — slash komutları', () => {
   });
 });
 
+// ── Workspace kapsamı: JSON içe aktarmada taşınır ve normalize edilir ───────
+
+describe('Workspace kapsamı — JSON içe aktarma', () => {
+  /** Yedeğin session nesnesini ham JSON olarak değiştirmek için yardımcı. */
+  function rawBackup(session: Session): { session: Record<string, unknown> } {
+    return JSON.parse(buildSessionBackup(session)) as { session: Record<string, unknown> };
+  }
+
+  it('roundtrip: kapsam yedekle birlikte taşınır', () => {
+    const s = sampleSession({ workspace: '/home/user/proje' });
+    expect(parseSessionBackup(buildSessionBackup(s))[0].workspace).toBe('/home/user/proje');
+  });
+
+  it('kapsam normalizasyonu uygulanır (ayraç/ters eğik çizgi)', () => {
+    const raw = rawBackup(sampleSession({}));
+    raw.session.workspace = '/home/user/proje/';
+    expect(parseSessionBackup(JSON.stringify(raw))[0].workspace).toBe('/home/user/proje');
+    raw.session.workspace = 'C:\\Users\\k\\proje';
+    expect(parseSessionBackup(JSON.stringify(raw))[0].workspace).toBe('C:/Users/k/proje');
+  });
+
+  it('kapsamı olmayan eski yedek: alan EKLENMEZ (içe aktaran damgalar)', () => {
+    // Karar 1a: kapsam içe aktarma anında uydurulmaz; App katmanı mevcut
+    // klasörü damgalar — yani "hangi klasöre aktarıldığı" kullanıcı eylemidir.
+    const out = parseSessionBackup(buildSessionBackup(sampleSession({})))[0];
+    expect(out.workspace).toBeUndefined();
+    expect('workspace' in out).toBe(false);
+  });
+
+  it('bozuk kapsam değeri alandan silinir (genel kova)', () => {
+    const raw = rawBackup(sampleSession({}));
+    for (const bad of ['', '/', 42, null, {}, []]) {
+      raw.session.workspace = bad;
+      expect(parseSessionBackup(JSON.stringify(raw))[0].workspace).toBeUndefined();
+    }
+  });
+});
+
 describe('Slash önerileri (COMMAND_SPECS tek kaynağı)', () => {
   it('komut adları benzersizdir ve her komutun /help satır anahtarı 5 dilde vardır', () => {
     const names = COMMAND_SPECS.map((c) => c.name);

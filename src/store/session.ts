@@ -6,6 +6,8 @@ import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
 import { createDeferredSessionStorage } from './sessionPersist';
 import { normalizeAgentMode } from '../lib/engine/agentModes';
+import { normalizeScope, pickActiveForScope, scopeOfSession } from '../lib/workspaceScope';
+import { useWorkspaceStore } from './workspace';
 
 export function createId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -31,6 +33,39 @@ function autoName(content: string): string {
 /** Arşivlenmiş (silinmiş sayılan) oturum mu? */
 export function isSessionArchived(session: { deletedAt?: number }): boolean {
   return typeof session.deletedAt === 'number';
+}
+
+/**
+ * localStorage'dan gelen oturum kayıtlarını doğrular (SAF — test edilebilir).
+ *
+ * SQLite yolu `db.parseSession` içinde normalize ediliyor; localStorage yedeği
+ * (DB yoksa/başarısızsa) aynı kapıdan geçmezse:
+ *  - `agentMode: 'PLAN '` gibi bir değer oturumu sessizce build davranışına
+ *    düşürüyordu → bilinmeyen mod güvenli tarafa (`plan`) çekilir.
+ *  - `workspace: '/p/a/'` ile `'/p/a'` iki ayrı kapsam açıyordu → kapsam
+ *    normalize edilir; bozuk/boş değer alandan **silinir** (oturum klasörsüz
+ *    kovaya düşer, değer uydurulmaz).
+ *
+ * Alan hiç yoksa dokunulmaz (boşuna nesne kopyası üretilmez).
+ */
+export function normalizePersistedSessions(sessions: readonly Session[]): Session[] {
+  return sessions.map((sess) => {
+    if (!sess || typeof sess !== 'object') return sess;
+    let next = sess;
+    if ('agentMode' in next) {
+      next = { ...next, agentMode: normalizeAgentMode(next.agentMode, 'plan') };
+    }
+    if ('workspace' in next) {
+      const scope = normalizeScope(next.workspace as unknown as string);
+      if (scope) {
+        next = { ...next, workspace: scope };
+      } else {
+        const { workspace: _drop, ...rest } = next as { workspace?: string };
+        next = rest as Session;
+      }
+    }
+    return next;
+  });
 }
 
 interface SessionStore {
@@ -61,6 +96,22 @@ interface SessionStore {
   /** Faz 3: oturumu yeniden adlandır (boş ad yok sayılır, 60 karakterde kesilir). */
   renameSession: (id: string, name: string) => void;
   setActiveSession: (id: string) => void;
+  /**
+   * Workspace kapsamına göre aktif oturumu seçer.
+   *
+   * Sıra: kapsamın hatırlanan oturumu → kapsamdaki en yeni → **`null`**.
+   * `null` dönerse çağıran (App boot) karar verir; bu aksiyon **oturum
+   * oluşturmaz** (klasör değiştirmek sohbet açmamalı).
+   */
+  activateScope: (scope?: string) => string | null;
+  /**
+   * Oturumu başka bir workspace kapsamına taşır (karar 1a: **elle** taşıma).
+   *
+   * Kapsamı olmayan eski sohbetler görünür kalır; kullanıcı Oturum
+   * geçmişinden bunları istediği klasöre taşır. Otomatik damgalama yoktur.
+   * Aynı kapsama taşıma **no-op**'tur (durum referansı korunur).
+   */
+  setSessionWorkspace: (id: string, scope: string) => void;
   addMessage: (sessionId: string, message: Message) => void;
   /** Faz 1 (K5): tool sonuçlarını kalıcı katmana sistem mesajı olarak yazar. */
   addToolMessages: (
@@ -163,6 +214,10 @@ export const useSessionStore = create<SessionStore>()(
 
       createSession: () => {
         const settings = useSettingsStore.getState();
+        // Workspace damgası: sohbet, açıldığı anda hangi klasördeyse ona bağlanır.
+        // Kök yoksa `''` (genel kova) — alan yine de **yazılır** (yeni oturumun
+        // kapsamı bellidir; sonradan `/root` verilirse kullanıcı geçmişten taşır).
+        const scope = normalizeScope(useWorkspaceStore.getState().root);
         const session: Session = {
           id: uid(),
           name: defaultName(),
@@ -173,15 +228,18 @@ export const useSessionStore = create<SessionStore>()(
           model: settings.currentModel || DEFAULT_MODELS[settings.currentProvider],
           systemPrompt: settings.systemPrompt,
           agentMode: 'build',
+          workspace: scope,
         };
         set((s) => ({
           sessions: [...s.sessions, session],
           activeSessionId: session.id,
         }));
+        // Kapsamın "son aktif oturumu" olarak hatırlanır (klasöre dönüşte geri gelir).
+        useWorkspaceStore.getState().rememberActive(scope, session.id);
         return session;
       },
 
-      deleteSession: (id) =>
+      deleteSession: (id) => {
         set((s) => {
           const target = s.sessions.find((sess) => sess.id === id);
           if (!target || isSessionArchived(target)) return s;
@@ -191,17 +249,23 @@ export const useSessionStore = create<SessionStore>()(
           const sessions = s.sessions.map((sess) =>
             sess.id === id ? { ...sess, deletedAt: Date.now() } : sess,
           );
+          // Aktif oturum arşivlendiyse kapsam içinde devralacak oturum ara
+          // (hatırlanan kayıt arşivdeki oturumu işaret ediyor olabilir).
+          const scope = scopeOfSession(target);
           const activeSessionId =
             s.activeSessionId === id
-              ? (sessions.find((sess) => !isSessionArchived(sess))?.id ?? null)
+              ? pickActiveForScope(sessions, scope, null)
               : s.activeSessionId;
           // Arşivlenen oturumun akış bayrağı da düşsün (bellekte kalıntı olmasın).
           const streamingSessions = { ...s.streamingSessions };
           delete streamingSessions[id];
           return { sessions, activeSessionId, streamingSessions };
-        }),
+        });
+        // Hatırlanan "son aktif" kaydı arşivdeki oturumu göstermemeli.
+        useWorkspaceStore.getState().forgetSession(id);
+      },
 
-      restoreSession: (id) =>
+      restoreSession: (id) => {
         set((s) => {
           const target = s.sessions.find((sess) => sess.id === id);
           if (!target) return s;
@@ -211,19 +275,48 @@ export const useSessionStore = create<SessionStore>()(
             return rest;
           });
           return { sessions, activeSessionId: id };
-        }),
+        });
+        const restored = get().sessions.find((sess) => sess.id === id);
+        if (restored) useWorkspaceStore.getState().rememberActive(scopeOfSession(restored), id);
+      },
 
-      purgeSession: (id) =>
+      setSessionWorkspace: (id, scopeInput) => {
+        // Karar 1a: eski (klasörsüz) sohbetler görünür kalır ve kullanıcı
+        // Oturum geçmişinden **elle** taşır. Otomatik damgalama yok.
+        const scope = normalizeScope(scopeInput);
         set((s) => {
+          const target = s.sessions.find((sess) => sess.id === id);
+          if (!target || scopeOfSession(target) === scope) return s;
+          const sessions = s.sessions.map((sess) =>
+            sess.id === id ? { ...sess, workspace: scope } : sess,
+          );
+          // Taşınan oturum artık yeni kapsamın "son aktif"i olabilir; eski
+          // kapsamdaki hatırlanan kaydı geçersizleşir.
+          const activeSessionId =
+            s.activeSessionId === id ? pickActiveForScope(sessions, scope, id) : s.activeSessionId;
+          return { sessions, activeSessionId };
+        });
+        const ws = useWorkspaceStore.getState();
+        ws.forgetSession(id);
+        if (get().activeSessionId === id) ws.rememberActive(scope, id);
+      },
+
+      purgeSession: (id) => {
+        set((s) => {
+          const target = s.sessions.find((sess) => sess.id === id);
           const sessions = s.sessions.filter((sess) => sess.id !== id);
+          const scope = scopeOfSession(target);
           const activeSessionId =
             s.activeSessionId === id
-              ? (sessions.find((sess) => !isSessionArchived(sess))?.id ?? null)
+              ? pickActiveForScope(sessions, scope, null)
               : s.activeSessionId;
           const streamingSessions = { ...s.streamingSessions };
           delete streamingSessions[id];
           return { sessions, activeSessionId, streamingSessions };
-        }),
+        });
+        // Kalıcı silinen oturum hiçbir kapsamda hatırlanmamalı.
+        useWorkspaceStore.getState().forgetSession(id);
+      },
 
       renameSession: (id, name) => {
         const clean = name.trim().slice(0, 60);
@@ -236,11 +329,23 @@ export const useSessionStore = create<SessionStore>()(
       },
 
       setActiveSession: (id) =>
-        set((s) =>
-          s.sessions.some((sess) => sess.id === id && !isSessionArchived(sess))
-            ? { activeSessionId: id }
-            : {},
-        ),
+        set((s) => {
+          const target = s.sessions.find((sess) => sess.id === id && !isSessionArchived(sess));
+          if (!target) return {};
+          // Kapsamın son aktif oturumu hatırlanır → klasöre dönüşte geri gelir.
+          useWorkspaceStore.getState().rememberActive(scopeOfSession(target), id);
+          return { activeSessionId: id };
+        }),
+
+      activateScope: (scopeInput) => {
+        const ws = useWorkspaceStore.getState();
+        const scope = normalizeScope(scopeInput ?? ws.root);
+        const s = get();
+        const next = pickActiveForScope(s.sessions, scope, ws.activeByScope[scope] ?? null);
+        if (next && next !== s.activeSessionId) set({ activeSessionId: next });
+        // Kapsamda sohbet yoksa `null`: oturum OLUŞTURULMAZ (App karar verir).
+        return next;
+      },
 
       addMessage: (sessionId, message) =>
         set((s) => ({
@@ -549,23 +654,18 @@ export const useSessionStore = create<SessionStore>()(
         activeSessionId: s.activeSessionId,
       }),
       /**
-       * Bölüm 9: localStorage'dan gelen kayıtlarda `agentMode` doğrulanır.
+       * Bölüm 9 + Workspace kapsamı: localStorage'dan gelen kayıtlarda
+       * `agentMode` ve `workspace` doğrulanır.
        *
-       * SQLite yolu `db.parseSession` içinde normalize ediliyor; localStorage
-       * yedeği (DB yoksa/başarısızsa) aynı kapıdan geçmezse `'PLAN '` gibi bir
-       * değer oturumu sessizce build davranışına düşürüyordu. Bilinmeyen mod
-       * güvenli tarafa (`plan`) çekilir; alan yoksa dokunulmaz.
+       * Doğrulama mantığı `normalizePersistedSessions` (SAF) içindedir —
+       * burada yalnız bağlanır. Ayrıntılı gerekçe o fonksiyonun docblock'unda.
        */
       merge: (persisted, current) => {
         const p = persisted as Partial<PersistedSessionState> | undefined;
         if (!p || !Array.isArray(p.sessions)) return current;
         return {
           ...current,
-          sessions: p.sessions.map((sess) => {
-            if (!sess || typeof sess !== 'object') return sess;
-            if (!('agentMode' in sess)) return sess;
-            return { ...sess, agentMode: normalizeAgentMode(sess.agentMode, 'plan') };
-          }),
+          sessions: normalizePersistedSessions(p.sessions),
           activeSessionId:
             typeof p.activeSessionId === 'string' ? p.activeSessionId : current.activeSessionId,
         };

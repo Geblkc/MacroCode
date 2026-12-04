@@ -10,6 +10,7 @@ import { Icon, type IconName } from '../icons';
 import GitPanel from '../git/GitPanel';
 import type { GitConfirmFn } from '../git/types';
 import ContextPanel from '../context/ContextPanel';
+import OverviewPanel from '../context/OverviewPanel';
 import SessionHistoryPanel from '../SessionHistoryPanel';
 import ArtifactsPane from './ArtifactsPane';
 import BrowserPane from './BrowserPane';
@@ -26,13 +27,14 @@ const TABS: Array<{ id: DockTab; labelKey: TranslationKey; icon: IconName }> = [
   { id: 'changes', labelKey: 'dock.tab.changes', icon: 'branch' },
   { id: 'browser', labelKey: 'dock.tab.browser', icon: 'globe' },
   { id: 'terminal', labelKey: 'dock.tab.terminal', icon: 'terminal' },
-  { id: 'context', labelKey: 'dock.tab.context', icon: 'bar-chart' },
+  { id: 'context', labelKey: 'dock.tab.context', icon: 'activity' },
+  { id: 'overview', labelKey: 'dock.tab.overview', icon: 'bar-chart' },
   { id: 'history', labelKey: 'dock.tab.history', icon: 'clock' },
 ];
 
 /**
- * Sağ dock — Artifacts, Değişiklikler, Tarayıcı, Terminal, Bağlam ve Oturum
- * geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
+ * Sağ dock — Artifacts, Değişiklikler, Tarayıcı, Terminal, Bağlam, Genel bakış
+ * ve Oturum geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
  * ve kapatma burada; sekme içerikleri kendi bileşenlerinde kalır.
  */
 export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
@@ -169,6 +171,8 @@ export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
           <TerminalPane />
         ) : tab === 'context' ? (
           <ContextPanel />
+        ) : tab === 'overview' ? (
+          <OverviewPanel />
         ) : (
           <SessionHistoryPanel />
         )}

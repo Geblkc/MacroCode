@@ -1,7 +1,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-/// Uygulama veri konumlari (About sekmesi icin).
+/// Uygulama veri konumlari (tanilama amacli).
 ///
 /// Anahtarlar OS anahtar zincirinde; `keys.json` yalnızca zincir yoksa kullanılan
 /// geri dönüşüm dosyasıdır. Oturumlar `sessions.db` — ikisi de `app_data_dir`

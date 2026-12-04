@@ -150,3 +150,56 @@ describe('Bölüm 9 — parseSession agentMode normalizasyonu', () => {
     expect(parseSession(JSON.stringify({ id: 's1' }))).toBeNull();
   });
 });
+
+// ── Workspace kapsamı: DB'den yüklenen oturumlarda normalize ─────────────────
+
+describe('Workspace kapsamı — parseSession normalizasyonu', () => {
+  function raw(over: Record<string, unknown>): string {
+    return JSON.stringify({
+      id: 's1',
+      name: 'Test',
+      createdAt: 1,
+      updatedAt: 1,
+      messages: [],
+      provider: 'anthropic',
+      model: 'claude-test',
+      systemPrompt: '',
+      ...over,
+    });
+  }
+
+  it('kanonik kapsam aynen korunur', () => {
+    expect(parseSession(raw({ workspace: '/home/user/proje' }))?.workspace).toBe(
+      '/home/user/proje',
+    );
+  });
+
+  it('ayraç/ters eğik çizgi farkı normalize edilir (tek kapsam)', () => {
+    expect(parseSession(raw({ workspace: '/home/user/proje/' }))?.workspace).toBe(
+      '/home/user/proje',
+    );
+    expect(parseSession(raw({ workspace: '/home/user/proje///' }))?.workspace).toBe(
+      '/home/user/proje',
+    );
+    expect(parseSession(raw({ workspace: 'C:\\Users\\k\\proje' }))?.workspace).toBe(
+      'C:/Users/k/proje',
+    );
+    expect(parseSession(raw({ workspace: '  /home/user/proje  ' }))?.workspace).toBe(
+      '/home/user/proje',
+    );
+  });
+
+  it('boş/bozuk kapsam alanı SİLİNİR (oturum klasörsüz kovaya düşer)', () => {
+    // Değer uydurulmaz: bozuk kayıt sessizce bir klasöre kilitlenmemeli.
+    for (const bad of ['', '   ', '/', 42, null, {}, []]) {
+      expect(parseSession(raw({ workspace: bad }))?.workspace).toBeUndefined();
+    }
+  });
+
+  it('alan hiç yoksa eklenmez (eski kayıt genel kovada kalır)', () => {
+    const s = parseSession(raw({}));
+    expect(s).not.toBeNull();
+    expect(s?.workspace).toBeUndefined();
+    expect(s && 'workspace' in s).toBe(false);
+  });
+});

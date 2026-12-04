@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { isSessionArchived, useSessionStore } from './session';
+import { isSessionArchived, normalizePersistedSessions, useSessionStore } from './session';
+import { useWorkspaceStore } from './workspace';
 import type { Message } from '../types';
 
 function msg(
@@ -321,5 +322,189 @@ describe('Oturum geçmişi — arşivleme / geri yükleme', () => {
     st.restoreSession('yok-boyle-bir-id');
     expect(useSessionStore.getState().activeSessionId).not.toBe('yok-boyle-bir-id');
     expect(isSessionArchived(useSessionStore.getState().sessions[0])).toBe(true);
+  });
+});
+
+// ── Workspace kapsamı: localStorage merge yolu (`normalizePersistedSessions`) ──
+
+describe('Workspace kapsamı — persist merge normalizasyonu', () => {
+  const base = {
+    id: 's1',
+    name: 'test',
+    createdAt: 1,
+    updatedAt: 1,
+    messages: [],
+    provider: 'anthropic' as const,
+    model: 'claude',
+    systemPrompt: '',
+  };
+
+  it('kapsam normalize edilir (ayraç/ters eğik çizgi → tek kapsam)', () => {
+    const out = normalizePersistedSessions([
+      { ...base, workspace: '/p/a/' },
+      { ...base, id: 's2', workspace: 'C:\\x\\y' },
+      { ...base, id: 's3', workspace: '  /p/b  ' },
+    ]);
+    expect(out.map((s) => s.workspace)).toEqual(['/p/a', 'C:/x/y', '/p/b']);
+  });
+
+  it('bozuk/boş kapsam alandan SİLİNİR (genel kova, değer uydurulmaz)', () => {
+    for (const bad of ['', '   ', '/', 42, null, {}, []]) {
+      const out = normalizePersistedSessions([{ ...base, workspace: bad as unknown as string }]);
+      expect(out[0].workspace).toBeUndefined();
+      expect('workspace' in out[0]).toBe(false);
+    }
+  });
+
+  it('alan yoksa eklenmez ve gereksiz kopya üretilmez', () => {
+    const input = { ...base };
+    const out = normalizePersistedSessions([input]);
+    expect('workspace' in out[0]).toBe(false);
+    // Hiçbir normalizasyon gerekmediyse aynı referans korunur (ucuz yol).
+    expect(out[0]).toBe(input);
+  });
+
+  it('agentMode normalizasyonu hâlâ çalışıyor (regresyon)', () => {
+    const out = normalizePersistedSessions([
+      { ...base, agentMode: ' PLAN ' as never },
+      { ...base, id: 's2', agentMode: 'turbo' as never },
+      { ...base, id: 's3', agentMode: 'ask' as never },
+    ]);
+    expect(out.map((s) => s.agentMode)).toEqual(['plan', 'plan', 'ask']);
+  });
+});
+
+// ── Workspace kapsamı: oturum store davranışı ──────────────────────────────
+
+describe('Workspace kapsamı — oturum damgası ve aktif seçim', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+    useWorkspaceStore.setState({
+      root: '',
+      label: '',
+      approvalMode: 'manual',
+      recent: [],
+      activeByScope: {},
+      approvalModeByScope: {},
+    });
+  });
+
+  it('createSession açık klasörün kapsamını damgalar', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const s = useSessionStore.getState().createSession();
+    expect(s.workspace).toBe('/p/a');
+  });
+
+  it('kök yokken genel kovaya damgalanır (alan yine yazılır)', () => {
+    const s = useSessionStore.getState().createSession();
+    expect(s.workspace).toBe('');
+    expect('workspace' in s).toBe(true);
+  });
+
+  it('createSession kapsamın son aktif oturumunu hatırlatır', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const s = useSessionStore.getState().createSession();
+    expect(useWorkspaceStore.getState().activeByScope).toEqual({ '/p/a': s.id });
+  });
+
+  it('setActiveSession kapsamın hatırlanan oturumunu günceller', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    const b = st.createSession();
+    st.setActiveSession(a.id);
+    expect(useWorkspaceStore.getState().activeByScope['/p/a']).toBe(a.id);
+    // Arşivlenmiş oturum hatırlanmaz (aktif de yapılamaz).
+    st.deleteSession(b.id);
+    expect(useWorkspaceStore.getState().activeByScope['/p/a']).toBe(a.id);
+  });
+
+  it('activateScope hatırlananı, yoksa en yeniyi seçer', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    const b = st.createSession();
+    expect(st.activateScope('/p/a')).toBe(b.id);
+    // Hatırlanan kayıt geçerliyse o kazanır.
+    useWorkspaceStore.getState().rememberActive('/p/a', a.id);
+    expect(useSessionStore.getState().activateScope('/p/a')).toBe(a.id);
+  });
+
+  it('activateScope kapsamda sohbet yoksa null döner ve OTURUM OLUŞTURMAZ', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const before = useSessionStore.getState().sessions.length;
+    expect(useSessionStore.getState().activateScope('/p/a')).toBeNull();
+    expect(useSessionStore.getState().sessions).toHaveLength(before);
+  });
+
+  it('activateScope kapsam dışındaki oturuma geçmez', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    useWorkspaceStore.getState().setWorkspace('/p/b', 'b');
+    expect(useSessionStore.getState().activateScope('/p/b')).toBeNull();
+    // Aktif oturum A'da kaldı (kapsam dışına sızmadı).
+    expect(useSessionStore.getState().activeSessionId).toBe(a.id);
+  });
+
+  it('activateScope argümansız çağrıda açık klasörü kullanır', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const a = useSessionStore.getState().createSession();
+    useWorkspaceStore.getState().setWorkspace('/p/b', 'b');
+    expect(useSessionStore.getState().activateScope()).toBeNull();
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    expect(useSessionStore.getState().activateScope()).toBe(a.id);
+  });
+
+  it('setSessionWorkspace sohbeti elle taşır (karar 1a)', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const s = st.createSession();
+    st.setSessionWorkspace(s.id, '/p/b');
+    expect(useSessionStore.getState().sessions[0].workspace).toBe('/p/b');
+    // Kapsam araması yeni kapsama göre yapılır.
+    expect(useSessionStore.getState().activateScope('/p/b')).toBe(s.id);
+  });
+
+  it('setSessionWorkspace aynı kapsama taşımada durum referansını korur', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const s = useSessionStore.getState().createSession();
+    const before = useSessionStore.getState().sessions;
+    useSessionStore.getState().setSessionWorkspace(s.id, '/p/a/');
+    expect(useSessionStore.getState().sessions).toBe(before);
+  });
+
+  it('setSessionWorkspace kapsamı normalize eder', () => {
+    const s = useSessionStore.getState().createSession();
+    useSessionStore.getState().setSessionWorkspace(s.id, 'C:\\Proje\\');
+    expect(useSessionStore.getState().sessions[0].workspace).toBe('C:/Proje');
+  });
+
+  it('arşivleme ve kalıcı silme hatırlanan kaydı temizler', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    const b = st.createSession();
+    expect(useWorkspaceStore.getState().activeByScope['/p/a']).toBe(b.id);
+    st.deleteSession(b.id);
+    expect(useWorkspaceStore.getState().activeByScope['/p/a']).toBeUndefined();
+    // Hatırlanan kayıt yokken kapsam içinde devralacak oturum seçilir.
+    expect(useSessionStore.getState().activeSessionId).toBe(a.id);
+    st.purgeSession(a.id);
+    expect(useWorkspaceStore.getState().activeByScope['/p/a']).toBeUndefined();
+  });
+
+  it('arşivlenen aktif oturumun yerini AYNI kapsamdaki oturum alır', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    const b = st.createSession();
+    useWorkspaceStore.getState().setWorkspace('/p/b', 'b');
+    const other = useSessionStore.getState().createSession();
+    useSessionStore.getState().setActiveSession(b.id);
+    useSessionStore.getState().deleteSession(b.id);
+    // B kapsamındaki `other` devralmamalı; A kapsamındaki `a` devralmalı.
+    expect(useSessionStore.getState().activeSessionId).toBe(a.id);
+    expect(useSessionStore.getState().activeSessionId).not.toBe(other.id);
   });
 });

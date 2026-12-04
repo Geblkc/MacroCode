@@ -32,6 +32,9 @@ const insights = (): SessionInsights => ({
       count: 1,
     },
   ],
+  toolEvents: [],
+  turns: [],
+  currentTurn: null,
   tasks: {
     items: [
       { id: 'plan-1', text: 'Bir', done: true },

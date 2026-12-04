@@ -604,8 +604,6 @@ export const tr = {
   'settings.about.version': 'Sürüm',
   'settings.about.copyVersion': 'Sürüm bilgisini kopyala',
   'settings.about.license': 'Lisans',
-  'settings.about.privacy':
-    'API anahtarlarınız mümkünse işletim sistemi anahtar zincirinde (yedek: yerel dosya) saklanır ve asla dışarı gönderilmez. Oturumlar yerel SQLite veritabanında tutulur. Ağ trafiği yalnızca seçtiğiniz sağlayıcıya gider.',
   'settings.about.source': 'Kaynak kod',
   'settings.about.modelCount': {
     one: '{count} model · {providers} sağlayıcı',
@@ -615,12 +613,6 @@ export const tr = {
   'settings.about.copyFailed': 'Kopyalanamadı — pano erişimi yok.',
   'settings.about.platform': 'Platform',
   'settings.about.catalog': 'Model kataloğu',
-  'settings.about.dataTitle': 'Veri konumları',
-  'settings.about.dataFiles':
-    'Anahtarlar mümkünse işletim sistemi anahtar zincirinde, oturumlar sessions.db dosyasındadır.',
-  'settings.about.keysFile': 'API anahtarları (yedek dosya)',
-  'settings.about.sessionsFile': 'Oturumlar',
-  'settings.about.copyPath': 'Yolu kopyala',
 
   /* ── Slash komut çıktıları ── */
   'commands.help.group.chat': 'sohbet',
@@ -1273,6 +1265,7 @@ export const tr = {
   'rail.terminal': 'Terminal',
   'rail.git': 'Kaynak kontrolü',
   'rail.context': 'Bağlam',
+  'rail.overview': 'Genel bakış',
   'rail.history': 'Geçmiş',
   'rail.settings': 'Ayarlar',
   'rail.sidebar': 'Kenar çubuğu',
@@ -1314,6 +1307,7 @@ export const tr = {
   'dock.tab.browser': 'Tarayıcı',
   'dock.tab.terminal': 'Terminal',
   'dock.tab.context': 'Bağlam',
+  'dock.tab.overview': 'Genel bakış',
   'dock.tab.history': 'Geçmiş',
 
   'artifacts.kicker': 'ÇIKTILAR',
@@ -1372,6 +1366,33 @@ export const tr = {
   'context.fileStatus.err': 'hata',
   'context.fileStatus.pending': 'bekliyor',
   'context.fileStatus.proposed': 'öneri',
+  'context.live.title': 'Canlı izleme',
+  'context.live.eventsSpan': '{count} olay · {time}',
+  'context.live.lane.all': 'Tümü',
+  'context.live.lane.read': 'Okunan',
+  'context.live.lane.write': 'Değişen',
+  'context.live.lane.exec': 'Çalışan',
+  'context.live.status.ok': 'tamamlandı',
+  'context.live.status.err': 'hata',
+  'context.live.status.pending': 'bekliyor',
+  'context.live.status.proposed': 'öneri',
+  'context.live.filterAria': 'Olayları filtrele',
+  'context.live.filterEmpty': 'Bu şeritte olay yok',
+  'context.live.command': 'komut',
+  'context.live.empty': 'Bu turda henüz bir araç çalışmadı',
+  'context.live.emptyHint': 'Agent bir araç çalıştırdığında burada görünür',
+  'context.live.summary': 'Bu tur: {counts} · {time}',
+  'context.live.turnCounts': '{read} okundu · {write} değişti · {exec} komut',
+  'context.live.previous': 'Önceki turlar',
+  'context.live.copyPath': 'Yolu kopyala',
+  'context.live.copyCommand': 'Komutu kopyala',
+  'context.live.openChanges': 'Değişikliklerde göster',
+  'context.live.openTerminal': 'Terminalde göster',
+  'context.live.showOlder': 'Daha eskiyi göster',
+  'context.live.showAllTasks': 'Tümünü göster',
+  'context.live.showFewerTasks': 'Daha az göster',
+  'context.usage.title': 'Kullanım',
+  'context.usage.summary': '{tokens} token · {cost}',
 } as const;
 
 export type TranslationKey = keyof typeof tr;

@@ -442,8 +442,8 @@ select.input option {
   transition: all var(--dur-2) var(--ease-out);
 }
 .switch.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 .switch.on::after {
   left: 17px;

@@ -9,6 +9,7 @@ import { costForTokens, sumTokens } from './pricing';
 import type { TokenBreakdown } from './pricing';
 import { deriveTodoState } from './engine/tools/todo';
 import type { TodoItem } from './engine/tools/todo';
+import { toolTarget } from './engine/toolPreview';
 
 /** Dosya değiştiren araçlar (Bağlam paneli listesi). */
 export const WRITE_TOOL_NAMES = ['write_file', 'edit_file', 'propose_patch'] as const;
@@ -17,6 +18,184 @@ export type WriteToolName = (typeof WRITE_TOOL_NAMES)[number];
 
 export function isWriteTool(name: string): name is WriteToolName {
   return (WRITE_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+/** Canlı izleme şeritleri. */
+export type ToolLane = 'read' | 'write' | 'exec';
+
+/** Araç olayının son durumu (system sonucu gelene kadar `pending`). */
+export type ToolEventStatus = 'pending' | 'ok' | 'err' | 'proposed';
+
+/** Bağlam paneli canlı akışındaki tek araç olayı. */
+export interface AgentToolEvent {
+  id: string;
+  tool: string;
+  lane: ToolLane;
+  /** Kullanıcıya gösterilen hedef (yol, komut, desen). */
+  target: string;
+  /** Dosya adı; komutta komut metni. */
+  name: string;
+  /** Klasör; komutta boş. */
+  dir: string;
+  status: ToolEventStatus;
+  /** Çağrı zamanı (epoch ms). */
+  ts: number;
+  /** Sonuç geldiyse gerçek süre. */
+  ms?: number;
+  /** Ait olduğu tur (kullanıcı mesajı id'si); `buildTurnSummaries` doldurur. */
+  turnId: string;
+}
+
+/** Tek bir kullanıcı turunun araç özeti. */
+export interface TurnSummary {
+  id: string;
+  startedAt: number;
+  read: number;
+  write: number;
+  exec: number;
+  events: number;
+  firstTs?: number;
+  lastTs?: number;
+  ms?: number;
+}
+
+/** İzlenen araçlar ve şeritleri. Diğer araçlar feed'e girmez. */
+export const TOOL_LANES: Record<string, ToolLane> = {
+  read_file: 'read',
+  grep: 'read',
+  glob: 'read',
+  list_dir: 'read',
+  write_file: 'write',
+  edit_file: 'write',
+  propose_patch: 'write',
+  exec: 'exec',
+  exec_readonly: 'exec',
+};
+
+function laneOf(name: string): ToolLane | null {
+  return TOOL_LANES[name] ?? null;
+}
+
+/**
+ * Hedef metnini satırda gösterilecek dosya adı + klasör olarak ayırır.
+ * `grep`/`glob` hedefi `desen · kapsam` biçimindedir; komutta hedef bütündür.
+ */
+export function describeTarget(
+  tool: string,
+  lane: ToolLane,
+  target: string,
+): { name: string; dir: string } {
+  if (lane === 'exec') return { name: target, dir: '' };
+  if (tool === 'grep' || tool === 'glob') {
+    const [pattern, scope] = target.split(' · ');
+    return { name: pattern || target, dir: scope ?? '' };
+  }
+  const cleaned = target.replace(/^\.\//, '');
+  const slash = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
+  if (slash < 0) return { name: cleaned || target, dir: '' };
+  return { name: cleaned.slice(slash + 1) || cleaned, dir: cleaned.slice(0, slash) };
+}
+
+/**
+ * Mesaj geçmişindeki izlenen araç çağrılarını kronolojik olay listesine çevirir.
+ *
+ * Durum, `toolCallId` ile eşleşen system (tool sonucu) mesajından gelir.
+ * `propose_patch` uygulanmadığı için sonuç gelse de "öneri" kalır.
+ */
+export function collectToolEvents(messages: Message[]): AgentToolEvent[] {
+  const events: AgentToolEvent[] = [];
+  const byId = new Map<string, AgentToolEvent>();
+
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.toolCalls) {
+      for (const call of m.toolCalls) {
+        const tool = String(call.name);
+        const lane = laneOf(tool);
+        if (!lane) continue;
+        const target = toolTarget(tool, call.args);
+        const { name, dir } = describeTarget(tool, lane, target);
+        const event: AgentToolEvent = {
+          id: String(call.id),
+          tool,
+          lane,
+          target,
+          name,
+          dir,
+          status: tool === 'propose_patch' ? 'proposed' : 'pending',
+          ts: call.ts ?? m.timestamp,
+          turnId: '',
+        };
+        events.push(event);
+        byId.set(event.id, event);
+      }
+      continue;
+    }
+
+    if (m.role === 'system' && m.toolCallId) {
+      const event = byId.get(String(m.toolCallId));
+      if (!event) continue;
+      if (event.tool === 'propose_patch') {
+        event.status = m.isError ? 'err' : 'proposed';
+      } else {
+        event.status = m.isError ? 'err' : 'ok';
+      }
+      if (m.timestamp >= event.ts) event.ms = m.timestamp - event.ts;
+    }
+  }
+
+  return events;
+}
+
+function summarizeTurn(id: string, startedAt: number, events: AgentToolEvent[]): TurnSummary {
+  const summary: TurnSummary = {
+    id,
+    startedAt,
+    read: 0,
+    write: 0,
+    exec: 0,
+    events: events.length,
+  };
+  for (const event of events) summary[event.lane] += 1;
+  if (events.length > 0) {
+    summary.firstTs = events[0].ts;
+    summary.lastTs = events[events.length - 1].ts;
+    summary.ms = Math.max(0, summary.lastTs - summary.firstTs);
+  }
+  return summary;
+}
+
+/**
+ * Olayları kullanıcı turlarına böler. Son tur canlı olandır; panel yalnız onu
+ * gösterir, öncekiler özet satırı olarak listelenir.
+ */
+export function buildTurnSummaries(
+  messages: Message[],
+  events: AgentToolEvent[],
+): { turns: TurnSummary[]; currentTurn: TurnSummary | null } {
+  const starts = messages
+    .filter((m) => m.role === 'user')
+    .map((m) => ({ id: m.id, ts: m.timestamp }));
+
+  if (starts.length === 0) {
+    if (events.length === 0) return { turns: [], currentTurn: null };
+    const turn = summarizeTurn('session', events[0].ts, events);
+    for (const event of events) event.turnId = turn.id;
+    return { turns: [turn], currentTurn: turn };
+  }
+
+  const buckets = starts.map((start) => ({ ...start, events: [] as AgentToolEvent[] }));
+  let index = 0;
+  for (const event of events) {
+    while (index + 1 < starts.length && starts[index + 1].ts <= event.ts) index += 1;
+    buckets[index].events.push(event);
+  }
+
+  const turns = buckets.map((bucket) => {
+    for (const event of bucket.events) event.turnId = bucket.id;
+    return summarizeTurn(bucket.id, bucket.ts, bucket.events);
+  });
+
+  return { turns, currentTurn: turns[turns.length - 1] ?? null };
 }
 
 /** Değişen dosyanın son işlem durumu. */
@@ -74,6 +253,12 @@ export interface SessionInsights {
   totals: SessionInsightsTotals;
   files: ChangedFile[];
   tasks: SessionTasks;
+  /** Kronolojik araç olayları (okuma/yazma/komut). */
+  toolEvents: AgentToolEvent[];
+  /** Kullanıcı turları ve araç sayaçları. */
+  turns: TurnSummary[];
+  /** Son (canlı) tur; olay yoksa `null`. */
+  currentTurn: TurnSummary | null;
 }
 
 export type PriceResolver = (modelId: string) => ModelPrice | undefined;
@@ -234,10 +419,15 @@ export function buildSessionInsights(
   priceOf: PriceResolver,
 ): SessionInsights {
   const { rows, totals } = collectModelUsage(messages, fallbackModel, priceOf);
+  const toolEvents = collectToolEvents(messages);
+  const { turns, currentTurn } = buildTurnSummaries(messages, toolEvents);
   return {
     models: rows,
     totals,
     files: collectChangedFiles(messages),
     tasks: collectTasks(messages),
+    toolEvents,
+    turns,
+    currentTurn,
   };
 }

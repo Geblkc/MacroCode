@@ -148,6 +148,19 @@ export type Session = {
   /** Faz 12 B.6: kalıcı compaction özeti (yoksa otomatik compaction yok). */
   compaction?: SessionCompaction;
   /**
+   * Oturumun bağlı olduğu workspace kökü (kanonik: `lib/workspaceScope.ts`
+   * → `normalizeScope`). Bir klasörde çalışırken yalnız o kapsamdaki
+   * sohbetler listelenir; sohbetler başka klasörlere sızmaz.
+   *
+   * - **Alan yoksa** oturum "klasörsüz" (genel) kovadadır (`UNSCOPED = ''`):
+   *   workspace özelliğinden önce açılmış eski sohbetler ve içe aktarılan
+   *   eski yedekler buraya düşer. Otomatik damgalama YAPILMAZ — kullanıcı
+   *   Oturum geçmişinden elle taşır (sohbet sessizce bir klasöre kilitlenmez).
+   * - Kapsam yalnızca **görünüm ve çalıştırma kapıları** içindir; kalıcılık
+   *   katmanı her zaman tüm oturumları yazar (bkz. `lib/db.ts`).
+   */
+  workspace?: string;
+  /**
    * Arşivleme zamanı (epoch ms). Varlığında oturum arşivdedir: sidebar'da
    * gösterilmez, aktif olamaz; Oturum geçmişi ekranından geri yüklenebilir.
    */

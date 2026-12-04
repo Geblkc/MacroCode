@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { useT } from '../../lib/i18n';
 import { APP_NAME, APP_VERSION, LICENSE, PLATFORMS, REPO_URL } from '../../lib/appInfo';
-import { isTauri } from '../../lib/tauri';
 import { ALL_MODELS, PROVIDER_IDS } from '../../lib/providers';
 import {
   checkForUpdate,
@@ -21,13 +19,6 @@ import { Icon } from '../icons';
 import Switch from '../Switch';
 import { toast } from '../../lib/toast';
 
-/** Veri konumları (Rust `get_app_paths` komutundan). */
-interface AppPaths {
-  data_dir: string;
-  keys_file: string;
-  sessions_db: string;
-}
-
 type UpdateStatus =
   | { kind: 'idle' }
   | { kind: 'checking' }
@@ -37,14 +28,13 @@ type UpdateStatus =
   | { kind: 'error'; message: string; phase: 'check' | 'install' };
 
 /**
- * Hakkında sekmesi — sürüm, lisans, kaynak bağlantısı, veri konumları.
+ * Hakkında sekmesi — sürüm, lisans, kaynak bağlantısı, güncelleme.
  *
  * Sürüm **sabit değil**: `package.json`'dan build sırasında gömülür
  * (`lib/appInfo.ts` → `APP_VERSION`).
  */
 export default function AboutTab() {
   const t = useT();
-  const [paths, setPaths] = useState<AppPaths | null>(null);
   const [status, setStatus] = useState<UpdateStatus>({ kind: 'idle' });
   const [support, setSupport] = useState<UpdateSupport | null>(null);
   const autoUpdateCheck = useSettingsStore((s) => s.autoUpdateCheck);
@@ -119,32 +109,11 @@ export default function AboutTab() {
     [t],
   );
 
-  // Veri konumları yalnızca Tauri'de anlamlı (tarayıcı-dev'de localStorage).
-  useEffect(() => {
-    if (!isTauri()) return;
-    let alive = true;
-    invoke<AppPaths>('get_app_paths')
-      .then((p) => {
-        if (alive) setPaths(p);
-      })
-      .catch(() => {
-        // Konum alınamazsa sessiz geç (bölüm boş kalır).
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.ok(t('settings.about.copied'));
-    } catch {
-      toast.err(t('settings.about.copyFailed'));
-    }
-  };
-
-  const copyVersion = () => void copy(`${APP_NAME} v${APP_VERSION} · ${LICENSE} · BYOK`);
+  const copyVersion = () =>
+    void copyText(`${APP_NAME} v${APP_VERSION} · ${LICENSE} · BYOK`).then((ok) => {
+      if (ok) toast.ok(t('settings.about.copied'));
+      else toast.err(t('settings.about.copyFailed'));
+    });
 
   return (
     <div>
@@ -301,39 +270,6 @@ export default function AboutTab() {
               : t('update.checkFailed', { message: status.message })}
           </div>
         ) : null}
-      </div>
-
-      <div className="sec">
-        <div className="sec-title">{t('settings.about.dataTitle')}</div>
-        <div className="field-note mb-2">{t('settings.about.privacy')}</div>
-        {paths ? (
-          <div className="path-list">
-            <div className="path-row">
-              <span className="info-key">{t('settings.about.keysFile')}</span>
-              <code className="path-val">{paths.keys_file}</code>
-              <button
-                className="mini-btn"
-                onClick={() => void copy(paths.keys_file)}
-                title={t('settings.about.copyPath')}
-              >
-                <Icon name="copy" size="sm" />
-              </button>
-            </div>
-            <div className="path-row">
-              <span className="info-key">{t('settings.about.sessionsFile')}</span>
-              <code className="path-val">{paths.sessions_db}</code>
-              <button
-                className="mini-btn"
-                onClick={() => void copy(paths.sessions_db)}
-                title={t('settings.about.copyPath')}
-              >
-                <Icon name="copy" size="sm" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="field-note">{t('settings.about.dataFiles')}</div>
-        )}
       </div>
     </div>
   );

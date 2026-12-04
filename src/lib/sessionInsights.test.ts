@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Message, ModelPrice } from '../types';
 import {
   buildSessionInsights,
+  buildTurnSummaries,
   collectChangedFiles,
   collectModelUsage,
   collectTasks,
+  collectToolEvents,
+  describeTarget,
 } from './sessionInsights';
 
 function msg(over: Partial<Message> = {}): Message {
@@ -136,6 +139,124 @@ describe('collectTasks', () => {
   });
 });
 
+describe('collectToolEvents', () => {
+  it('okuma, yazma ve komutları sınıflandırır, sonucu duruma yansıtır', () => {
+    const messages: Message[] = [
+      msg({ toolCalls: [toolCall('r1', 'read_file', { path: 'src/a.ts' }, 1000)] }),
+      msg({
+        role: 'system',
+        toolCallId: 'r1',
+        toolName: 'read_file',
+        content: 'ok',
+        timestamp: 1200,
+      }),
+      msg({ toolCalls: [toolCall('w1', 'edit_file', { path: 'src/b.ts' }, 2000)] }),
+      msg({
+        role: 'system',
+        toolCallId: 'w1',
+        toolName: 'edit_file',
+        content: 'fail',
+        isError: true,
+        timestamp: 2600,
+      }),
+      msg({ toolCalls: [toolCall('e1', 'exec', { cmd: 'npm', args: ['test'] }, 3000)] }),
+      msg({ toolCalls: [toolCall('p1', 'propose_patch', { path: 'src/c.ts' }, 4000)] }),
+      msg({ role: 'system', toolCallId: 'p1', toolName: 'propose_patch', content: 'ok' }),
+      msg({ toolCalls: [toolCall('t1', 'todo', { action: 'add', id: 'x', text: 'y' }, 5000)] }),
+    ];
+
+    const events = collectToolEvents(messages);
+    expect(events.map((e) => [e.id, e.lane, e.status])).toEqual([
+      ['r1', 'read', 'ok'],
+      ['w1', 'write', 'err'],
+      ['e1', 'exec', 'pending'],
+      ['p1', 'write', 'proposed'],
+    ]);
+    expect(events[0].ms).toBe(200);
+    expect(events[1].ms).toBe(600);
+    expect(events[2].ms).toBeUndefined();
+    expect(events[2].name).toBe('npm test');
+  });
+
+  it('grep/glob hedefini desen ve kapsam olarak ayırır', () => {
+    const [event] = collectToolEvents([
+      msg({ toolCalls: [toolCall('g1', 'grep', { pattern: 'foo', path: 'src' }, 10)] }),
+    ]);
+    expect(event.name).toBe('foo');
+    expect(event.dir).toBe('src');
+  });
+
+  it('propose_patch sonuç gelse de öneri kalır, hata olursa err olur', () => {
+    const [ok] = collectToolEvents([
+      msg({ toolCalls: [toolCall('p1', 'propose_patch', { path: 'a.ts' }, 10)] }),
+      msg({ role: 'system', toolCallId: 'p1', toolName: 'propose_patch', content: 'ok' }),
+    ]);
+    expect(ok.status).toBe('proposed');
+    const [err] = collectToolEvents([
+      msg({ toolCalls: [toolCall('p2', 'propose_patch', { path: 'a.ts' }, 10)] }),
+      msg({
+        role: 'system',
+        toolCallId: 'p2',
+        toolName: 'propose_patch',
+        content: 'fail',
+        isError: true,
+      }),
+    ]);
+    expect(err.status).toBe('err');
+  });
+});
+
+describe('describeTarget', () => {
+  it('posix ve windows yollarını ayırır', () => {
+    expect(describeTarget('read_file', 'read', 'src/components/a.ts')).toEqual({
+      name: 'a.ts',
+      dir: 'src/components',
+    });
+    expect(describeTarget('write_file', 'write', 'src\\lib\\b.ts')).toEqual({
+      name: 'b.ts',
+      dir: 'src\\lib',
+    });
+    expect(describeTarget('read_file', 'read', './a.ts')).toEqual({ name: 'a.ts', dir: '' });
+  });
+
+  it('komutta hedefi bütün olarak bırakır', () => {
+    expect(describeTarget('exec', 'exec', 'npm test · /tmp')).toEqual({
+      name: 'npm test · /tmp',
+      dir: '',
+    });
+  });
+});
+
+describe('buildTurnSummaries', () => {
+  it('olayları kullanıcı turlarına böler ve sayaçları üretir', () => {
+    const messages: Message[] = [
+      msg({ role: 'user', content: 'bir', timestamp: 1000 }),
+      msg({ toolCalls: [toolCall('r1', 'read_file', { path: 'a.ts' }, 1500)] }),
+      msg({ toolCalls: [toolCall('w1', 'write_file', { path: 'b.ts' }, 2500)] }),
+      msg({ role: 'user', content: 'iki', timestamp: 5000 }),
+      msg({ toolCalls: [toolCall('e1', 'exec', { cmd: 'npm test' }, 5500)] }),
+      msg({ role: 'system', toolCallId: 'e1', toolName: 'exec', content: 'ok', timestamp: 7000 }),
+    ];
+    const events = collectToolEvents(messages);
+    const { turns, currentTurn } = buildTurnSummaries(messages, events);
+
+    expect(turns).toHaveLength(2);
+    expect(turns[0]).toMatchObject({ read: 1, write: 1, exec: 0, events: 2 });
+    expect(turns[1]).toMatchObject({ read: 0, write: 0, exec: 1, events: 1 });
+    expect(currentTurn?.id).toBe(messages[3].id);
+    expect(events.map((e) => e.turnId)).toEqual([messages[0].id, messages[0].id, messages[3].id]);
+  });
+
+  it('kullanıcı mesajı yoksa tüm olayları tek turda toplar', () => {
+    const messages: Message[] = [
+      msg({ toolCalls: [toolCall('r1', 'read_file', { path: 'a.ts' }, 1500)] }),
+    ];
+    const { turns, currentTurn } = buildTurnSummaries(messages, collectToolEvents(messages));
+    expect(turns).toHaveLength(1);
+    expect(currentTurn?.id).toBe('session');
+  });
+});
+
 describe('buildSessionInsights', () => {
   it('tüm bölümleri tek çağrıda üretir', () => {
     const messages: Message[] = [
@@ -146,5 +267,8 @@ describe('buildSessionInsights', () => {
     expect(out.models).toHaveLength(1);
     expect(out.files).toHaveLength(1);
     expect(out.tasks.total).toBe(0);
+    expect(out.toolEvents).toHaveLength(1);
+    expect(out.turns).toHaveLength(1);
+    expect(out.currentTurn?.write).toBe(1);
   });
 });

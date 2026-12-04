@@ -30,6 +30,9 @@ const EMPTY_INSIGHTS: SessionInsights = {
   },
   files: [],
   tasks: { items: [], done: 0, total: 0 },
+  toolEvents: [],
+  turns: [],
+  currentTurn: null,
 };
 
 /**
