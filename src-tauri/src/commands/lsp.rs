@@ -647,14 +647,28 @@ fn position_from_line_col(lines: &[&str], line_1based: u64, column_1based: u64) 
 /// (`file:///tmp/root/a.rs`) hata döner. Böyle URI'ler (testler ve sürücüsüz
 /// kurtarma yolları için) URL'nin yol kısmından çözümlenir — böylece aynı test
 /// Linux ve Windows'ta aynı sonucu verir.
+///
+/// Önemli: sürücü harfi yoksa yol **köklü** kalmalıdır. Baştaki `/` koşulsuz
+/// atılırsa yol göreli olur ve `rel_path` içinde kök ile karşılaştırılamaz
+/// (`strip_prefix` hata verir) — konumlar sessizce düşer.
 fn uri_to_path(url: &Url) -> Option<PathBuf> {
     if let Ok(path) = url.to_file_path() {
         return Some(path);
     }
     let decoded = percent_decode_utf8(url.path())?;
-    // Windows'ta URL her zaman "/" ile başlar; PathBuf sürücü bekler.
-    let normalized = decoded.strip_prefix('/').unwrap_or(&decoded);
-    Some(PathBuf::from(normalized))
+    let rest = decoded.strip_prefix('/').unwrap_or(&decoded);
+    let bytes = rest.as_bytes();
+    let has_drive = bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic();
+    if has_drive {
+        // Windows sürücü yolu: `/C:/root/a.rs` → `C:/root/a.rs`.
+        return Some(PathBuf::from(rest));
+    }
+    if decoded.starts_with('/') {
+        // Sürücüsüz mutlak yol: kök korunur.
+        return Some(PathBuf::from(&decoded));
+    }
+    // file URI yolları daima mutlaktır; güvenli ayrıştırma için kök eklenir.
+    Some(PathBuf::from(format!("/{decoded}")))
 }
 
 fn rel_path(root: &Path, uri: &str) -> Option<String> {
@@ -1356,5 +1370,20 @@ mod tests {
         assert_eq!(out[1].path, "b.rs");
         assert_eq!(out[1].line, 2);
         assert_eq!(out[1].column, 2);
+    }
+
+    /// Sürücüsüz mutlak URI yol **köklü** kalmalı; aksi hâlde göreli yol
+    /// oluşur ve `rel_path` kök düşürüldüğü için konumu atar (Windows
+    /// `to_file_path()` sürücü harfi taşımayan yollarda hata döner).
+    #[test]
+    #[cfg(windows)]
+    fn uri_to_path_surucu_ve_surucusuz_yollari_cozer() {
+        let drive = Url::parse("file:///C:/root/a.rs").unwrap();
+        assert_eq!(uri_to_path(&drive).unwrap(), PathBuf::from("C:/root/a.rs"));
+        let drive_less = Url::parse("file:///tmp/root/a.rs").unwrap();
+        assert_eq!(
+            uri_to_path(&drive_less).unwrap(),
+            PathBuf::from("/tmp/root/a.rs")
+        );
     }
 }

@@ -1,11 +1,19 @@
 name: ci
 on: { pull_request: {}, push: { branches: [main] } }
 jobs:
+  # Yalnızca Ubuntu çalıştığında OS'ye özgü Rust testleri (ör. Windows dosya
+  # yolu normalizasyonu) release yoluna düşmeden yakalanmıyordu — matrix'e
+  # windows-latest eklendi.
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Secret taraması
+        if: runner.os == 'Linux'
         run: bash scripts/check-secrets.sh
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
@@ -16,6 +24,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Tauri sistem bağımlılıkları
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -25,6 +34,8 @@ jobs:
         with: { components: "rustfmt, clippy" }
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --lib --manifest-path src-tauri/Cargo.toml -- -D warnings
+      # `generate_context!` `frontendDist: ../dist` ister — cargo test öncesi
+      # `npm run build` çalışmış olmalı (yukarıda).
       - run: cargo test --lib --manifest-path src-tauri/Cargo.toml
 
   # Gerçek uygulama smoke testi: ACL/capability hataları (ör. `sql:allow-execute`)
