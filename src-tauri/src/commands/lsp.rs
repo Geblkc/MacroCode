@@ -25,6 +25,37 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use url::Url;
 
+/// `%XX` yüzde kodlamasını UTF-8 metne çözer.
+///
+/// `url` kütüphanesinin `percent_encoding` modülü bu versiyonda dışa açık
+/// olmadığı için ve URI yollarında boşluk/Unicode karakter bulunabildiği için
+/// küçük, doğrudan bir çözücü kullanıyoruz (harici bağımlılık eklenmez).
+fn percent_decode_utf8(raw: &str) -> Option<String> {
+    fn hex(byte: u8) -> Option<u8> {
+        match byte {
+            b'0'..=b'9' => Some(byte - b'0'),
+            b'a'..=b'f' => Some(byte - b'a' + 10),
+            b'A'..=b'F' => Some(byte - b'A' + 10),
+            _ => None,
+        }
+    }
+    let bytes = raw.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = hex(bytes[i + 1])?;
+            let lo = hex(bytes[i + 2])?;
+            out.push(hi * 16 + lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_OPEN_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const INIT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -609,9 +640,26 @@ fn position_from_line_col(lines: &[&str], line_1based: u64, column_1based: u64) 
     })
 }
 
+/// `file://` URI'sini dosya yoluna çevirir.
+///
+/// Windows'ta `url::Url::to_file_path()` yalnızca sürücü harfi taşıyan
+/// (`file:///C:/...`) yollar için çalışır; sürücüsüz mutlak yollarda
+/// (`file:///tmp/root/a.rs`) hata döner. Böyle URI'ler (testler ve sürücüsüz
+/// kurtarma yolları için) URL'nin yol kısmından çözümlenir — böylece aynı test
+/// Linux ve Windows'ta aynı sonucu verir.
+fn uri_to_path(url: &Url) -> Option<PathBuf> {
+    if let Ok(path) = url.to_file_path() {
+        return Some(path);
+    }
+    let decoded = percent_decode_utf8(url.path())?;
+    // Windows'ta URL her zaman "/" ile başlar; PathBuf sürücü bekler.
+    let normalized = decoded.strip_prefix('/').unwrap_or(&decoded);
+    Some(PathBuf::from(normalized))
+}
+
 fn rel_path(root: &Path, uri: &str) -> Option<String> {
     let url = Url::parse(uri).ok()?;
-    let path = url.to_file_path().ok()?;
+    let path = uri_to_path(&url)?;
     // Var olan dosyada symlink kaçışına karşı canonicalize; yoksa yol gösterimi
     // için ham yolu kullan (tanılama konumu yalnızca görüntüleme amaçlıdır).
     let path = path.canonicalize().unwrap_or(path);
