@@ -25,7 +25,10 @@ describe('Faz 2 — oturum özeti', () => {
   });
 
   it('görünen alanlar sabitse aynı referansı döndürür', () => {
-    const base = Date.now() - 5000;
+    // Sabit bir dakika tabanı: gerçek saat kullanıldığında test, dakika
+    // sınırına denk geldiğinde (saniye < ~5) platformdan çalışma anına göre
+    // kaydığı için kırılganlaşıyordu.
+    const base = 1_796_481_600_000;
     const a = session({ id: 'a', updatedAt: base, messages: [{ id: 'm1' } as never] });
     const s1 = summarizeSession(a);
     // Aynı dakika içinde içerik büyüse bile özet referansı korunur.
@@ -45,7 +48,7 @@ describe('Faz 2 — oturum özeti', () => {
   });
 
   it('dakika değişince yeni özet üretir', () => {
-    const base = Date.now() - 5000;
+    const base = 1_796_481_600_000;
     const a = session({ id: 'a', updatedAt: base });
     const s1 = summarizeSession(a);
     const s2 = summarizeSession({ ...a, updatedAt: base + 60_000 });
