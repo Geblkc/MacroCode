@@ -2,6 +2,18 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.3.1] — 2026-12-05
+
+Full notes: [`docs/releases/v1.3.1.md`](docs/releases/v1.3.1.md).
+
+### Added
+- Cached workspace index with ignore-file awareness and automatic refresh.
+- LSP tools for hover, definitions, references and diagnostics.
+- Batched file reads and tool-call matching.
+
+### Changed
+- Context panel and session summary improvements, five-language translations.
+
 ## [1.3.0] — 2026-12-03
 
 Full notes: [`docs/releases/v1.3.0.md`](docs/releases/v1.3.0.md).
