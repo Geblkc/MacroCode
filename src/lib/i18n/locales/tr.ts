@@ -107,6 +107,26 @@ export const tr = {
   'sessionHistory.previewEmpty': 'boş oturum',
   'sessionHistory.count': { one: '{count} oturum', other: '{count} oturum' },
   'sessionHistory.messages': { one: '{count} mesaj', other: '{count} mesaj' },
+  'sessionHistory.scopeFilter.all': 'Tümü',
+  'sessionHistory.scopeFilter.current': 'Bu klasör',
+  'sessionHistory.scopeFilter.other': 'Diğerleri',
+  'sessionHistory.scopeFilterAria': 'Klasöre göre süz',
+  'sessionHistory.scopeCurrent': 'bu klasör',
+  'sessionHistory.scopeOther': 'başka klasör',
+  'sessionHistory.moveHere': 'bu klasöre taşı',
+  'sessionHistory.moveHereAria': '{name} oturumunu bu klasöre taşı',
+  'sessionHistory.movedToast': 'Oturum bu klasöre taşındı',
+  'sessionHistory.movedNoop': 'Oturum zaten bu klasörde',
+
+  'scope.chip.title': 'Bu oturumlar {label} klasörüne bağlı',
+  'scope.chip.general': 'genel',
+  'scope.chip.generalTitle': 'Klasör seçilmedi — sohbetler genel kovada',
+  'scope.otherHint': {
+    one: '{count} sohbet başka klasörde',
+    other: '{count} sohbet başka klasörde',
+  },
+  'scope.otherHintTitle':
+    'Bu sohbetler başka klasörlerde açıldı; Oturum geçmişinden taşıyabilirsin',
 
   'sidebar.clearView': 'Görünümü temizle',
   'sidebar.exportJson': 'aktif oturumu JSON olarak indir',
@@ -812,6 +832,8 @@ export const tr = {
   'workspace.forbid.root': '✗ dosya sistemi kökü seçilemez — bir proje klasörü seç',
   'workspace.forbid.home': '✗ home dizini bütünüyle seçilemez — bir proje klasörü seç',
   'workspace.forbid.sensitive': '✗ hassas yapılandırma dizini (.ssh vb.) seçilemez',
+  'workspace.switchBlocked':
+    '✗ workspace değiştirilemedi · önce çalışan işi durdur veya bekleyen onayı yanıtla',
   'commands.filesTauriOnly': '✗ /files yalnızca Tauri’de çalışır',
   'commands.filesFailed': '✗ /files hatası: {message}',
   'commands.applyNotFound': '✗ bekleyen onay bulunamadı: {id}',
@@ -888,6 +910,12 @@ export const tr = {
   'agent.compacted': '/// context özetlendi (compaction)',
   'agent.fallbackUsed': '/// yedek model kullanıldı: {model}',
   'agent.noWorkspace': '✗ workspace seçilmedi · /root ile klasör seç',
+  'agent.scopeMismatch':
+    '✗ bu sohbet başka bir klasöre ait ({path}) · burada çalıştırmak için geçmiş panelinden bu klasöre taşı',
+  'agent.restoreSkipped': {
+    one: '/// {count} bekleyen iş başka klasörde olduğu için atlandı',
+    other: '/// {count} bekleyen iş başka klasörde olduğu için atlandı',
+  },
   'agent.toolFailed': '✗ araç çalıştırılamadı: {tool}',
   'agent.approvalNeeded': 'Onay bekleniyor',
   'agent.pendingRestored': {
@@ -946,6 +974,10 @@ export const tr = {
   /* ── Araç çıktıları ── */
   'tool.emptyDir': '(boş dizin)',
   'tool.noMatch': '(eşleşme yok)',
+  'tool.noDiagnostics': '(tanılama yok)',
+  'tool.noDefinitions': '(tanım bulunamadı)',
+  'tool.noReferences': '(referans bulunamadı)',
+  'tool.noHover': '(hover bilgisi yok)',
   'tool.outputTruncated': '…[çıktı kesildi]',
   'tool.execCancelled': 'komut iptal edildi',
   'tool.execTimeout': 'komut zaman aşımına uğradı',

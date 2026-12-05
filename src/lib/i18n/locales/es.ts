@@ -105,6 +105,26 @@ export const es: Record<TranslationKey, Message> = {
   'sessionHistory.previewEmpty': 'sesión vacía',
   'sessionHistory.count': { one: '{count} sesión', other: '{count} sesiones' },
   'sessionHistory.messages': { one: '{count} mensaje', other: '{count} mensajes' },
+  'sessionHistory.scopeFilter.all': 'Todo',
+  'sessionHistory.scopeFilter.current': 'Esta carpeta',
+  'sessionHistory.scopeFilter.other': 'Otras',
+  'sessionHistory.scopeFilterAria': 'Filtrar por carpeta',
+  'sessionHistory.scopeCurrent': 'esta carpeta',
+  'sessionHistory.scopeOther': 'otra carpeta',
+  'sessionHistory.moveHere': 'mover a esta carpeta',
+  'sessionHistory.moveHereAria': 'mover la sesión {name} a esta carpeta',
+  'sessionHistory.movedToast': 'Sesión movida a esta carpeta',
+  'sessionHistory.movedNoop': 'La sesión ya está en esta carpeta',
+
+  'scope.chip.title': 'Estas sesiones pertenecen a la carpeta {label}',
+  'scope.chip.general': 'general',
+  'scope.chip.generalTitle': 'Ninguna carpeta seleccionada — los chats están en la sección general',
+  'scope.otherHint': {
+    one: '{count} chat en otra carpeta',
+    other: '{count} chats en otras carpetas',
+  },
+  'scope.otherHintTitle':
+    'Estos chats se abrieron en otras carpetas; muévelos desde el historial de sesiones',
 
   'sidebar.clearView': 'Limpiar la vista',
   'sidebar.exportJson': 'Descargar la sesión activa en JSON',
@@ -840,6 +860,8 @@ export const es: Record<TranslationKey, Message> = {
     '✗ el directorio personal no se puede elegir entero — elige una carpeta de proyecto',
   'workspace.forbid.sensitive':
     '✗ directorio de configuración sensible (.ssh etc.) no seleccionable',
+  'workspace.switchBlocked':
+    '✗ no se cambió el espacio de trabajo · detén la tarea en curso o responde a la aprobación pendiente',
   'commands.filesTauriOnly': '✗ /files solo funciona en Tauri',
   'commands.filesFailed': '✗ error de /files: {message}',
   'commands.applyNotFound': '✗ no se encontró la aprobación pendiente: {id}',
@@ -918,6 +940,12 @@ export const es: Record<TranslationKey, Message> = {
   'agent.compacted': '/// contexto resumido (compactación)',
   'agent.fallbackUsed': '/// se usó el modelo de reserva: {model}',
   'agent.noWorkspace': '✗ no hay espacio de trabajo seleccionado · elige una carpeta con /root',
+  'agent.scopeMismatch':
+    '✗ este chat pertenece a otra carpeta ({path}) · muévelo aquí desde el historial para ejecutarlo',
+  'agent.restoreSkipped': {
+    one: '/// {count} tarea pendiente omitida porque pertenece a otra carpeta',
+    other: '/// {count} tareas pendientes omitidas porque pertenecen a otra carpeta',
+  },
   'agent.toolFailed': '✗ la herramienta falló: {tool}',
   'agent.approvalNeeded': 'Se espera aprobación',
   'agent.pendingRestored': {
@@ -979,6 +1007,10 @@ export const es: Record<TranslationKey, Message> = {
   /* ── Salidas de herramienta ── */
   'tool.emptyDir': '(directorio vacío)',
   'tool.noMatch': '(sin coincidencias)',
+  'tool.noDiagnostics': '(sin diagnósticos)',
+  'tool.noDefinitions': '(no se encontró definición)',
+  'tool.noReferences': '(no se encontraron referencias)',
+  'tool.noHover': '(sin información al pasar el cursor)',
   'tool.outputTruncated': '…[salida truncada]',
   'tool.execCancelled': 'comando cancelado',
   'tool.execTimeout': 'tiempo de espera del comando agotado',

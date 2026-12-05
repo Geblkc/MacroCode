@@ -5,6 +5,8 @@ import type { TranslationKey } from '../lib/i18n';
 import { nextTabIndex } from '../lib/tabNav';
 import { useSessionStore, isSessionArchived } from '../store/session';
 import { useAgentActivityStore } from '../store/agentActivity';
+import { useWorkspaceStore } from '../store/workspace';
+import { scopeKey, scopeOfSession } from '../lib/workspaceScope';
 import type { AgentActivityPhase } from '../store/agentActivity';
 import type { PendingApproval } from '../lib/engine/approvals';
 import {
@@ -224,6 +226,7 @@ export default function AgentManager({
   const sessions = useSessionStore((s) => s.sessions);
   const streaming = useSessionStore((s) => s.streamingSessions);
   const activities = useAgentActivityStore((s) => s.activities);
+  const wsRoot = useWorkspaceStore((s) => s.root);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -240,12 +243,17 @@ export default function AgentManager({
   /** Türetme girdileri — `now` hariç (sadece gerçek veri değişiminde çalışsın). */
   const base = useMemo(
     () => ({
-      sessions: sessions.filter((s) => !isSessionArchived(s)),
+      // Kapsam filtresi: varsayılan olarak yalnız açık klasörün ajanları
+      // gösterilir. Başka klasördeki koşular buradan **çalıştırılamaz**
+      // (Adım 7 kapısı), dolayısıyla kart göstermenin de anlamı yok.
+      sessions: sessions.filter(
+        (s) => !isSessionArchived(s) && scopeKey(scopeOfSession(s)) === scopeKey(wsRoot),
+      ),
       activities,
       streaming,
       pending: pendingBySession,
     }),
-    [sessions, activities, streaming, pendingBySession],
+    [sessions, activities, streaming, pendingBySession, wsRoot],
   );
 
   /**

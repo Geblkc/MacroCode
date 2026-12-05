@@ -105,6 +105,14 @@ describe('Faz C — policy', () => {
     expect(decideTool('read_file', { path: '../x' }, 'manual').allowed).toBe(false);
   });
 
+  it('Faz 2: LSP araçları salt-okunur ve yol kapısından geçer', () => {
+    for (const name of ['lsp_diagnostics', 'lsp_definition', 'lsp_references', 'lsp_hover']) {
+      expect(decideTool(name, { path: 'src/a.ts' }, 'manual').autoApproved).toBe(true);
+      expect(decideTool(name, { path: '../outside.ts' }, 'manual').allowed).toBe(false);
+      expect(decideTool(name, { path: '.env' }, 'manual').allowed).toBe(false);
+    }
+  });
+
   it('read_file managed artifact yoluna izin verir, normal .macrocode kapalı kalır', () => {
     expect(
       decideTool('read_file', { path: '.macrocode/tool-outputs/tool-output-abc_123.log' }, 'manual')

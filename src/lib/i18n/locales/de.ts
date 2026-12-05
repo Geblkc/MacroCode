@@ -108,6 +108,26 @@ export const de: Record<TranslationKey, Message> = {
   'sessionHistory.previewEmpty': 'leere Sitzung',
   'sessionHistory.count': { one: '{count} Sitzung', other: '{count} Sitzungen' },
   'sessionHistory.messages': { one: '{count} Nachricht', other: '{count} Nachrichten' },
+  'sessionHistory.scopeFilter.all': 'Alle',
+  'sessionHistory.scopeFilter.current': 'Dieser Ordner',
+  'sessionHistory.scopeFilter.other': 'Andere',
+  'sessionHistory.scopeFilterAria': 'Nach Ordner filtern',
+  'sessionHistory.scopeCurrent': 'dieser Ordner',
+  'sessionHistory.scopeOther': 'anderer Ordner',
+  'sessionHistory.moveHere': 'in diesen Ordner verschieben',
+  'sessionHistory.moveHereAria': 'Sitzung {name} in diesen Ordner verschieben',
+  'sessionHistory.movedToast': 'Sitzung in diesen Ordner verschoben',
+  'sessionHistory.movedNoop': 'Sitzung ist bereits in diesem Ordner',
+
+  'scope.chip.title': 'Diese Sitzungen gehören zum Ordner {label}',
+  'scope.chip.general': 'allgemein',
+  'scope.chip.generalTitle': 'Kein Ordner gewählt — Chats liegen im allgemeinen Bereich',
+  'scope.otherHint': {
+    one: '{count} Chat in einem anderen Ordner',
+    other: '{count} Chats in anderen Ordnern',
+  },
+  'scope.otherHintTitle':
+    'Diese Chats wurden in anderen Ordnern geöffnet; verschiebe sie im Sitzungsverlauf',
 
   'sidebar.clearView': 'Ansicht leeren',
   'sidebar.exportJson': 'Aktive Sitzung als JSON herunterladen',
@@ -834,6 +854,8 @@ export const de: Record<TranslationKey, Message> = {
   'workspace.forbid.home':
     '✗ Home-Verzeichnis nicht als Ganzes wählbar — einen Projektordner wählen',
   'workspace.forbid.sensitive': '✗ sensibler Konfigurationsordner (.ssh usw.) nicht wählbar',
+  'workspace.switchBlocked':
+    '✗ Arbeitsbereich nicht gewechselt · laufenden Auftrag stoppen oder ausstehende Genehmigung beantworten',
   'commands.filesTauriOnly': '✗ /files funktioniert nur unter Tauri',
   'commands.filesFailed': '✗ /files fehlgeschlagen: {message}',
   'commands.applyNotFound': '✗ ausstehende Freigabe nicht gefunden: {id}',
@@ -912,6 +934,12 @@ export const de: Record<TranslationKey, Message> = {
   'agent.compacted': '/// Kontext zusammengefasst (Compaction)',
   'agent.fallbackUsed': '/// Ersatzmodell verwendet: {model}',
   'agent.noWorkspace': '✗ kein Arbeitsbereich gewählt · mit /root einen Ordner wählen',
+  'agent.scopeMismatch':
+    '✗ dieser Chat gehört zu einem anderen Ordner ({path}) · zum Ausführen im Sitzungsverlauf hierher verschieben',
+  'agent.restoreSkipped': {
+    one: '/// {count} ausstehender Auftrag übersprungen, da er zu einem anderen Ordner gehört',
+    other: '/// {count} ausstehende Aufträge übersprungen, da sie zu einem anderen Ordner gehören',
+  },
   'agent.toolFailed': '✗ Werkzeug fehlgeschlagen: {tool}',
   'agent.approvalNeeded': 'Genehmigung ausstehend',
   'agent.pendingRestored': {
@@ -973,6 +1001,10 @@ export const de: Record<TranslationKey, Message> = {
   /* ── Werkzeugausgaben ── */
   'tool.emptyDir': '(leeres Verzeichnis)',
   'tool.noMatch': '(keine Treffer)',
+  'tool.noDiagnostics': '(keine Diagnosen)',
+  'tool.noDefinitions': '(keine Definition gefunden)',
+  'tool.noReferences': '(keine Referenzen gefunden)',
+  'tool.noHover': '(keine Hover-Informationen)',
   'tool.outputTruncated': '…[Ausgabe gekürzt]',
   'tool.execCancelled': 'Befehl abgebrochen',
   'tool.execTimeout': 'Zeitüberschreitung beim Befehl',

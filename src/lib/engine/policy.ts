@@ -517,7 +517,15 @@ export function decideTool(
     }
     return { allowed: true, autoApproved: true };
   }
-  if (name === 'read_file' || name === 'list_dir' || name === 'grep') {
+  if (
+    name === 'read_file' ||
+    name === 'list_dir' ||
+    name === 'grep' ||
+    name === 'lsp_diagnostics' ||
+    name === 'lsp_definition' ||
+    name === 'lsp_references' ||
+    name === 'lsp_hover'
+  ) {
     const p = typeof args.path === 'string' ? args.path : '';
     const artifactRead = name === 'read_file' && isToolOutputPath(p);
     // Managed artifact istisnası, normal `.macrocode` erişim kapısından

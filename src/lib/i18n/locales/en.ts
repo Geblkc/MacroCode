@@ -105,6 +105,26 @@ export const en: Record<TranslationKey, Message> = {
   'sessionHistory.previewEmpty': 'empty session',
   'sessionHistory.count': { one: '{count} session', other: '{count} sessions' },
   'sessionHistory.messages': { one: '{count} message', other: '{count} messages' },
+  'sessionHistory.scopeFilter.all': 'All',
+  'sessionHistory.scopeFilter.current': 'This folder',
+  'sessionHistory.scopeFilter.other': 'Others',
+  'sessionHistory.scopeFilterAria': 'Filter by folder',
+  'sessionHistory.scopeCurrent': 'this folder',
+  'sessionHistory.scopeOther': 'another folder',
+  'sessionHistory.moveHere': 'move to this folder',
+  'sessionHistory.moveHereAria': 'move session {name} to this folder',
+  'sessionHistory.movedToast': 'Session moved to this folder',
+  'sessionHistory.movedNoop': 'Session is already in this folder',
+
+  'scope.chip.title': 'These sessions belong to the {label} folder',
+  'scope.chip.general': 'general',
+  'scope.chip.generalTitle': 'No folder selected — chats live in the general bucket',
+  'scope.otherHint': {
+    one: '{count} chat in another folder',
+    other: '{count} chats in other folders',
+  },
+  'scope.otherHintTitle':
+    'These chats were opened in other folders; move them from Session history',
 
   'sidebar.clearView': 'Clear view',
   'sidebar.exportJson': 'Download active session as JSON',
@@ -808,6 +828,8 @@ export const en: Record<TranslationKey, Message> = {
   'workspace.forbid.root': '✗ filesystem root cannot be selected — pick a project folder',
   'workspace.forbid.home': '✗ home directory cannot be selected as a whole — pick a project folder',
   'workspace.forbid.sensitive': '✗ sensitive config directory (.ssh etc.) cannot be selected',
+  'workspace.switchBlocked':
+    '✗ workspace not changed · stop the running job or answer the pending approval first',
   'commands.filesTauriOnly': '✗ /files only works in Tauri',
   'commands.filesFailed': '✗ /files failed: {message}',
   'commands.applyNotFound': '✗ pending approval not found: {id}',
@@ -885,6 +907,12 @@ export const en: Record<TranslationKey, Message> = {
   'agent.compacted': '/// context summarized (compaction)',
   'agent.fallbackUsed': '/// fallback model used: {model}',
   'agent.noWorkspace': '✗ no workspace selected · pick a folder with /root',
+  'agent.scopeMismatch':
+    '✗ this chat belongs to another folder ({path}) · move it here from session history to run it',
+  'agent.restoreSkipped': {
+    one: '/// {count} pending job skipped because it belongs to another folder',
+    other: '/// {count} pending jobs skipped because they belong to another folder',
+  },
   'agent.toolFailed': '✗ tool failed: {tool}',
   'agent.approvalNeeded': 'Waiting for approval',
   'agent.pendingRestored': {
@@ -943,6 +971,10 @@ export const en: Record<TranslationKey, Message> = {
   /* ── Tool output ── */
   'tool.emptyDir': '(empty directory)',
   'tool.noMatch': '(no matches)',
+  'tool.noDiagnostics': '(no diagnostics)',
+  'tool.noDefinitions': '(no definition found)',
+  'tool.noReferences': '(no references found)',
+  'tool.noHover': '(no hover information)',
   'tool.outputTruncated': '…[output truncated]',
   'tool.execCancelled': 'command cancelled',
   'tool.execTimeout': 'command timed out',

@@ -69,7 +69,16 @@ export function normalizeAgentMode(
  * elle kopyalanmaz (eskiden ask listesi ayrı yazılıydı ve güncellemesi
  * unutulabiliyordu).
  */
-export const READ_ONLY_TOOL_NAMES = ['read_file', 'list_dir', 'grep', 'glob'] as const;
+export const READ_ONLY_TOOL_NAMES = [
+  'read_file',
+  'list_dir',
+  'grep',
+  'glob',
+  'lsp_diagnostics',
+  'lsp_definition',
+  'lsp_references',
+  'lsp_hover',
+] as const;
 
 /** Planlama araçları: plan modunda açık, ask modunda kapalı. */
 export const PLANNING_TOOL_NAMES = ['plan', 'todo'] as const;

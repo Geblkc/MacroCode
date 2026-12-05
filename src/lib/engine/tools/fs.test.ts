@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...(args as [string])),
 }));
 
-import { toolReadFile } from './fs';
+import { toolGrep, toolReadFile } from './fs';
 
 const call = (path: string, extra: Record<string, unknown> = {}): ToolCall => ({
   id: 'r1',
@@ -115,5 +115,65 @@ describe('read_file output pagination', () => {
       'read_file',
       expect.objectContaining({ limit: 1, offset: 1, column: 1 }),
     );
+  });
+
+  it('limit verilmezse 2000 satır ister ve üst sınırı uygular', async () => {
+    invokeMock.mockResolvedValue({
+      content: 'ok',
+      truncated: false,
+      next_offset: null,
+      next_column: null,
+      total_lines: 1,
+      artifact: false,
+    });
+    await toolReadFile('/tmp', call('src/a.ts'));
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      'read_file',
+      expect.objectContaining({ limit: 2_000 }),
+    );
+    await toolReadFile('/tmp', call('src/a.ts', { limit: 99_999 }));
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      'read_file',
+      expect.objectContaining({ limit: 2_000 }),
+    );
+  });
+});
+
+describe('grep parametreleri', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('include, caseSensitive ve limit değerlerini backend’e geçirir', async () => {
+    invokeMock.mockResolvedValue([{ path: 'src/a.ts', line: 3, text: 'needle' }]);
+    const out = await toolGrep('/tmp', {
+      id: 'g1',
+      name: 'grep',
+      args: { pattern: 'needle', include: '*.ts', caseSensitive: false, limit: 10 },
+    });
+    expect(out).toBe('src/a.ts:3: needle');
+    expect(invokeMock).toHaveBeenCalledWith(
+      'grep_files',
+      expect.objectContaining({
+        pattern: 'needle',
+        include: '*.ts',
+        caseSensitive: false,
+        limit: 10,
+      }),
+    );
+  });
+
+  it('varsayılanlarda include/caseSensitive/limit göndermez', async () => {
+    invokeMock.mockResolvedValue([]);
+    await toolGrep('/tmp', { id: 'g2', name: 'grep', args: { pattern: 'x' } });
+    const [, args] = invokeMock.mock.calls[0] as [string, Record<string, unknown>];
+    expect(args).not.toHaveProperty('include');
+    expect(args).not.toHaveProperty('caseSensitive');
+    expect(args).not.toHaveProperty('limit');
   });
 });

@@ -21,6 +21,7 @@ import { decideTool } from './policy';
 import { t } from '../i18n/core';
 import { logWarn, redact } from '../logger';
 import { runFsTool } from './tools/fs';
+import { runLspTool } from './tools/lsp';
 import {
   applyPendingPatch,
   listPending,
@@ -58,6 +59,10 @@ export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set([
   'list_dir',
   'grep',
   'glob',
+  'lsp_diagnostics',
+  'lsp_definition',
+  'lsp_references',
+  'lsp_hover',
 ]);
 
 export interface AgentHistoryItem {
@@ -295,6 +300,14 @@ async function defaultRunTool(
     call.name === 'glob'
   ) {
     return runFsTool(root, call);
+  }
+  if (
+    call.name === 'lsp_diagnostics' ||
+    call.name === 'lsp_definition' ||
+    call.name === 'lsp_references' ||
+    call.name === 'lsp_hover'
+  ) {
+    return runLspTool(root, call);
   }
   if (call.name === 'propose_patch') {
     return toolProposePatch(root, call);

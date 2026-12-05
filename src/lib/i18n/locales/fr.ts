@@ -105,6 +105,26 @@ export const fr: Record<TranslationKey, Message> = {
   'sessionHistory.previewEmpty': 'session vide',
   'sessionHistory.count': { one: '{count} session', other: '{count} sessions' },
   'sessionHistory.messages': { one: '{count} message', other: '{count} messages' },
+  'sessionHistory.scopeFilter.all': 'Tout',
+  'sessionHistory.scopeFilter.current': 'Ce dossier',
+  'sessionHistory.scopeFilter.other': 'Autres',
+  'sessionHistory.scopeFilterAria': 'Filtrer par dossier',
+  'sessionHistory.scopeCurrent': 'ce dossier',
+  'sessionHistory.scopeOther': 'un autre dossier',
+  'sessionHistory.moveHere': 'déplacer vers ce dossier',
+  'sessionHistory.moveHereAria': 'déplacer la session {name} vers ce dossier',
+  'sessionHistory.movedToast': 'Session déplacée vers ce dossier',
+  'sessionHistory.movedNoop': 'La session est déjà dans ce dossier',
+
+  'scope.chip.title': 'Ces sessions appartiennent au dossier {label}',
+  'scope.chip.general': 'général',
+  'scope.chip.generalTitle': 'Aucun dossier sélectionné — les discussions sont dans le bac général',
+  'scope.otherHint': {
+    one: '{count} discussion dans un autre dossier',
+    other: '{count} discussions dans d’autres dossiers',
+  },
+  'scope.otherHintTitle':
+    'Ces discussions ont été ouvertes dans d’autres dossiers ; déplacez-les depuis l’historique',
 
   'sidebar.clearView': 'Effacer la vue',
   'sidebar.exportJson': 'Télécharger la session active en JSON',
@@ -834,6 +854,8 @@ export const fr: Record<TranslationKey, Message> = {
     '✗ répertoire personnel non sélectionnable en entier — choisissez un dossier de projet',
   'workspace.forbid.sensitive':
     '✗ répertoire de configuration sensible (.ssh etc.) non sélectionnable',
+  'workspace.switchBlocked':
+    '✗ espace de travail non modifié · arrêtez la tâche en cours ou répondez à l’approbation en attente',
   'commands.filesTauriOnly': '✗ /files ne fonctionne que sous Tauri',
   'commands.filesFailed': '✗ échec de /files : {message}',
   'commands.applyNotFound': '✗ approbation en attente introuvable : {id}',
@@ -913,6 +935,12 @@ export const fr: Record<TranslationKey, Message> = {
   'agent.compacted': '/// contexte résumé (compaction)',
   'agent.fallbackUsed': '/// modèle de repli utilisé : {model}',
   'agent.noWorkspace': '✗ aucun espace de travail sélectionné · choisissez un dossier avec /root',
+  'agent.scopeMismatch':
+    '✗ ce chat appartient à un autre dossier ({path}) · déplacez-le ici depuis l’historique pour l’exécuter',
+  'agent.restoreSkipped': {
+    one: '/// {count} tâche en attente ignorée car elle appartient à un autre dossier',
+    other: '/// {count} tâches en attente ignorées car elles appartiennent à un autre dossier',
+  },
   'agent.toolFailed': '✗ échec de l’outil : {tool}',
   'agent.approvalNeeded': 'Approbation en attente',
   'agent.pendingRestored': {
@@ -975,6 +1003,10 @@ export const fr: Record<TranslationKey, Message> = {
   /* ── Sorties d’outil ── */
   'tool.emptyDir': '(répertoire vide)',
   'tool.noMatch': '(aucune correspondance)',
+  'tool.noDiagnostics': '(aucun diagnostic)',
+  'tool.noDefinitions': '(aucune définition trouvée)',
+  'tool.noReferences': '(aucune référence trouvée)',
+  'tool.noHover': '(aucune information au survol)',
   'tool.outputTruncated': '…[sortie tronquée]',
   'tool.execCancelled': 'commande annulée',
   'tool.execTimeout': 'délai de la commande dépassé',

@@ -1,13 +1,23 @@
 use super::blocking;
+use super::workspace_index;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
-const MAX_READ_BYTES: u64 = 64 * 1024;
-const MAX_GREP_FILES: usize = 500;
-const MAX_GREP_HITS: usize = 50;
+/// Normal dosya sayfasının bayt bütçesi (artefakt sayfaları karakter sayar).
+const MAX_READ_BYTES: usize = 64 * 1024;
+/// Tek bir `read_file` çağrısında taranabilecek en büyük dosya. Akışlı
+/// okuma sayesinde dosya tamamen belleğe alınmaz; sınır yalnızca kötüye
+/// kullanımı engeller.
+const MAX_READ_FILE_BYTES: u64 = 1024 * 1024;
+/// Sayfa başına varsayılan ve üst satır sınırı (opencode/Pi ile aynı ölçek).
+const DEFAULT_READ_LINES: usize = 2000;
+const MAX_READ_LINES: usize = 2000;
+/// Grep varsayılan eşleşme sayısı (opencode ile aynı) ve üst sınırı.
+const MAX_GREP_HITS: usize = 100;
+const MAX_GREP_HIT_LIMIT: usize = 2000;
 /// Bir managed tool-output artifact sayfasındaki kaynak karakter bütçesi.
 const ARTIFACT_PAGE_CHARS: usize = 10_000;
 
@@ -353,20 +363,6 @@ fn list_dir_blocking(root: String, path: String) -> Result<Vec<DirEntry>, String
     Ok(out)
 }
 
-/// UTF-8 bayt sınırını bir Unicode scalar sınırında keser. Ham bayt
-/// dilimleme geçersiz UTF-8 sınırında panik yapabilir; burada en yakın tam
-/// karakter sınırı seçilir.
-fn truncate_utf8_bytes(text: &str, max_bytes: usize) -> String {
-    if text.len() <= max_bytes {
-        return text.to_string();
-    }
-    let mut end = max_bytes.min(text.len());
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].to_string()
-}
-
 #[derive(Debug, Serialize)]
 pub struct ReadOut {
     pub content: String,
@@ -557,8 +553,74 @@ fn take_line_content<R: Read>(
     }
 }
 
+/// Normal dosya sayfası için bayt bütçeli satır parçası okur.
+///
+/// `take_line_content` yalnızca karakter sayar (artifact sayfaları karakter
+/// bütçeli). Normal okumada sayfa sınırı bayt olduğu için burada hem karakter
+/// hem bayt sayılır; çok baytlı bir karakter bütçeyi taşırıyorsa geri itilir ve
+/// `ended=false` döner. Bir sonraki sayfa aynı satırı `next_column` ile devam
+/// ettirir; böylece tek uzun satır bile kaybolmadan sayfalanır.
+///
+/// Dönen `(chars, bytes, ended)`:
+/// - `chars`: tüketilen Unicode scalar sayısı,
+/// - `bytes`: tüketilen UTF-8 bayt sayısı,
+/// - `ended`: satır sonu/EOF bu parçada bitti mi.
+fn take_line_bounded<R: Read>(
+    reader: &mut Utf8CharReader<R>,
+    max_bytes: usize,
+    capture: bool,
+    out: &mut String,
+) -> std::io::Result<(usize, usize, bool)> {
+    let mut chars = 0usize;
+    let mut bytes = 0usize;
+    while bytes < max_bytes {
+        let Some(ch) = reader.next_char()? else {
+            return Ok((chars, bytes, true));
+        };
+        if ch == '\n' {
+            return Ok((chars, bytes, true));
+        }
+        if ch == '\r' && reader.peek_char()? == Some('\n') {
+            reader.next_char()?;
+            return Ok((chars, bytes, true));
+        }
+        let width = ch.len_utf8();
+        if bytes + width > max_bytes {
+            reader.unread_char(ch);
+            return Ok((chars, bytes, false));
+        }
+        if capture {
+            out.push(ch);
+        }
+        chars += 1;
+        bytes += width;
+    }
+
+    // Bütçe tam olarak doldu: satır burada bitiyorsa bitmiş say.
+    match reader.peek_char()? {
+        None => Ok((chars, bytes, true)),
+        Some('\n') => {
+            reader.next_char()?;
+            Ok((chars, bytes, true))
+        }
+        Some('\r') => {
+            let cr = reader
+                .next_char()?
+                .expect("peeked carriage return must exist");
+            if reader.peek_char()? == Some('\n') {
+                reader.next_char()?;
+                Ok((chars, bytes, true))
+            } else {
+                reader.unread_char(cr);
+                Ok((chars, bytes, false))
+            }
+        }
+        Some(_) => Ok((chars, bytes, false)),
+    }
+}
+
 /// Bir artifact dosyasını güvenli biçimde sayfalar. Normal workspace dosyaları
-/// 256KB sınırını korur; artifact'lar bu sınırın ötesinde de okunabilir.
+/// 1MB sınırını korur; artifact'lar bu sınırın ötesinde de okunabilir.
 ///
 /// `offset` 1-tabanlı satır, `column` ise aynı satırda 1-tabanlı Unicode
 /// karakter konumudur. Karakter bütçesi UTF-8 baytı değil Unicode scalar
@@ -708,6 +770,209 @@ pub async fn read_file(
     blocking(move || read_file_blocking(root, path, limit, offset, column)).await
 }
 
+/// Faz 1 — batch IPC: tek komutta birden çok dosyanın birer sayfasını okur.
+///
+/// Agent keşif turunda N dosyayı ayrı `read_file` çağrılarıyla okuduğunda her
+/// dosya için ayrı IPC/kuyruk turu oluşuyordu. Burada her istek tek tek
+/// `read_file_blocking` üzerinden işlenir; **tek dosya hatası batch'i
+/// düşürmez**, o girdi `error` alanıyla döner. İstek sayısı üstten sınırlıdır.
+#[derive(Debug, Deserialize)]
+pub struct BatchReadRequest {
+    pub path: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub offset: Option<usize>,
+    #[serde(default)]
+    pub column: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BatchReadOut {
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub page: Option<ReadOut>,
+}
+
+#[tauri::command]
+pub async fn read_files_batch(
+    root: String,
+    files: Vec<BatchReadRequest>,
+    max_files: Option<usize>,
+) -> Result<Vec<BatchReadOut>, String> {
+    blocking(move || {
+        // Valf: tek çağrıda patolojik sayıda dosya istenirse belleği koru.
+        let max = max_files.unwrap_or(32).clamp(1, 128);
+        let mut out = Vec::with_capacity(files.len().min(max));
+        for req in files.into_iter().take(max) {
+            let result = read_file_blocking(
+                root.clone(),
+                req.path.clone(),
+                req.limit,
+                req.offset,
+                req.column,
+            );
+            out.push(match result {
+                Ok(page) => BatchReadOut {
+                    path: req.path,
+                    error: None,
+                    page: Some(page),
+                },
+                Err(e) => BatchReadOut {
+                    path: req.path,
+                    error: Some(e),
+                    page: None,
+                },
+            });
+        }
+        Ok(out)
+    })
+    .await
+}
+
+/// Normal metin dosyasını akışlı biçimde sayfalar.
+///
+/// Eski yol dosyayı tamamen belleğe alıp `lines().collect()` ediyordu; 200
+/// satırlık bir istek bile büyük dosyada tüm satır vektörünü kuruyordu. Burada
+/// yalnızca seçilen sayfa saklanır, dosya `Utf8CharReader` ile akıtılır.
+/// `next_column`, tek uzun satırın 64 KB'lık sayfa bütçesini aşan kısmına
+/// devam etmeyi sağlar (artefakt sayfalarıyla aynı sözleşme).
+fn read_text_page(
+    file: File,
+    limit: usize,
+    offset: Option<usize>,
+    column: Option<usize>,
+    ends_with_newline: bool,
+) -> Result<ReadOut, String> {
+    let max_lines = limit.clamp(1, MAX_READ_LINES);
+    let start_line = offset.unwrap_or(1).max(1);
+    let start_column = column.unwrap_or(1).max(1);
+    let mut reader = Utf8CharReader::new(BufReader::new(file));
+
+    let mut total_lines = 0usize;
+    let mut selected: Vec<String> = Vec::new();
+    let mut body_bytes = 0usize;
+    let mut split_cursor: Option<(usize, usize)> = None;
+    let mut max_lines_reached = false;
+    let mut last_selected_line = None;
+
+    loop {
+        if reader
+            .peek_char()
+            .map_err(|e| err(format!("dosya okunamadı: {e}")))?
+            .is_none()
+        {
+            break;
+        }
+        total_lines += 1;
+        let line_number = total_lines;
+
+        if line_number < start_line || split_cursor.is_some() || selected.len() >= max_lines {
+            // Kalan satırlar yalnızca toplam satır sayısı için taranır.
+            if line_number >= start_line && split_cursor.is_none() && selected.len() >= max_lines {
+                max_lines_reached = true;
+            }
+            skip_line_remainder(&mut reader).map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+            continue;
+        }
+
+        // `column` yalnızca başlangıç satırına aittir; sonraki satırlar 1'den.
+        let effective_start = if line_number == start_line {
+            start_column
+        } else {
+            1
+        };
+
+        // Sayfa bütçesi satır ayırıcısına yer bırakmıyorsa hayalet boş satır
+        // ekleme; sonraki sayfa bu satırdan başlar.
+        let separator = usize::from(!selected.is_empty());
+        if body_bytes.saturating_add(separator) >= MAX_READ_BYTES {
+            split_cursor = Some((line_number, 1));
+            skip_line_remainder(&mut reader).map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+            continue;
+        }
+
+        let mut piece = String::new();
+        let mut ended = false;
+
+        if effective_start > 1 {
+            let skip = effective_start - 1;
+            let (skipped, line_ended) = take_line_content(&mut reader, skip, false, &mut piece)
+                .map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+            if skipped < skip || line_ended {
+                ended = true;
+            }
+        }
+
+        if !ended {
+            let available = MAX_READ_BYTES - body_bytes - separator;
+            let (chars, bytes, line_ended) =
+                take_line_bounded(&mut reader, available, true, &mut piece)
+                    .map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+            body_bytes += separator + bytes;
+            ended = line_ended;
+            if !ended {
+                // Aynı satırın kalanı sonraki sayfaya next_column ile gider.
+                split_cursor = Some((line_number, effective_start + chars));
+                skip_line_remainder(&mut reader)
+                    .map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+            }
+        }
+
+        selected.push(piece);
+        last_selected_line = Some(line_number);
+    }
+
+    let (next_offset, next_column, truncated) = if let Some((line, column)) = split_cursor {
+        (Some(line), Some(column), true)
+    } else if max_lines_reached {
+        (last_selected_line.map(|l| l + 1), None, true)
+    } else {
+        (None, None, false)
+    };
+
+    let mut content = selected.join("\n");
+    // Eski davranış: dosyanın tamamı okunduysa sondaki newline korunur.
+    if ends_with_newline
+        && start_line == 1
+        && split_cursor.is_none()
+        && !max_lines_reached
+        && last_selected_line == Some(total_lines)
+        && !content.is_empty()
+    {
+        content.push('\n');
+    }
+
+    Ok(ReadOut {
+        content,
+        truncated,
+        next_offset,
+        next_column,
+        total_lines: Some(total_lines),
+        artifact: false,
+    })
+}
+
+/// Dosyanın son baytı `\n` mi? (Tam dosya okumasında trailing newline'ı
+/// korumak için.) Ayrı bir tanıtıcı kullanır; ana akış konumunu bozmaz.
+fn file_ends_with_newline(file: &File) -> bool {
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    if meta.len() == 0 {
+        return false;
+    }
+    let Ok(mut probe) = file.try_clone() else {
+        return false;
+    };
+    if probe.seek(SeekFrom::Start(meta.len() - 1)).is_err() {
+        return false;
+    }
+    let mut last = [0u8; 1];
+    probe.read_exact(&mut last).is_ok() && last[0] == b'\n'
+}
+
 fn read_file_blocking(
     root: String,
     path: String,
@@ -723,70 +988,28 @@ fn read_file_blocking(
     if meta.is_dir() {
         return Err(err("dizin okunamaz · list_dir kullan"));
     }
-    if meta.len() > MAX_READ_BYTES * 4 {
-        return Err(err("dosya çok büyük (256KB+)"));
+    if meta.len() > MAX_READ_FILE_BYTES {
+        return Err(err("dosya çok büyük (1MB+)"));
     }
-    let text = std::fs::read(&full).map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+    let mut file = File::open(&full).map_err(|e| err(format!("dosya okunamadı: {e}")))?;
     // Binary sezgisi: ilk 8KB içinde NUL varsa reddet.
-    let head = &text[..text.len().min(8192)];
-    if head.contains(&0) {
+    let mut head = [0u8; 8192];
+    let head_len = file
+        .read(&mut head)
+        .map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+    if head[..head_len].contains(&0) {
         return Err(err("binary dosya okunamaz"));
     }
-    let content = String::from_utf8_lossy(&text).to_string();
-    // Faz 3: satır aralıklı okuma — offset 1-tabanlı, limit sayfa büyüklüğü.
-    let max_lines = limit.unwrap_or(200).clamp(1, 1000);
-    let start = offset.map(|o| o.max(1) - 1).unwrap_or(0);
-    let lines: Vec<&str> = content.lines().collect();
-    let total_lines = lines.len();
-    if start >= lines.len() {
-        return Ok(ReadOut {
-            content: String::new(),
-            truncated: start > 0,
-            next_offset: None,
-            next_column: None,
-            total_lines: Some(total_lines),
-            artifact: false,
-        });
-    }
-    let end = (start + max_lines).min(lines.len());
-    // Sayfa sonu satırda değilse ham satır içeriğini kullan; tam dosya
-    // döndüğünde mevcut davranışı korlamak için trailing newline'ı koru.
-    let selected = if start == 0 && end == lines.len() {
-        content.clone()
-    } else {
-        lines[start..end].join("\n")
-    };
-
-    if selected.len() as u64 > MAX_READ_BYTES {
-        // Bayt sınırı bir sayfanın devam imleci üretmez: TS yalnızca
-        // next_offset varsa read_more önerir. Yanlış bir satır devamı üretilmez.
-        Ok(ReadOut {
-            content: truncate_utf8_bytes(&selected, MAX_READ_BYTES as usize),
-            truncated: true,
-            next_offset: None,
-            next_column: None,
-            total_lines: Some(total_lines),
-            artifact: false,
-        })
-    } else if end < lines.len() {
-        Ok(ReadOut {
-            content: selected,
-            truncated: true,
-            next_offset: Some(end + 1),
-            next_column: None,
-            total_lines: Some(total_lines),
-            artifact: false,
-        })
-    } else {
-        Ok(ReadOut {
-            content: selected,
-            truncated: false,
-            next_offset: None,
-            next_column: None,
-            total_lines: Some(total_lines),
-            artifact: false,
-        })
-    }
+    let ends_with_newline = file_ends_with_newline(&file);
+    file.seek(SeekFrom::Start(0))
+        .map_err(|e| err(format!("dosya okunamadı: {e}")))?;
+    read_text_page(
+        file,
+        limit.unwrap_or(DEFAULT_READ_LINES),
+        offset,
+        column,
+        ends_with_newline,
+    )
 }
 
 #[tauri::command]
@@ -1031,61 +1254,38 @@ fn undo_patch_blocking(root: String, backup_id: Option<String>) -> Result<String
     Ok(format!("/// geri alındı: {}", entry.rel_path))
 }
 
-fn walk(dir: &PathBuf, out_files: &mut Vec<PathBuf>) {
-    if out_files.len() >= MAX_GREP_FILES {
-        return;
-    }
-    let rd = match std::fs::read_dir(dir) {
-        Ok(r) => r,
-        Err(_) => return,
-    };
-    for e in rd.flatten() {
-        if out_files.len() >= MAX_GREP_FILES {
-            break;
-        }
-        let name = e.file_name().to_string_lossy().to_string();
-        if name == ".DS_Store" {
-            continue;
-        }
-        let Ok(ft) = e.file_type() else { continue };
-        let p = e.path();
-        if ft.is_dir() {
-            if is_blocked_dir(&name) {
-                continue;
-            }
-            // Symlink döngüsüne karşı derinlik: içe doğru ilerle.
-            walk(&p, out_files);
-        } else if ft.is_file() {
-            if is_blocked_file_name(&name) || is_env_prefixed(&name) {
-                continue;
-            }
-            if is_blocked_ext(&p) {
-                continue;
-            }
-            // 256KB üstünü atla.
-            if e.metadata().map(|m| m.len() > 256 * 1024).unwrap_or(true) {
-                continue;
-            }
-            out_files.push(p);
-        }
-    }
-}
-
 #[tauri::command]
 pub async fn grep_files(
     root: String,
     pattern: String,
     path: Option<String>,
     regex: Option<bool>,
+    include: Option<String>,
+    case_sensitive: Option<bool>,
+    limit: Option<usize>,
 ) -> Result<Vec<GrepHit>, String> {
-    blocking(move || grep_files_blocking(root, pattern, path, regex)).await
+    blocking(move || {
+        grep_files_blocking(root, pattern, path, regex, include, case_sensitive, limit)
+    })
+    .await
 }
 
+/// Workspace içeriğinde grep.
+///
+/// Eski uygulama her çağrıda kendi `walk`'uyla en fazla 500 dosya geziyor,
+/// `.gitignore` okumuyor ve dosyaları seri tarıyordu. Bu sürüm:
+/// - `ignore` crate'i ile `.gitignore`/`.ignore`/global ignore'a uyar,
+/// - dosyaları iş parçacığı havuzunda paralel tarar,
+/// - `include` glob filtresi, `caseSensitive` ve `limit` destekler,
+/// - sonuçları (path, line) sırasına göre deterministik döndürür.
 fn grep_files_blocking(
     root: String,
     pattern: String,
     path: Option<String>,
     regex: Option<bool>,
+    include: Option<String>,
+    case_sensitive: Option<bool>,
+    limit: Option<usize>,
 ) -> Result<Vec<GrepHit>, String> {
     let pat = pattern.trim().to_owned();
     if pat.is_empty() {
@@ -1094,55 +1294,124 @@ fn grep_files_blocking(
     if pat.len() > 200 {
         return Err(err("arama deseni çok uzun"));
     }
+    let case_sensitive = case_sensitive.unwrap_or(true);
     // Faz 3: regex modu (default literal).
     let re = if regex.unwrap_or(false) {
-        Some(regex::Regex::new(&pat).map_err(|e| err(format!("geçersiz regex: {e}")))?)
+        Some(
+            regex::RegexBuilder::new(&pat)
+                .case_insensitive(!case_sensitive)
+                .build()
+                .map_err(|e| err(format!("geçersiz regex: {e}")))?,
+        )
     } else {
         None
     };
+    let include_pattern = match include.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            if raw.len() > 200 {
+                return Err(err("include deseni çok uzun"));
+            }
+            Some(
+                glob::Pattern::new(&raw.replace('\\', "/"))
+                    .map_err(|e| err(format!("geçersiz include deseni: {e}")))?,
+            )
+        }
+        None => None,
+    };
+    let max_hits = limit.unwrap_or(MAX_GREP_HITS).clamp(1, MAX_GREP_HIT_LIMIT);
+
     let start = resolve_rooted(&root, &path.unwrap_or_default())?;
     let base = canonical_root(&root)?;
-    // start bir dosyaysa tek dosya tara.
-    let mut files = Vec::new();
-    if start.is_file() {
-        files.push(start);
+
+    let files: Vec<PathBuf> = if start.is_file() {
+        vec![start]
     } else {
-        walk(&start, &mut files);
-    }
-    let mut hits = Vec::new();
-    for f in files {
-        if hits.len() >= MAX_GREP_HITS {
-            break;
-        }
-        let Ok(bytes) = std::fs::read(&f) else {
-            continue;
+        // Faz 1: kök başına indekslenmiş dosya listesi (notify ile tazelenir).
+        // Alt dizin seçildiyse yalnız o öneki taşıyan girdiler taranır.
+        let start_rel = start
+            .strip_prefix(&base)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let prefix = if start_rel.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", start_rel.trim_end_matches('/'))
         };
-        if bytes[..bytes.len().min(8192)].contains(&0) {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        for (i, line) in text.lines().enumerate() {
-            let hit = match &re {
-                Some(re) => re.is_match(line),
-                None => line.contains(&pat),
-            };
-            if hit {
-                let rel = f
-                    .strip_prefix(&base)
-                    .map(|p| p.to_string_lossy().to_string())
-                    .unwrap_or_else(|_| f.to_string_lossy().to_string());
-                hits.push(GrepHit {
-                    path: rel,
-                    line: i + 1,
-                    text: line.chars().take(240).collect(),
-                });
-                if hits.len() >= MAX_GREP_HITS {
+        workspace_index::snapshot(&root)?
+            .iter()
+            .filter(|e| prefix.is_empty() || e.path.starts_with(&prefix))
+            .map(|e| base.join(&e.path))
+            .collect()
+    };
+
+    let pat_lower = if case_sensitive {
+        String::new()
+    } else {
+        pat.to_lowercase()
+    };
+    let hits: std::sync::Mutex<Vec<GrepHit>> = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, 8)
+        .min(files.len().max(1));
+
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| loop {
+                if hits.lock().map(|h| h.len() >= max_hits).unwrap_or(true) {
                     break;
                 }
-            }
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(f) = files.get(i) else { break };
+
+                let rel = f
+                    .strip_prefix(&base)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_else(|_| f.to_string_lossy().replace('\\', "/"));
+                if let Some(inc) = include_pattern.as_ref() {
+                    let base_name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    // `*.ts` gibi desenler her derinlikte dosya adıyla eşleşsin.
+                    if !inc.matches(&rel) && !inc.matches(base_name) {
+                        continue;
+                    }
+                }
+
+                let Ok(bytes) = std::fs::read(f) else {
+                    continue;
+                };
+                if bytes.is_empty() || bytes[..bytes.len().min(8192)].contains(&0) {
+                    continue;
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                for (idx, line) in text.lines().enumerate() {
+                    let hit = match re.as_ref() {
+                        Some(re) => re.is_match(line),
+                        None if case_sensitive => line.contains(&pat),
+                        None => line.to_lowercase().contains(&pat_lower),
+                    };
+                    if !hit {
+                        continue;
+                    }
+                    let Ok(mut guard) = hits.lock() else { break };
+                    if guard.len() >= max_hits {
+                        break;
+                    }
+                    guard.push(GrepHit {
+                        path: rel.clone(),
+                        line: idx + 1,
+                        text: line.chars().take(240).collect(),
+                    });
+                }
+            });
         }
-    }
-    Ok(hits)
+    });
+
+    let mut out = hits.into_inner().unwrap_or_default();
+    // Paralel toplama sırası belirsizdir; deterministik çıktı için sırala.
+    out.sort_by(|a, b| a.path.cmp(&b.path).then(a.line.cmp(&b.line)));
+    Ok(out)
 }
 
 const MAX_GLOB_HITS: usize = 100;
@@ -1245,13 +1514,16 @@ fn glob_files_blocking(
 }
 
 /// Faz 9 (P9.1) — repo haritası: workspace'teki dosyaların **göreli** yolları.
-/// `walk` ile aynı filtreleri kullanır (bloklu dizinler, secret dosyalar, 256KB üstü).
+/// `workspace_index` ile aynı filtreleri kullanır (bloklu dizinler, secret
+/// dosyalar, `.gitignore` ve 1MB üstü dosyalar).
 #[derive(Debug, Serialize)]
 pub struct TreeEntry {
     /// Workspace-relative yol (ör. `src/lib/engine/agent.ts`).
     pub path: String,
     /// Dosya boyutu (bayt) — 0 ise bilinmiyor.
     pub size: u64,
+    /// Son değişiklik zamanı (Unix saniye) — repo bağlamı önbellek imzası için.
+    pub mtime: u64,
 }
 
 #[tauri::command]
@@ -1260,28 +1532,20 @@ pub async fn list_tree(root: String, max_entries: Option<usize>) -> Result<Vec<T
 }
 
 fn list_tree_blocking(root: String, max_entries: Option<usize>) -> Result<Vec<TreeEntry>, String> {
-    let base = canonical_root(&root)?;
-    let mut files: Vec<PathBuf> = Vec::new();
-    walk(&base, &mut files);
     let max = max_entries.unwrap_or(400).clamp(1, 5000);
-    let mut out: Vec<TreeEntry> = Vec::new();
-    for p in files {
+    // Faz 1: grep ile aynı indeks (tek yürüyüş, notify ile tazelenir).
+    let files = workspace_index::snapshot(&root)?;
+    let mut out: Vec<TreeEntry> = Vec::with_capacity(files.len().min(max));
+    for e in files.iter() {
         if out.len() >= max {
             break;
         }
-        let rel = p
-            .strip_prefix(&base)
-            .map(|r| r.to_string_lossy().to_string())
-            .unwrap_or_default()
-            // Windows'da `\` ayırıcısı göreli yolu bozar (UI `/` bekliyor).
-            .replace('\\', "/");
-        if rel.is_empty() {
-            continue;
-        }
-        let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-        out.push(TreeEntry { path: rel, size });
+        out.push(TreeEntry {
+            path: e.path.clone(),
+            size: e.size,
+            mtime: e.mtime,
+        });
     }
-    out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
 }
 
@@ -1832,6 +2096,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn read_files_batch_hatayi_izole_eder_ve_limit_uygular() {
+        let kok = benzersiz_tmp("batch-read");
+        std::fs::write(kok.join("a.txt"), "bir\niki\nüç\n").unwrap();
+        std::fs::write(kok.join("b.txt"), "dört\n").unwrap();
+        let r = kok.to_str().unwrap().to_string();
+
+        let out = read_files_batch(
+            r.clone(),
+            vec![
+                BatchReadRequest {
+                    path: "a.txt".into(),
+                    limit: Some(2),
+                    offset: None,
+                    column: None,
+                },
+                BatchReadRequest {
+                    path: "yok.txt".into(),
+                    limit: None,
+                    offset: None,
+                    column: None,
+                },
+                BatchReadRequest {
+                    path: "b.txt".into(),
+                    limit: None,
+                    offset: None,
+                    column: None,
+                },
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].path, "a.txt");
+        assert!(out[0].error.is_none());
+        let page = out[0].page.as_ref().unwrap();
+        assert_eq!(page.content, "bir\niki");
+        assert!(page.truncated);
+        assert_eq!(page.next_offset, Some(3));
+        // Tek dosya hatası diğerlerini düşürmez.
+        assert!(out[1].error.as_ref().unwrap().contains("bulunamadı"));
+        assert!(out[1].page.is_none());
+        assert_eq!(out[2].page.as_ref().unwrap().content, "dört\n");
+
+        // max_files üst sınırı uygular.
+        let limited = read_files_batch(
+            r,
+            (0..5)
+                .map(|i| BatchReadRequest {
+                    path: format!("a{}.txt", i),
+                    limit: None,
+                    offset: None,
+                    column: None,
+                })
+                .collect(),
+            Some(2),
+        )
+        .await
+        .unwrap();
+        assert_eq!(limited.len(), 2);
+        let _ = std::fs::remove_dir_all(&kok);
+    }
+
+    #[tokio::test]
     async fn faz9_liste_agaci_goreli_yol_verir() {
         let kok = benzersiz_tmp("tree");
         std::fs::write(kok.join("a.ts"), "x").unwrap();
@@ -2077,11 +2405,17 @@ mod tests {
                 .is_err_and(|e| e.contains("yasaklı dizin"))
         );
         // Grep/glob/liste de reddedilir.
-        assert!(
-            grep_files(r.clone(), "token".to_string(), Some(".git".into()), None)
-                .await
-                .is_err()
-        );
+        assert!(grep_files(
+            r.clone(),
+            "token".to_string(),
+            Some(".git".into()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .is_err());
         assert!(list_dir(r.clone(), ".git".to_string()).await.is_err());
         // Yazma: `.git` altına yama yazılamaz.
         assert!(apply_patch(
@@ -2396,17 +2730,98 @@ mod tests {
         let r = kok.to_str().unwrap().to_string();
         std::fs::write(kok.join("a.txt"), "foo bar\nfoo123\nbaz\n").unwrap();
         // Literal: nokta normal karakter.
-        let lit = grep_files(r.clone(), "foo.".to_string(), None, None)
+        let lit = grep_files(r.clone(), "foo.".to_string(), None, None, None, None, None)
             .await
             .unwrap();
         assert!(lit.is_empty());
         // Regex: `foo.` eşleşir, geçersiz regex Türkçe hata verir.
-        let re = grep_files(r.clone(), "foo.".to_string(), None, Some(true))
-            .await
-            .unwrap();
+        let re = grep_files(
+            r.clone(),
+            "foo.".to_string(),
+            None,
+            Some(true),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(re.len(), 2);
-        let bad = grep_files(r, "(".to_string(), None, Some(true)).await;
+        let bad = grep_files(r, "(".to_string(), None, Some(true), None, None, None).await;
         assert!(bad.is_err_and(|e| e.contains("geçersiz regex")));
+        let _ = std::fs::remove_dir_all(&kok);
+    }
+
+    #[tokio::test]
+    async fn grep_gitignore_include_case_and_limit() {
+        let kok = benzersiz_tmp("kok_grep_ignore");
+        let r = kok.to_str().unwrap().to_string();
+        std::fs::create_dir_all(kok.join("src")).unwrap();
+        std::fs::create_dir_all(kok.join("ignored")).unwrap();
+        std::fs::write(kok.join(".gitignore"), "ignored/\n").unwrap();
+        std::fs::write(kok.join("src/a.ts"), "Needle one\n").unwrap();
+        std::fs::write(kok.join("src/b.js"), "needle two\n").unwrap();
+        std::fs::write(kok.join("ignored/c.ts"), "needle three\n").unwrap();
+
+        // .gitignore: ignored/ taranmaz.
+        let all = grep_files(
+            r.clone(),
+            "needle".to_string(),
+            None,
+            None,
+            None,
+            Some(false),
+            None,
+        )
+        .await
+        .unwrap();
+        let paths: Vec<&str> = all.iter().map(|h| h.path.as_str()).collect();
+        assert!(paths.contains(&"src/a.ts"), "paths: {paths:?}");
+        assert!(paths.contains(&"src/b.js"), "paths: {paths:?}");
+        assert!(!paths.iter().any(|p| p.starts_with("ignored/")));
+
+        // include: yalnızca *.ts.
+        let ts = grep_files(
+            r.clone(),
+            "needle".to_string(),
+            Some("src".into()),
+            None,
+            Some("*.ts".to_string()),
+            Some(false),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ts.len(), 1);
+        assert_eq!(ts[0].path, "src/a.ts");
+
+        // Varsayılan büyük/küçük harf duyarlı: yalnızca "Needle".
+        let cs = grep_files(
+            r.clone(),
+            "Needle".to_string(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(cs.len(), 1);
+
+        // limit eşleşme sayısını kısıtlar.
+        let limited = grep_files(
+            r,
+            "needle".to_string(),
+            None,
+            None,
+            None,
+            Some(false),
+            Some(1),
+        )
+        .await
+        .unwrap();
+        assert_eq!(limited.len(), 1);
         let _ = std::fs::remove_dir_all(&kok);
     }
 
@@ -2560,13 +2975,31 @@ mod tests {
             .await
             .unwrap();
         assert!(page.truncated);
-        assert_eq!(page.next_offset, None);
-        assert_eq!(page.next_column, None);
+        // Tek uzun satır artık devam imleci üretir: aynı satır 65536. sütundan
+        // (emoji'nin başlangıcı) okunmaya devam eder.
+        assert_eq!(page.next_offset, Some(1));
+        assert_eq!(page.next_column, Some(MAX_READ_BYTES));
         assert_eq!(page.total_lines, Some(2));
         assert!(!page.artifact);
         assert_eq!(page.content, prefix);
-        assert!(page.content.len() <= MAX_READ_BYTES as usize);
+        assert!(page.content.len() <= MAX_READ_BYTES);
         assert!(!page.content.contains('\u{fffd}'));
+
+        // Byte-limited sayfadan sütun devamı ile kalan kısım okunur.
+        let continued = read_file(
+            root.clone(),
+            "unicode.txt".to_string(),
+            Some(10),
+            page.next_offset,
+            page.next_column,
+        )
+        .await
+        .unwrap();
+        assert_eq!(continued.content, "😀tail\nsecond\n");
+        assert!(!continued.truncated);
+        assert_eq!(continued.next_offset, None);
+        assert_eq!(continued.next_column, None);
+        assert_eq!(continued.total_lines, Some(2));
 
         // Byte-limited sayfa devam imleci üretmese de offset hâlâ çalışır.
         let second = read_file(

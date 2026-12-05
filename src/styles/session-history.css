@@ -138,6 +138,21 @@
   color: var(--text-secondary);
 }
 
+/* Kapsam rozeti — karar 1a: sohbetin hangi klasörde olduğu görünür kalır. */
+.history-tag.scope.in {
+  opacity: 0.7;
+}
+.history-tag.scope.out {
+  border-color: var(--col-warn);
+  color: var(--col-warn);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
 .history-preview {
   overflow: hidden;
   font-size: 11px;

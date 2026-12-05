@@ -14,7 +14,9 @@ import { supportsTools } from '../lib/engine/providers';
 import { createId, useSessionStore } from '../store/session';
 import { useAgentActivityStore, type AgentActivityPatch } from '../store/agentActivity';
 import { useSettingsStore } from '../store/settings';
-import { useWorkspaceStore } from '../store/workspace';
+import { deriveApprovalMode, useWorkspaceStore } from '../store/workspace';
+import { labelOfRoot } from '../lib/workspace';
+import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
 import { apiKeyFor, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
@@ -562,6 +564,11 @@ export function useAgent() {
       if (!ws.root) {
         return t('agent.noWorkspace');
       }
+      // Kapsam kapısı: başka klasöre ait bir sohbet açık klasörde çalıştırılmaz
+      // (araçlar yanlış kökte çalışırdı). Klasörsüz eski sohbetler serbest.
+      if (sessionScopeBlockReason(session, ws.root)) {
+        return t('agent.scopeMismatch', { path: scopeOfSession(session) });
+      }
       if (settings.activeEndpointId) {
         return t('agent.errCustomEndpoint');
       }
@@ -926,6 +933,13 @@ export function useAgent() {
       /** Onay sonrası devam eden turda retry göstergesini temizler. */
       onRetry?: (info: RetryInfo | null) => void,
     ): Promise<string | null> => {
+      // Savunma: onay, oturumun kendi kapsamı açık klasörle uyuşmuyorsa
+      // uygulanmaz (run canlı kökü kullanıyor olabilir). Onay kuyrukta kalır;
+      // kullanıcı klasöre geri dönünce karar verebilir.
+      const pendingSession = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
+      if (sessionScopeBlockReason(pendingSession, useWorkspaceStore.getState().root)) {
+        return t('agent.scopeMismatch', { path: scopeOfSession(pendingSession) });
+      }
       const active = activeRuns.get(sessionId);
       if (!active) {
         // Bellekte run yok; varsa görünen aktivite başka bir run'a ait olabilir.
@@ -1111,6 +1125,7 @@ export function useAgent() {
       if (!ws.root) return 0;
       const store = useSessionStore.getState;
       let restored = 0;
+      let skipped = 0;
       let approvals: Awaited<ReturnType<typeof listApprovals>> = [];
       try {
         approvals = await listApprovals();
@@ -1129,6 +1144,17 @@ export function useAgent() {
         if (!state || !Array.isArray(state.msgs) || state.msgs.length === 0) continue;
         const sess = store().sessions.find((s) => s.id === a.sessionId);
         if (!sess) continue;
+        // Kapsam uyuşmazlığı: başka klasörde doğmuş bekleyen iş bu klasörde
+        // sürülmez (yanlış kökte yazma riski). İş kuyrukta kalır; kullanıcı
+        // ilgili klasöre dönünce geri yüklenir.
+        if (sessionScopeBlockReason(sess, ws.root)) {
+          skipped += 1;
+          continue;
+        }
+        // Run kökü canlı `ws.root` değil, oturumun kendi kapsamıdır. Klasörsüz
+        // (eski) oturumlar mevcut açık kökle çalışmaya devam eder.
+        const sessionScope = scopeOfSession(sess);
+        const runRoot = sessionScope || ws.root;
         const providerName: Provider = sess.provider ?? settings.currentProvider;
         const model = sess.model || settings.currentModel;
         const apiKey = apiKeyFor(providerName, settings.apiKeys);
@@ -1140,7 +1166,7 @@ export function useAgent() {
           configureMcp({
             servers: settings.mcpServers,
             secrets: settings.mcpSecrets,
-            root: ws.root,
+            root: runRoot,
             timeoutMs: settings.mcpTimeoutMs,
           });
           extraTools = await mcpToolsForAgent();
@@ -1212,10 +1238,10 @@ export function useAgent() {
               useSessionStore.getState().sessions.find((s) => s.id === a.sessionId)?.messages ?? [],
             ),
             systemPrompt:
-              `${sess.systemPrompt || settings.systemPrompt || ''}\n${getModePrompt(restoreMode)}\n[workspace:${ws.label || ws.root}]`.trim() ||
+              `${sess.systemPrompt || settings.systemPrompt || ''}\n${getModePrompt(restoreMode)}\n[workspace:${labelOfRoot(runRoot)}]`.trim() ||
               undefined,
-            workspaceRoot: ws.root,
-            approvalMode: ws.approvalMode,
+            workspaceRoot: runRoot,
+            approvalMode: deriveApprovalMode(ws.approvalModeByScope ?? {}, runRoot),
             params: settings.modelParams[model],
             registry: resolveModels(settings.customModels),
             extraTools,
@@ -1257,9 +1283,17 @@ export function useAgent() {
         restored += 1;
         logInfo('agent.run.restored', { sessionId: a.sessionId, provider: providerName, model });
       }
+      if (skipped > 0) {
+        // Tek satır bilgi: iş kaybolmadı, yalnız bu klasörde sürülmedi.
+        const activeId = useSessionStore.getState().activeSessionId;
+        if (activeId) {
+          onNoticeFor?.(activeId, t('agent.restoreSkipped', { count: skipped }));
+        }
+        logInfo('agent.run.restore.skipped', { count: skipped, scope: ws.root });
+      }
       return restored;
     },
-    [],
+    [t],
   );
 
   return { sendAgent, resolvePending, restorePendingRuns, abort };

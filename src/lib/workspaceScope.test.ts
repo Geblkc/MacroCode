@@ -11,6 +11,8 @@ import {
   sameScope,
   scopeKey,
   scopeOfSession,
+  scopeSwitchBlock,
+  sessionScopeBlockReason,
 } from './workspaceScope';
 
 /** Test oturumu — görünen alanlar dışında tam `Session` (tip güvenli). */
@@ -218,5 +220,43 @@ describe('countOutsideScope — "başka klasörde N sohbet" ipucu', () => {
   it('klasörsüz kovada diğer kapsamların tamamını sayar', () => {
     // '' kovasında yalnız 'genel' var → dışarıda 3 arşivsiz oturum.
     expect(countOutsideScope(list, '')).toBe(3);
+  });
+});
+
+describe('sessionScopeBlockReason — çalıştırma kapısı', () => {
+  it('aynı kapsamdaki oturum çalışabilir', () => {
+    expect(sessionScopeBlockReason(session({ id: 'a', workspace: '/p/a/' }), '/p/a')).toBeNull();
+  });
+
+  it('başka kapsamdaki oturum çalıştırılmaz', () => {
+    expect(sessionScopeBlockReason(session({ id: 'b', workspace: '/p/b' }), '/p/a')).toBe(
+      'mismatch',
+    );
+  });
+
+  it('klasörsüz (eski) sohbetler engellenmez', () => {
+    expect(sessionScopeBlockReason(session({ id: 'genel' }), '/p/a')).toBeNull();
+    expect(sessionScopeBlockReason(null, '/p/a')).toBeNull();
+  });
+
+  it('Windows sürücü harfi farkını uyuşmazlık saymaz', () => {
+    expect(
+      sessionScopeBlockReason(session({ id: 'w', workspace: 'C:/Proje' }), 'c:/proje'),
+    ).toBeNull();
+  });
+});
+
+describe('scopeSwitchBlock — karar 3 geçiş kilidi', () => {
+  it('bekleyen onay varsa önce onu bildirir', () => {
+    expect(scopeSwitchBlock({ streaming: true, pendingApprovals: 2 })).toBe('pending');
+    expect(scopeSwitchBlock({ streaming: false, pendingApprovals: 1 })).toBe('pending');
+  });
+
+  it('yalnız akış varsa streaming döner', () => {
+    expect(scopeSwitchBlock({ streaming: true, pendingApprovals: 0 })).toBe('streaming');
+  });
+
+  it('meşguliyet yoksa geçiş serbesttir', () => {
+    expect(scopeSwitchBlock({ streaming: false, pendingApprovals: 0 })).toBeNull();
   });
 });

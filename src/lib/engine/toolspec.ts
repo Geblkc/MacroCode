@@ -13,17 +13,17 @@ export const CORE_TOOLS: ToolDefinition[] = [
   {
     name: 'read_file',
     description:
-      'Read a file inside the project. Cannot leave the workspace root. Use offset+limit for large files. Managed tool-output artifacts at .macrocode/tool-outputs/<file>.log may also be read and paginated; other .macrocode files remain inaccessible. For an artifact continuation inside a long line, use the returned next_offset and next_column values.',
+      'Read a file inside the project. Cannot leave the workspace root. Pages are limited to 2000 lines and 64 KiB; use offset+limit for large files. Returns next_offset/next_column for continuation (next_column continues a single very long line). Managed tool-output artifacts at .macrocode/tool-outputs/<file>.log may also be read and paginated; other .macrocode files remain inaccessible.',
     parameters: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Workspace-relative file path' },
-        limit: { type: 'number', description: 'Max lines (default 200)' },
+        limit: { type: 'number', description: 'Max lines per page (default 2000, max 2000)' },
         offset: { type: 'number', description: 'Start line, 1-based (paginate for large files)' },
         column: {
           type: 'number',
           description:
-            'Start character column within the offset line, 1-based (artifact continuation)',
+            'Start character column within the offset line, 1-based (continue a long line)',
         },
       },
       required: ['path'],
@@ -44,13 +44,25 @@ export const CORE_TOOLS: ToolDefinition[] = [
   {
     name: 'grep',
     description:
-      'Search for text in the project. Use regex:true for a regular expression, otherwise literal.',
+      'Search file contents in the project. Respects .gitignore/.ignore. Use regex:true for a regular expression, otherwise literal text. Narrow with path/include/caseSensitive/limit.',
     parameters: {
       type: 'object',
       properties: {
         pattern: { type: 'string' },
         path: { type: 'string', description: 'Subdirectory (empty = root)' },
         regex: { type: 'boolean', description: 'true means the pattern is a regex' },
+        include: {
+          type: 'string',
+          description: 'Glob filter for file paths, e.g. *.ts or src/**/*.ts',
+        },
+        caseSensitive: {
+          type: 'boolean',
+          description: 'Case-sensitive match (default true)',
+        },
+        limit: {
+          type: 'number',
+          description: 'Max matching lines (default 100, max 2000)',
+        },
       },
       required: ['pattern'],
       additionalProperties: false,
@@ -66,6 +78,72 @@ export const CORE_TOOLS: ToolDefinition[] = [
         path: { type: 'string', description: 'Subdirectory (empty = root)' },
       },
       required: ['pattern'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lsp_diagnostics',
+    description:
+      'Get compiler/language-server diagnostics (errors, warnings) for one file. ' +
+      'The matching language server is started on demand; if it is not installed the result explains how to install it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Workspace-relative file path' },
+        waitMs: {
+          type: 'number',
+          description: 'Max wait for fresh diagnostics (default 5000, max 30000)',
+        },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lsp_definition',
+    description:
+      'Go to definition: find where the symbol at a 1-based line/column is defined (language server).',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Workspace-relative file path' },
+        line: { type: 'number', description: '1-based line' },
+        column: { type: 'number', description: '1-based character column' },
+      },
+      required: ['path', 'line', 'column'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lsp_references',
+    description: 'Find all references to the symbol at a 1-based line/column (language server).',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Workspace-relative file path' },
+        line: { type: 'number', description: '1-based line' },
+        column: { type: 'number', description: '1-based character column' },
+        includeDeclaration: {
+          type: 'boolean',
+          description: 'Include the declaration itself (default true)',
+        },
+      },
+      required: ['path', 'line', 'column'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lsp_hover',
+    description:
+      'Get type/documentation information for the symbol at a 1-based line/column (language server).',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Workspace-relative file path' },
+        line: { type: 'number', description: '1-based line' },
+        column: { type: 'number', description: '1-based character column' },
+      },
+      required: ['path', 'line', 'column'],
       additionalProperties: false,
     },
   },

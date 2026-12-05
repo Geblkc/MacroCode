@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSessionArchived, useSessionStore } from '../store/session';
-import { useSessionSummaries, type SessionSummary } from '../store/sessionSummaries';
+import { useSessionSummaries, countOutside, type SessionSummary } from '../store/sessionSummaries';
 import { useSettingsStore, clampSidebarWidth } from '../store/settings';
+import { useWorkspaceStore } from '../store/workspace';
 import { getModel } from '../lib/providers';
 import { showToast } from '../lib/toast';
 import { useT } from '../lib/i18n';
@@ -122,12 +123,20 @@ function Sidebar({
   const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const setSidebarWidth = useSettingsStore((s) => s.setSidebarWidth);
   const setSidebarCollapsed = useSettingsStore((s) => s.setSidebarCollapsed);
+  const wsRoot = useWorkspaceStore((s) => s.root);
+  const wsLabel = useWorkspaceStore((s) => s.label);
   const [query, setQuery] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const resizeRef = useRef<{ startX: number; startW: number } | null>(null);
 
   // Arşivlenmiş oturumlar sidebar'da gösterilmez; Oturum geçmişinde durur.
   const activeSessions = useMemo(() => sessions.filter((s) => !isSessionArchived(s)), [sessions]);
+
+  /** Karar 1a: kapsam dışındaki sohbetler GİZLENMEZ, yalnız ipucu verilir. */
+  const outsideCount = useMemo(
+    () => countOutside(activeSessions, wsRoot),
+    [activeSessions, wsRoot],
+  );
 
   // ── Faz 3: satır içi yeniden adlandırma (çift tık veya kalem butonu) ──
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -246,6 +255,34 @@ function Sidebar({
             autoComplete="off"
           />
         </div>
+      </div>
+
+      {/* Kapsam çipi: sohbetlerin hangi klasöre bağlı olduğunu gösterir. */}
+      <div className="side-scope" data-scope={wsRoot ? 'root' : 'general'}>
+        <span
+          className="side-scope-chip"
+          title={
+            wsRoot
+              ? t('scope.chip.title', { label: wsLabel || wsRoot })
+              : t('scope.chip.generalTitle')
+          }
+        >
+          <Icon name="folder" size="sm" />
+          <span className="side-scope-label">
+            {wsRoot ? wsLabel || wsRoot : t('scope.chip.general')}
+          </span>
+        </span>
+        {outsideCount > 0 ? (
+          <button
+            type="button"
+            className="side-scope-other"
+            title={t('scope.otherHintTitle')}
+            aria-label={t('scope.otherHintTitle')}
+            onClick={onOpenHistory}
+          >
+            {t('scope.otherHint', { count: outsideCount })}
+          </button>
+        ) : null}
       </div>
 
       <div className="side-list">

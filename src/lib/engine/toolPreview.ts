@@ -37,7 +37,15 @@ export function toolTarget(name: string, args: Record<string, unknown> | undefin
     case 'write_file':
     case 'edit_file':
     case 'propose_patch':
-      return clamp(str(a, 'path'));
+    case 'lsp_diagnostics':
+    case 'lsp_definition':
+    case 'lsp_references':
+    case 'lsp_hover': {
+      const path = str(a, 'path');
+      const line = typeof a.line === 'number' ? `:${a.line}` : '';
+      const col = typeof a.column === 'number' ? `:${a.column}` : '';
+      return clamp(`${path}${line}${col}`);
+    }
     case 'list_dir':
       return clamp(str(a, 'path') || '.');
     case 'grep': {

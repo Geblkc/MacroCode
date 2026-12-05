@@ -34,7 +34,16 @@ async function runAgentCompat(
 
 describe('Faz F — agent loop', () => {
   it('salt-okunur okumalar paralel hattan, yazma/exec sıralı yoldan geçer', () => {
-    for (const name of ['read_file', 'list_dir', 'grep', 'glob']) {
+    for (const name of [
+      'read_file',
+      'list_dir',
+      'grep',
+      'glob',
+      'lsp_diagnostics',
+      'lsp_definition',
+      'lsp_references',
+      'lsp_hover',
+    ]) {
       expect(PARALLEL_READ_TOOLS.has(name)).toBe(true);
     }
     for (const name of [

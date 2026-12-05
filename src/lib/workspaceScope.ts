@@ -148,6 +148,53 @@ export function pickActiveForScope(
 }
 
 /**
+ * Bir oturumun çalıştırılması için kapsam kapısı.
+ *
+ * Oturum kendi kapsamına damgalanmıştır; açık klasör farklıysa o sohbetin
+ * araçları **yanlış klasörde** çalışırdı (`workspaceRoot` canlı kökten gelir).
+ * Bu yüzden çalıştırma reddedilir ve kullanıcı bilgilendirilir (karar 1a:
+ * sohbet gizlenmez, yalnız çalıştırılmaz — geçmişten taşınabilir).
+ *
+ * Klasörsüz (eski) sohbetler **engellenmez**: kapsamları boş olduğu için
+ * "yanlış klasör" iddiası kurulamaz; mevcut davranış korunur.
+ */
+export function sessionScopeBlockReason(
+  session: { workspace?: string } | null | undefined,
+  activeScope: string,
+): 'mismatch' | null {
+  const s = scopeOfSession(session);
+  if (!s) return null;
+  return sameScope(s, activeScope) ? null : 'mismatch';
+}
+
+/** Kapsam geçişini engelleyen durum. */
+export type ScopeSwitchBlock = 'pending' | 'streaming';
+
+export interface ScopeSwitchState {
+  /** Herhangi bir oturumda agent/akış çalışıyor mu? */
+  streaming: boolean;
+  /** Yanıt bekleyen onay sayısı (tüm oturumlar). */
+  pendingApprovals: number;
+}
+
+/**
+ * **Karar 3** — kapsam geçiş kilidi (SAF).
+ *
+ * Çalışan bir iş varken klasör değiştirmek, o işin kökünü ayağının altından
+ * çeker: yamalar yeni klasöre yazılır, onay kartı yanlış projeye uygulanır.
+ * Bu yüzden geçiş reddedilir; kullanıcı önce durdurur/yanıtlar.
+ *
+ * Sıra bilinçli olarak `pending` → `streaming`: onay bekleyen bir iş aynı
+ * zamanda "akıyor" göründüğü için kullanıcıya en eyleme dönük engel önce
+ * adlandırılır.
+ */
+export function scopeSwitchBlock(state: ScopeSwitchState): ScopeSwitchBlock | null {
+  if (state.pendingApprovals > 0) return 'pending';
+  if (state.streaming) return 'streaming';
+  return null;
+}
+
+/**
  * Verilen kapsamın **dışında** kalan arşivsiz oturum sayısı.
  *
  * Sidebar'daki "N sohbet başka klasörde" ipucunu besler: kullanıcı sohbetin

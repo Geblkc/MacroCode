@@ -36,6 +36,7 @@ import { compactionLimitFor } from './lib/engine/tokens';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
+import { sameScope, scopeSwitchBlock } from './lib/workspaceScope';
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
 import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
@@ -458,6 +459,21 @@ export default function App() {
         pushExtra(sessionId, { type: 'err', content: t(check.key) });
         return;
       }
+      // Karar 3: çalışan iş veya bekleyen onay varken kapsam değiştirilmez.
+      // Aynı klasörün yeniden uygulanması gerçek bir geçiş değildir → serbest.
+      if (!sameScope(check.root, useWorkspaceStore.getState().root)) {
+        const streaming = Object.values(useSessionStore.getState().streamingSessions).some(
+          (v) => v === true,
+        );
+        const pendingApprovals = Object.values(pendingBySession).reduce(
+          (n, list) => n + (list?.length ?? 0),
+          0,
+        );
+        if (scopeSwitchBlock({ streaming, pendingApprovals })) {
+          pushExtra(sessionId, { type: 'warn', content: t('workspace.switchBlocked') });
+          return;
+        }
+      }
       // Varlık kontrolü: Rust jail list_dir üzerinden (olmayan / dosya → hata).
       const exists = await checkRootExists(check.root);
       if (!exists) {
@@ -468,12 +484,15 @@ export default function App() {
         return;
       }
       useWorkspaceStore.getState().setWorkspace(check.root, check.label);
+      // Kapsam geçişi: o klasörün son aktif oturumuna dönülür (varsa).
+      // Oturum oluşturulmaz — kullanıcı isterse "Yeni oturum" açar.
+      useSessionStore.getState().activateScope(check.root);
       pushExtra(sessionId, {
         type: 'sys',
         content: t('commands.workspaceSet', { label: check.label, path: check.root }),
       });
     },
-    [t, pushExtra],
+    [t, pushExtra, pendingBySession],
   );
 
   const runRootCommand = useCallback(

@@ -74,8 +74,8 @@ export async function toolReadFile(root: string, call: ToolCall): Promise<string
   const limitRaw = call.args.limit;
   const limit =
     typeof limitRaw === 'number' && Number.isFinite(limitRaw)
-      ? Math.min(1_000, Math.max(1, Math.floor(limitRaw)))
-      : 200;
+      ? Math.min(2_000, Math.max(1, Math.floor(limitRaw)))
+      : 2_000;
   const offsetRaw = call.args.offset;
   const offset =
     typeof offsetRaw === 'number' && Number.isFinite(offsetRaw)
@@ -103,11 +103,21 @@ export async function toolGrep(root: string, call: ToolCall): Promise<string> {
   if (!pattern) throw new Error('pattern gerekli');
   const path = strArg(call.args, 'path', '');
   const regex = call.args.regex === true;
+  const include = strArg(call.args, 'include', '');
+  const caseSensitive = call.args.caseSensitive !== false;
+  const limitRaw = call.args.limit;
+  const limit =
+    typeof limitRaw === 'number' && Number.isFinite(limitRaw)
+      ? Math.min(2_000, Math.max(1, Math.floor(limitRaw)))
+      : null;
   const hits = await invokeRust<Array<{ path: string; line: number; text: string }>>('grep_files', {
     root,
     pattern,
     path: path || null,
     ...(regex ? { regex: true } : {}),
+    ...(include ? { include } : {}),
+    ...(caseSensitive === false ? { caseSensitive: false } : {}),
+    ...(limit !== null ? { limit } : {}),
   });
   if (hits.length === 0) return t('tool.noMatch');
   return hits.map((h) => `${h.path}:${h.line}: ${h.text}`).join('\n');

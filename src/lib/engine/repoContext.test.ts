@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { buildMapText, composeProjectBlock, type TreeEntry } from './repoContext';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...(args as [string])),
+}));
+
+import { buildMapText, composeProjectBlock, readFilesBatch, type TreeEntry } from './repoContext';
 
 describe('Faz 9 — repo bağlamı (harita + anahtar dosyalar + hafıza)', () => {
   it('harita dosyaları öncelik sırasına göre listeler', () => {
@@ -62,5 +69,37 @@ describe('Faz 9 — repo bağlamı (harita + anahtar dosyalar + hafıza)', () =>
   it('TreeEntry tipi beklenen alanları taşır', () => {
     const e: TreeEntry = { path: 'src/a.ts', size: 12 };
     expect(e.path).toBe('src/a.ts');
+  });
+});
+
+describe('Faz 1 — batch okuma IPC', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('birden çok dosyayı tek invoke ile ister', async () => {
+    invokeMock.mockResolvedValue([
+      { path: 'AGENTS.md', page: { content: 'kurallar', truncated: false } },
+      { path: 'README.md', error: 'bulunamadı', page: null },
+    ]);
+    const files = [
+      { path: 'AGENTS.md', limit: 150 },
+      { path: 'README.md', limit: 80 },
+    ];
+    const out = await readFilesBatch('/tmp', files);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith('read_files_batch', { root: '/tmp', files });
+    expect(out[0].page?.content).toBe('kurallar');
+    expect(out[1].error).toBe('bulunamadı');
+  });
+
+  it('boş liste için IPC yapmaz', async () => {
+    await expect(readFilesBatch('/tmp', [])).resolves.toEqual([]);
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 });

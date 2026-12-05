@@ -7,10 +7,11 @@ use commands::{
     exec_cmd, exec_cmd_stream, get_api_key, get_app_paths, git_branches, git_commit, git_detect,
     git_diff, git_discard, git_fetch, git_init, git_log, git_pull, git_push, git_remotes, git_show,
     git_stage, git_status, git_switch, git_unstage, glob_files, grep_files, has_any_key, key_hint,
-    key_status, list_dir, list_snapshots, list_tree, mcp_kill, mcp_read, mcp_spawn, mcp_write,
-    memory_append, memory_read, proxy_abort, proxy_fetch, read_file, read_file_full,
+    key_status, list_dir, list_snapshots, list_tree, lsp_definition, lsp_diagnostics, lsp_hover,
+    lsp_references, lsp_status, lsp_stop, mcp_kill, mcp_read, mcp_spawn, mcp_write, memory_append,
+    memory_read, proxy_abort, proxy_fetch, read_file, read_file_full, read_files_batch,
     restore_snapshot, set_api_key, store_tool_output, stream_anthropic, undo_patch, update_support,
-    write_file, ExecState, McpState, ProxyState,
+    write_file, ExecState, LspState, McpState, ProxyState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -19,6 +20,7 @@ pub fn run() {
         .manage(McpState::default())
         .manage(ProxyState::default())
         .manage(ExecState::default())
+        .manage(LspState::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -80,9 +82,16 @@ pub fn run() {
             memory_append,
             read_file,
             read_file_full,
+            read_files_batch,
             store_tool_output,
             grep_files,
             glob_files,
+            lsp_status,
+            lsp_diagnostics,
+            lsp_definition,
+            lsp_references,
+            lsp_hover,
+            lsp_stop,
             apply_patch,
             undo_patch,
             create_snapshot,
@@ -121,6 +130,9 @@ pub fn run() {
             // Faz 5: asılı MCP sunucusu kalmasın — pencere kapanışında child'ları öldür.
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 if let Some(state) = window.try_state::<McpState>() {
+                    state.kill_all();
+                }
+                if let Some(state) = window.try_state::<LspState>() {
                     state.kill_all();
                 }
             }

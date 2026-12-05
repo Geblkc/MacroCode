@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Session } from '../types';
 import {
   __resetSessionSummaryCache,
+  countOutside,
   selectSessionSummaries,
   summarizeSession,
 } from './sessionSummaries';
@@ -78,8 +79,78 @@ describe('Faz 2 — oturum özeti', () => {
         messages: [{ id: 'm', content: 'x'.repeat(10_000) } as never],
       }),
     );
+    // Alan listesi nöbetçisi: özete yeni alan eklenirse burada bilinçli
+    // olarak güncellenir (yanlışlıkla mesaj içeriği sızmasın).
     expect(Object.keys(out).sort()).toEqual(
-      ['agentMode', 'id', 'messageCount', 'model', 'name', 'updatedAt'].sort(),
+      ['agentMode', 'id', 'messageCount', 'model', 'name', 'updatedAt', 'workspace'].sort(),
     );
+  });
+});
+
+// ── Workspace kapsamı: özet + kapsamlı seçici ───────────────────────────────
+
+describe('Workspace kapsamı — özet ve süzme', () => {
+  beforeEach(() => {
+    __resetSessionSummaryCache();
+  });
+
+  const mk = (id: string, over: Partial<Session> = {}) => session({ id, updatedAt: 1000, ...over });
+
+  it('özet kapsamı normalize ederek taşır (genel kova = "")', () => {
+    expect(summarizeSession(mk('a', { workspace: '/p/a/' })).workspace).toBe('/p/a');
+    expect(summarizeSession(mk('b')).workspace).toBe('');
+    expect(summarizeSession(mk('c', { workspace: 'C:\\X\\' })).workspace).toBe('C:/X');
+  });
+
+  it('kapsam değişimi özeti tazeler (görünen alan)', () => {
+    const a = mk('a', { workspace: '/p/a' });
+    const s1 = summarizeSession(a);
+    const s2 = summarizeSession({ ...a, workspace: '/p/b' });
+    expect(s2).not.toBe(s1);
+    expect(s2.workspace).toBe('/p/b');
+  });
+
+  it('kapsamın farklı yazımı yeni özet üretmez (referans korunur)', () => {
+    const s1 = summarizeSession(mk('a', { workspace: '/p/a' }));
+    const s2 = summarizeSession(mk('a', { workspace: '/p/a/' }));
+    expect(s2).toBe(s1);
+    expect(s2.workspace).toBe('/p/a');
+  });
+
+  it('selectSessionSummaries kapsam verilmeden TÜM oturumları döndürür', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b'), mk('c', { workspace: '/p/b' })];
+    expect(selectSessionSummaries(list).map((s) => s.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('selectSessionSummaries kapsam verilince yalnız o kapsamı döndürür', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b'), mk('c', { workspace: '/p/b' })];
+    expect(selectSessionSummaries(list, '/p/a/').map((s) => s.id)).toEqual(['a']);
+    expect(selectSessionSummaries(list, '').map((s) => s.id)).toEqual(['b']);
+  });
+
+  it('kapsamlı seçici arşivlenmiş oturumları da döndürür (süzme çağıranın işi)', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b', { workspace: '/p/a', deletedAt: 5 })];
+    const out = selectSessionSummaries(list, '/p/a');
+    expect(out.map((s) => s.id)).toEqual(['a', 'b']);
+    expect(out[1].deletedAt).toBe(5);
+  });
+
+  it('countOutside kapsam dışındaki arşivsiz oturumları sayar', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b'), mk('c', { workspace: '/p/b' })];
+    const summaries = selectSessionSummaries(list);
+    expect(countOutside(summaries, '/p/a')).toBe(2);
+    expect(countOutside(summaries, '')).toBe(2);
+    // Arşivlenmiş yabancı oturum sayılmaz.
+    const withArchived = selectSessionSummaries([
+      ...list,
+      mk('d', { workspace: '/p/z', deletedAt: 9 }),
+    ]);
+    expect(countOutside(withArchived, '/p/a')).toBe(2);
+  });
+
+  it('countOutside kapsam yazımı farklı olsa da aynı klasörü saymaz', () => {
+    const summaries = selectSessionSummaries([mk('a', { workspace: '/p/a' })]);
+    expect(countOutside(summaries, '/p/a/')).toBe(0);
+    expect(countOutside(summaries, 'C:/X')).toBe(1);
   });
 });

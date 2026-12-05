@@ -14,6 +14,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import type { AgentMode, Session } from '../types';
 import { useSessionStore } from './session';
+import { filterByScope, scopeKey, scopeOfSession } from '../lib/workspaceScope';
 
 export interface SessionSummary {
   id: string;
@@ -24,6 +25,14 @@ export interface SessionSummary {
   model: string;
   agentMode?: AgentMode;
   messageCount: number;
+  /**
+   * Oturumun workspace kapsamı (`''` = genel kova).
+   *
+   * Özete dahil: Sidebar kapsam rozetini ve "başka klasörde" filtresini
+   * yalnız özetten çizebilsin diye (tam `Session`'a abone olunmaz).
+   * Görünen bir alan olduğu için önbellek anahtarının parçasıdır.
+   */
+  workspace: string;
 }
 
 const MINUTE = 60_000;
@@ -39,6 +48,7 @@ export function summarizeSession(s: Session): SessionSummary {
   const updatedAt = bucket(s.updatedAt);
   const model = s.model || '';
   const messageCount = s.messages.length;
+  const workspace = scopeOfSession(s);
   const prev = cache.get(s.id);
   if (
     prev &&
@@ -47,7 +57,8 @@ export function summarizeSession(s: Session): SessionSummary {
     prev.updatedAt === updatedAt &&
     prev.model === model &&
     prev.agentMode === s.agentMode &&
-    prev.messageCount === messageCount
+    prev.messageCount === messageCount &&
+    prev.workspace === workspace
   ) {
     return prev;
   }
@@ -59,23 +70,56 @@ export function summarizeSession(s: Session): SessionSummary {
     model,
     ...(s.agentMode ? { agentMode: s.agentMode } : {}),
     messageCount,
+    workspace,
   };
   cache.set(s.id, next);
   return next;
 }
 
-export function selectSessionSummaries(sessions: Session[]): SessionSummary[] {
+/**
+ * Oturumları özete çevirir; `scope` verilirse **yalnız o kapsamdakiler**
+ * döner (arşiv durumu korunur — süzme çağırana bırakılır).
+ *
+ * `scope` verilmezse davranış eskisiyle aynıdır (tüm oturumlar, sıra korunur):
+ * geriye dönük uyumlu.
+ */
+export function selectSessionSummaries(sessions: Session[], scope?: string): SessionSummary[] {
   // Silinmiş oturumların önbellek kayıtları birikmesin (nadir, küçük).
   if (cache.size > sessions.length + 64) {
     const live = new Set(sessions.map((s) => s.id));
     for (const id of cache.keys()) if (!live.has(id)) cache.delete(id);
   }
-  return sessions.map(summarizeSession);
+  const source =
+    typeof scope === 'string'
+      ? filterByScope(sessions, scope, { includeArchived: true })
+      : sessions;
+  return source.map(summarizeSession);
 }
 
-/** Sidebar'ın abone olduğu dar seçici. */
-export function useSessionSummaries(): SessionSummary[] {
-  return useSessionStore(useShallow((s) => selectSessionSummaries(s.sessions)));
+/**
+ * Kapsam dışında kalan (arşivsiz) oturum sayısı — Sidebar ipucu için.
+ *
+ * Özetlerden hesaplanır: Sidebar zaten özete abone, ek bir store aboneliği
+ * açılmaz.
+ */
+export function countOutside(summaries: readonly SessionSummary[], scope: string): number {
+  const key = scopeKey(scope);
+  let n = 0;
+  for (const s of summaries) {
+    if (typeof s.deletedAt === 'number') continue;
+    if (scopeKey(s.workspace) !== key) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Sidebar'ın abone olduğu dar seçici.
+ *
+ * `scope` verilmezse tüm özetler döner (Sidebar o zaman kendi rozetini
+ * `summary.workspace` üzerinden çizer ve süzmez; bkz. karar 1a: gizleme yok).
+ */
+export function useSessionSummaries(scope?: string): SessionSummary[] {
+  return useSessionStore(useShallow((s) => selectSessionSummaries(s.sessions, scope)));
 }
 
 /** Test temizliği. */

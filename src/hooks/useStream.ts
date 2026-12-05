@@ -17,6 +17,8 @@ import { getModePrompt } from '../lib/engine/agentModes';
 import { isBlankAssistantMessage } from '../lib/message';
 import { createId, useSessionStore } from '../store/session';
 import { providerNeedsKey, useSettingsStore } from '../store/settings';
+import { useWorkspaceStore } from '../store/workspace';
+import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
 import { compactionLimitFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
 import { applyMemo, memoToPersisted, resolveMemo, setMemo } from '../lib/engine/compactionMemo';
@@ -112,6 +114,11 @@ export function useStream() {
       // Akış kontrolü OTURUM bazlıdır: başka konuşma akıyorsa bu konuşma
       // yine başlatılabilir.
       if (useSessionStore.getState().isStreamingFor(sessionId)) return null;
+      // Kapsam kapısı: başka klasöre ait sohbet açık kapsam dışında çalışmaz.
+      // Klasörsüz (eski) sohbetler engellenmez.
+      if (sessionScopeBlockReason(session, useWorkspaceStore.getState().root)) {
+        return t('agent.scopeMismatch', { path: scopeOfSession(session) });
+      }
       const store = useSessionStore.getState;
       const settings = useSettingsStore.getState();
 

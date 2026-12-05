@@ -20,6 +20,8 @@ import { windowFor } from './tokens';
 export interface TreeEntry {
   path: string;
   size: number;
+  /** Son değişiklik zamanı (Unix saniye); önbellek imzası için. */
+  mtime?: number;
 }
 
 export interface RepoContext {
@@ -75,6 +77,40 @@ export async function readFileSafe(
   } catch {
     return null;
   }
+}
+
+export interface BatchReadRequest {
+  path: string;
+  limit?: number;
+  offset?: number;
+  column?: number;
+}
+
+export interface BatchReadPage {
+  content: string;
+  truncated: boolean;
+  next_offset?: number | null;
+  next_column?: number | null;
+  total_lines?: number | null;
+  artifact?: boolean;
+}
+
+export interface BatchReadResult {
+  path: string;
+  error?: string;
+  page: BatchReadPage | null;
+}
+
+/**
+ * Faz 1 — batch IPC: birden çok dosyayı tek `read_files_batch` çağrısında okur.
+ * Tek dosya hatası batch'i düşürmez; ilgili girdide `error` döner.
+ */
+export async function readFilesBatch(
+  root: string,
+  files: BatchReadRequest[],
+): Promise<BatchReadResult[]> {
+  if (files.length === 0) return [];
+  return invokeRust<BatchReadResult[]>('read_files_batch', { root, files });
 }
 
 /** Kalıcı hafıza (`.macrocode/context.md`) — Rust `memory_read`. */
@@ -145,11 +181,16 @@ interface CacheEntry {
 }
 const cache = new Map<string, CacheEntry>();
 
-function signature(paths: string[]): string {
-  // Dosya listesi imzası: sayı + ilk/son yollar (değişiklik yakalanır).
-  const first = paths[0] ?? '';
-  const last = paths[paths.length - 1] ?? '';
-  return `${paths.length}:${first}:${last}`;
+function signature(entries: TreeEntry[]): string {
+  // Dosya listesi + boyut + mtime imzası: düzenlenen dosya ilk/son sırada
+  // olmasa bile önbellek tazelenir (eski imza yalnızca sayı + uçları görürdü).
+  const first = entries[0]?.path ?? '';
+  const last = entries[entries.length - 1]?.path ?? '';
+  let acc = 0;
+  for (const e of entries) {
+    acc = (Math.imul(acc, 31) + ((e.size | 0) ^ (e.mtime ?? 0))) >>> 0;
+  }
+  return `${entries.length}:${first}:${last}:${acc.toString(16)}`;
 }
 
 /**
@@ -178,15 +219,15 @@ export async function buildRepoContext(
   // bu bir hata değil, sessizce boş geçilir (agent zaten Tauri gerektirir).
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   if (!isTauri) return empty;
-  let paths: string[] = [];
+  let tree: TreeEntry[] = [];
   try {
-    const tree = await listTree(root, 400);
-    paths = tree.map((e) => e.path);
+    tree = await listTree(root, 400);
   } catch (e) {
     empty.error = e instanceof Error ? e.message : String(e);
     return empty;
   }
-  const sig = signature(paths);
+  const paths = tree.map((e) => e.path);
+  const sig = signature(tree);
   const cached = cache.get(root);
   if (cached && cached.sig === sig) {
     return cached.value;
@@ -198,18 +239,27 @@ export async function buildRepoContext(
   const maxChars = opts.maxChars ?? Math.min(8000, Math.floor(ctxWindow * 0.02));
   const map = buildMapText(paths, maxChars);
 
-  // Anahtar dosyalar (bounded — system prompt maliyeti sınırlı).
+  // Faz 1 — anahtar dosyalar tek `read_files_batch` IPC'siyle okunur; kalıcı
+  // notlarla paralel yürür. Batch desteklenmezse (eski backend) boş geçilir.
+  const wanted = KEY_FILES.filter((name) => paths.includes(name));
+  const keyBatch: Promise<BatchReadResult[]> =
+    wanted.length === 0
+      ? Promise.resolve([])
+      : readFilesBatch(
+          root,
+          wanted.map((name) => ({
+            path: name,
+            limit: name === 'README.md' ? 80 : 150,
+          })),
+        ).catch(() => []);
+  const [memoryRaw, batch] = await Promise.all([readMemory(root), keyBatch]);
   const keyFiles: Array<{ path: string; content: string }> = [];
-  for (const name of KEY_FILES) {
-    if (!paths.includes(name)) continue;
-    const content = await readFileSafe(root, name, name === 'README.md' ? 80 : 150);
-    if (content && content.trim()) {
-      keyFiles.push({ path: name, content: content.slice(0, KEY_FILE_MAX_CHARS) });
-    }
+  for (const r of batch) {
+    if (r.error || !r.page || !r.page.content.trim()) continue;
+    keyFiles.push({ path: r.path, content: r.page.content.slice(0, KEY_FILE_MAX_CHARS) });
   }
 
   // Kalıcı notlar: yalnızca **son** kayıtlar (eski notlar bağlamdan düşer).
-  const memoryRaw = await readMemory(root);
   const memory =
     memoryRaw.length > MEMORY_MAX_CHARS ? memoryRaw.slice(-MEMORY_MAX_CHARS) : memoryRaw;
   const text = composeProjectBlock({
