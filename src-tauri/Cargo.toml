@@ -1,6 +1,6 @@
 [package]
 name = "macrocode"
-version = "1.3.1"
+version = "1.3.2"
 description = "MacroCode — AI terminal desktop app"
 authors = ["Gökhan Efe Balıkçı"]
 license = "GPL-2.0-only"
