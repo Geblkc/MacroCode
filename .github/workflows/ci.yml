@@ -11,6 +11,13 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      # Windows runner'ları `core.autocrlf=true` ile gelir; checkout çalışma
+      # ağacını CRLF'ye çevirir ve `prettier --check` (config: endOfLine lf)
+      # her dosyayı biçimsiz sayar. Global config checkout'tan ÖNCE
+      # ayarlanmalı ki satır sonları depodaki gibi (LF) kalsın.
+      - name: Satır sonu dönüşümünü kapat (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - name: Secret taraması
         if: runner.os == 'Linux'
