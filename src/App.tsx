@@ -157,6 +157,8 @@ export default function App() {
   const [clearedBefore, setClearedBefore] = useState<Record<string, number>>({});
   const [pendingBySession, setPendingBySession] = useState<Record<string, PendingApproval[]>>({});
   const bootedRef = useRef(false);
+  /** Açılış yüklemesi (oturumlar/DB) bitti mi — Agent Manager yükleniyor durumu için. */
+  const [booted, setBooted] = useState(false);
   /** Aynı anda birden fazla güncelleme kontrolü/indirmesi çalışmasın. */
   const updateInFlightRef = useRef(false);
   /** Son bulunan güncelleme (`/update ignore` ve `/update open` için). */
@@ -1626,6 +1628,7 @@ export default function App() {
           content: t('errors.dbUnavailable', { message: dbErr.slice(0, 160) }),
         });
       }
+      setBooted(true);
     })();
   }, [pushExtra, reportRetry, restorePendingRuns, t]);
 
@@ -1990,6 +1993,7 @@ export default function App() {
                 useSessionStore.getState().createSession();
                 setView('chat');
               }}
+              loading={!booted}
             />
           ) : (
             <>

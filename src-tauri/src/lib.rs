@@ -54,6 +54,21 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // Linux/Wayland: `decorations: false` pencerelerinde tao, sunucu
+            // taraflı süslemeleri engellemek için `gtk_window_set_titlebar`
+            // çağırır. Pencere görünür oluşturulursa GTK bu çağrıyı
+            // "called on a realized window" uyarısıyla reddeder ve CSD
+            // etkinleşmez. Pencereyi gizli oluşturup burada gösteriyoruz.
+            //
+            // Wayland'de `visible: false` ile açılan pencere kompozitörden
+            // map isteği almadan aktifleşmez; bu durumda başlık çubuğu ve pencere
+            // düğmeleri etkin pencereye gider. Göstermeyi odaklanma ile takip
+            // ederek pencereyi gerçekten öne çıkarıyoruz.
+            if let Some(window) = app.get_webview_window("main") {
+                window.show()?;
+                window.set_focus()?;
+            }
+
             // 0.x → 1.0: düz metin `keys.json` kayıtlarını OS anahtar zincirine taşı.
             // Başarısız kayıtlar dosyada kalır, sonraki açılışta yeniden denenir.
             // Faz 4: D-Bus/Keychain erişimi açılışta UI thread'ini bloklamasın.

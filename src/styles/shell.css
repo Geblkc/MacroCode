@@ -23,6 +23,9 @@
   min-height: 0;
   display: grid;
   grid-template-columns: var(--rail-w) auto minmax(0, 1fr) auto;
+  /* Satır da esnemez: içerik uzasa bile composer görünür kalır. */
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   position: relative;
 }
 
@@ -38,7 +41,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 10px 0;
+  padding: 8px 0 10px;
   background: var(--bg-rail);
   border-right: 1px solid var(--border-subtle);
   z-index: 20;
@@ -53,7 +56,7 @@
   place-items: center;
   border: none;
   background: transparent;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   color: var(--text-tertiary);
   cursor: pointer;
   transition:
@@ -63,7 +66,7 @@
 
 .rail-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-overlay);
+  background: var(--bg-raised);
 }
 
 .rail-btn.active {
@@ -89,9 +92,9 @@
 }
 
 .rail-divider {
-  width: 22px;
+  width: 20px;
   height: 1px;
-  background: var(--border-subtle);
+  background: var(--border-default);
   margin: 6px 0;
   flex-shrink: 0;
 }
@@ -104,8 +107,8 @@
 /* Çalışan ajan noktası */
 .rail-dot {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 8px;
+  right: 8px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -120,11 +123,11 @@
   top: 50%;
   transform: translateY(-50%) translateX(-3px);
   padding: 4px 8px;
-  background: var(--bg-raised);
+  background: var(--bg-overlay);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
   color: var(--text-primary);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -155,13 +158,19 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-4);
+  gap: var(--sp-4);
+  padding: 0 var(--sp-4) 0 var(--sp-5);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
   position: relative;
   z-index: 80;
+}
+
+/* Marka ile pencere eylemleri arasında kalan esnek boşluk. */
+.titlebar-spacer {
+  flex: 1;
+  min-width: var(--sp-3);
 }
 
 .titlebar-left,
@@ -187,52 +196,45 @@
 }
 
 .brand-mark {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   border-radius: 7px;
   display: grid;
   place-items: center;
-  background: radial-gradient(120% 120% at 30% 15%, #18251d, #070a08 70%);
-  border: 1px solid #233129;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
   color: var(--accent);
-  font: 700 12px/1 var(--font-mono);
-  letter-spacing: -1.5px;
+  font: 600 var(--fs-sm) / 1 var(--font-mono);
+  letter-spacing: -0.02em;
   flex-shrink: 0;
-  box-shadow:
-    inset 0 0 12px rgba(0, 230, 118, 0.14),
-    0 0 18px -8px rgba(0, 230, 118, 0.6);
 }
 
 .brand-name {
   font-family: var(--font-ui);
-  font-weight: 620;
+  font-weight: 600;
   font-size: var(--fs-md);
   letter-spacing: -0.01em;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
-.brand-name span {
-  color: var(--text-tertiary);
-  font-weight: 450;
-}
-
-.tb-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border-strong);
+/* Marka ile oturum adı arasındaki ince ayırıcı (metin). */
+.titlebar-sep {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
   flex-shrink: 0;
 }
 
-/* Geçerli oturum adı — marka ile workspace arasında, soluk. */
+/* Geçerli oturum adı — marka ile eylemler arasında, soluk. */
 .titlebar-session {
   font-size: var(--fs-sm);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  max-width: 30ch;
+  max-width: 320px;
 }
 
 .winctl {
@@ -333,23 +335,24 @@
   -webkit-app-region: no-drag;
 }
 
-/* Workspace rozeti — prototip `.workspace-pill` (çerçevesiz, hover'da zemin). */
+/* Workspace rozeti — mockup `.workspace-chip` (çerçeveli, raised zemin). */
 .workspace-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px 0 7px;
-  border: 1px solid transparent;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-secondary);
-  background: transparent;
+  background: var(--bg-raised);
   white-space: nowrap;
   max-width: 260px;
   cursor: pointer;
+  flex-shrink: 0;
   transition:
     background var(--dur-1) var(--ease-out),
     color var(--dur-1) var(--ease-out);
@@ -359,6 +362,37 @@
 .workspace-chip.open {
   background: var(--bg-overlay);
   color: var(--text-primary);
+}
+
+/* Titlebar eylem düğmesi — metinli (Bağlam) veya yalnız ikon. */
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.tb-btn:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+.tb-btn.icon-only {
+  width: 28px;
+  padding: 0;
 }
 
 /* Uzun yol adı taşmasın (prototip: `.workspace-pill b`). */
@@ -448,6 +482,13 @@
 .ws-menu-item:hover {
   background: var(--bg-hover, rgba(255, 255, 255, 0.04));
 }
+
+/* Buton `outline: none` taşıyor; klavye odağını arka planla geri ver. */
+.ws-menu-item:focus-visible {
+  background: var(--bg-hover, rgba(255, 255, 255, 0.04));
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
 .ws-menu-item.danger {
   color: var(--col-err);
 }
@@ -533,6 +574,11 @@
 }
 .model-search::placeholder {
   color: var(--text-tertiary);
+}
+
+/* `outline: none` global halkayı siliyordu → halkayı saran satıra taşı. */
+.model-search-row:focus-within {
+  border-bottom-color: var(--accent);
 }
 
 /* ── Faz 7: form alanındaki model seçici (ModelPicker) + alan içi panel ── */
@@ -692,7 +738,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  padding: 14px 14px 10px;
+  padding: 12px 12px 10px;
   flex-shrink: 0;
 }
 
@@ -703,19 +749,20 @@
   gap: var(--sp-2);
 }
 
-/* Prototip: tam genişlikte "Yeni görev" düğmesi. */
+/* Mockup: tam genişlikte, nötr "Yeni oturum" düğmesi + kısayol ipucu. */
 .side-new-task {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 32px;
+  gap: 8px;
+  height: 34px;
   width: 100%;
-  border-radius: var(--r-md);
-  border: 1px solid var(--accent-line);
-  background: linear-gradient(180deg, rgba(0, 230, 118, 0.11), rgba(0, 230, 118, 0.05));
-  color: #9af0be;
-  font: 550 var(--fs-sm) / 1 var(--font-ui);
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font: 500 var(--fs-sm) / 1 var(--font-ui);
+  text-align: left;
   cursor: pointer;
   transition:
     border-color var(--dur-1) var(--ease-out),
@@ -724,8 +771,22 @@
 }
 
 .side-new-task:hover {
-  border-color: rgba(0, 230, 118, 0.55);
-  background: rgba(0, 230, 118, 0.13);
+  background: var(--bg-overlay);
+  border-color: #343b49;
+}
+
+.side-new-task .icon {
+  color: var(--text-secondary);
+}
+
+.side-kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  font: 400 var(--fs-2xs) / 1.4 var(--font-mono);
 }
 
 .side-new-task:active {
@@ -771,7 +832,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: 0 14px 8px;
+  padding: 0 12px 8px;
   flex-shrink: 0;
   min-width: 0;
 }
@@ -790,7 +851,7 @@
 }
 .side-scope[data-scope='root'] .side-scope-chip {
   border-color: var(--accent-line);
-  color: #9af0be;
+  color: var(--accent-text);
 }
 .side-scope-label {
   overflow: hidden;
@@ -869,34 +930,34 @@
   z-index: 1;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   background: var(--bg-panel);
-  padding: 10px 8px 4px;
+  padding: 12px 8px 6px;
   font-family: var(--font-ui);
   font-size: var(--fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  letter-spacing: 0.01em;
+  color: var(--text-tertiary);
 }
 
-/* Prototip: grup başlığından sonra ince çizgi. */
-.group-head::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border-subtle);
+.group-count {
+  color: var(--text-faint);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
 }
 
 .session-item {
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 9px;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  min-height: 52px;
   text-align: left;
-  padding: 8px 8px 8px 9px;
-  border-radius: var(--r-md);
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   color: var(--text-secondary);
   background: transparent;
@@ -905,7 +966,7 @@
   transition: background var(--dur-1) var(--ease-out);
 }
 .session-item:hover {
-  background: var(--bg-overlay);
+  background: var(--bg-raised);
 }
 .session-item.active {
   background: var(--bg-raised);
@@ -914,19 +975,20 @@
 .session-item.active::before {
   content: '';
   position: absolute;
-  left: -1px;
-  top: 9px;
-  bottom: 9px;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
   width: 2px;
   border-radius: 2px;
   background: var(--accent);
 }
 
+/* Nokta yalnız daraltılmış sidebar'da görünür (genişken accent çizgi var). */
 .session-dot {
+  display: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  margin-top: 6px;
   flex-shrink: 0;
   background: var(--text-disabled);
 }
@@ -937,20 +999,22 @@
 .session-body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .session-name {
   display: block;
   font-size: var(--fs-sm);
+  font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 1px;
 }
 .session-item.active .session-name {
   color: var(--text-primary);
-  font-weight: 500;
 }
 
 /* Satır içi yeniden adlandırma (Faz 3) */
@@ -977,7 +1041,9 @@
 .session-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -986,7 +1052,28 @@
 .session-meta .smodel {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 13ch;
+  min-width: 0;
+}
+
+/* Sağ sütun: saat + mesaj sayısı (mockup `.sb-row-side`). */
+.session-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  padding-left: 4px;
+}
+.session-time {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.session-count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
 }
 .session-meta .smode {
   display: inline-flex;
@@ -1006,22 +1093,35 @@
   color: var(--col-warn);
 }
 
+/* Hover aksiyonları satırın üzerine biner; ad alanını daraltmaz. */
 .session-actions {
-  opacity: 0;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   gap: 2px;
-  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--r-xs);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  opacity: 0;
+  pointer-events: none;
   transition: opacity var(--dur-1) var(--ease-out);
 }
 .session-item:hover .session-actions,
-.session-item:focus-within .session-actions,
-.session-item.active .session-actions {
+.session-item:focus-within .session-actions {
   opacity: 1;
+  pointer-events: auto;
+}
+.session-actions .icon-btn {
+  width: 24px;
+  height: 24px;
 }
 
 .side-foot {
   border-top: 1px solid var(--border-subtle);
-  padding: 9px 10px;
+  padding: 8px 10px;
   display: flex;
   align-items: center;
   gap: var(--sp-1);
@@ -1031,8 +1131,8 @@
 
 /* Prototip alt şeridi: ikon düğmeleri; daraltma en sağda. */
 .side-foot .icon-btn {
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
 }
 
 .side-foot .side-collapse-btn {
@@ -1053,12 +1153,17 @@
 }
 
 .sidebar.collapsed .new-task-label,
+.sidebar.collapsed .side-kbd,
 .sidebar.collapsed .side-search,
 .sidebar.collapsed .side-scope,
 .sidebar.collapsed .session-body,
+.sidebar.collapsed .session-side,
 .sidebar.collapsed .session-actions,
 .sidebar.collapsed .group-head {
   display: none;
+}
+.sidebar.collapsed .session-dot {
+  display: block;
 }
 .sidebar.collapsed .side-head {
   align-items: center;
@@ -1175,15 +1280,15 @@
 /* ── Input bar ── */
 
 .inputbar {
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
-  padding: var(--sp-3) var(--sp-5) var(--sp-5);
+  background: var(--bg-base);
+  padding: 0 0 12px;
   flex-shrink: 0;
 }
 
 .inputbar-inner {
   max-width: var(--measure);
   margin: 0 auto;
+  padding: 0 18px;
   position: relative;
 }
 
@@ -1300,59 +1405,75 @@
 .composer {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
   min-width: 0;
-  background: var(--bg-inset);
+  background: var(--bg-panel);
   border: 1px solid var(--border-default);
-  border-radius: var(--r-lg);
-  padding: 12px 12px 8px;
-  box-shadow: var(--sh-1);
+  border-radius: var(--r-md);
   transition:
     border-color var(--dur-2) var(--ease-out),
     box-shadow var(--dur-2) var(--ease-out);
 }
 .composer:focus-within {
   border-color: var(--accent-line);
-  box-shadow:
-    0 0 0 3px var(--accent-subtle),
-    var(--sh-2);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* Metin satırı (prototip `.composer-row`): solda mono `❯` öneki. */
+.composer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px 3px;
+}
+
+.composer-prefix {
+  flex: none;
+  padding-top: 4px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.96);
+  line-height: 1;
+  color: var(--accent);
+  user-select: none;
 }
 
 .inputbar-field {
+  flex: 1;
   width: 100%;
   min-width: 0;
-  min-height: 24px;
-  max-height: 160px;
+  min-height: 21px;
+  max-height: 140px;
   background: none;
   border: none;
   outline: none;
   color: var(--text-primary);
-  font: inherit;
-  font-size: var(--fs-md);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.96);
   resize: none;
   overflow-y: auto;
-  padding: 2px 4px 0;
-  line-height: 1.55;
+  padding: 0;
+  line-height: 1.65;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
 .inputbar-field::placeholder {
-  color: var(--text-tertiary);
+  color: var(--text-faint);
 }
 
 .composer-note {
   font-size: var(--fs-2xs);
-  padding: 0 4px;
+  padding: 3px 14px 0 40px;
 }
 .warn-text {
   color: var(--col-warn);
 }
 
+/* Alt araç satırı (prototip `.composer-bar`). */
 .composer-bar {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding-top: var(--sp-1);
+  gap: 6px;
+  padding: 5px 9px 8px 11px;
 }
 .composer-tools {
   display: flex;
@@ -1360,25 +1481,113 @@
   gap: 6px;
   flex: 1;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .composer-actions {
   display: flex;
   align-items: center;
+  gap: 10px;
   flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* Klavye ipucu — dar composer'da gizlenir (prototip: ≤1080px).
+   Dock açıkken sohbet kolonu daraldığı için eşik 1280px'e çekildi. */
+.composer-hint {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  .composer-hint {
+    display: none;
+  }
+}
+
+/* ── Composer alt bilgi satırı (prototip `.composer-meta`) ──
+   Sol: klavye ipuçları · Sağ: bağlam %N · token · maliyet.
+   Renkler token'dan gelir → yüksek kontrast ve tema değişiminde uyumlu. */
+.composer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 6px 4px 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  min-height: 16px;
+}
+
+.composer-meta-hints {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.composer-meta-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Parçalar arasında ince ayırıcı — prototipteki "·" yerine CSS. */
+.composer-meta-stats > .meta-item + .meta-item::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--text-disabled);
+}
+
+.composer-meta .meta-item {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Bağlam uyarı/hata seviyesi (contextUsage.level). */
+.composer-meta .meta-item.warn {
+  color: rgb(var(--col-warn-rgb));
+}
+.composer-meta .meta-item.err {
+  color: var(--col-err);
+}
+
+/* Maliyet — prototipte vurgulu (b) ve bir tık daha okunur. */
+.composer-meta .meta-item.cost {
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+.composer-meta .meta-item.cost.partial {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+/* Dar composer: yalnız sağdaki istatistikler kalır. */
+@media (max-width: 860px) {
+  .composer-meta-hints {
+    display: none;
+  }
+  .composer-meta {
+    justify-content: flex-end;
+  }
 }
 
 .composer-icon-btn {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-xs);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-out),
@@ -1386,7 +1595,7 @@
     transform var(--dur-1) var(--ease-out);
 }
 .composer-icon-btn:hover:not(:disabled) {
-  background: var(--bg-overlay);
+  background: var(--bg-raised);
   color: var(--text-primary);
 }
 .composer-icon-btn:active:not(:disabled) {
@@ -1401,11 +1610,11 @@
 .composer-stop {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 50%;
+  border-radius: var(--r-sm);
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-out),
@@ -1416,6 +1625,9 @@
 .composer-send {
   background: var(--accent);
   color: var(--accent-ink);
+}
+.composer-send .icon {
+  stroke-width: 2;
 }
 .composer-send:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -1455,17 +1667,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 24px;
   max-width: 230px;
   min-width: 0;
   overflow: hidden;
-  padding: 0 8px 0 9px;
+  padding: 0 8px;
   border: 1px solid var(--border-default);
-  border-radius: var(--r-pill);
-  background: transparent;
+  border-radius: var(--r-xs);
+  background: var(--bg-raised);
   color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.8);
   cursor: pointer;
   transition:
     background var(--dur-1) var(--ease-out),
@@ -1475,8 +1687,14 @@
 .model-chip:hover,
 .model-chip.open {
   background: var(--bg-overlay);
-  border-color: var(--border-strong);
+  border-color: var(--border-default);
   color: var(--text-primary);
+}
+/* Çip içindeki durum noktası (prototip `.model-dot`): küçük, halosuz. */
+.model-chip .status-dot {
+  width: 5px;
+  height: 5px;
+  box-shadow: none;
 }
 .model-chip .mname {
   min-width: 0;
@@ -1493,7 +1711,7 @@
 .pending-images {
   display: flex;
   gap: var(--sp-2);
-  padding: var(--sp-2) 0 var(--sp-1) 6px;
+  padding: 10px 14px 0 40px;
   flex-wrap: wrap;
 }
 .pending-thumb {
@@ -1518,7 +1736,7 @@
   background: var(--bg-raised);
   border: 1px solid var(--border-default);
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1;
   cursor: pointer;
   padding: 0;
@@ -1534,6 +1752,25 @@
 
 @media (max-width: 1180px) {
   .workspace-chip {
+    display: none;
+  }
+}
+
+/* Dar titlebar: "Bağlam" etiketi ikona iner. */
+@media (max-width: 1100px) {
+  .tb-btn-label {
+    display: none;
+  }
+  .tb-btn {
+    width: 28px;
+    padding: 0;
+  }
+}
+
+/* Oturum adı ve "/" dar ekranda gizlenir (mockup ≤920px). */
+@media (max-width: 920px) {
+  .titlebar-session,
+  .titlebar-sep {
     display: none;
   }
 }
@@ -1560,12 +1797,13 @@
 .mode-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.8);
+  font-weight: 500;
   cursor: pointer;
   background: var(--bg-raised);
   border: 1px solid var(--border-default);
@@ -1614,7 +1852,12 @@
 }
 
 .mode-badge-label {
-  letter-spacing: 0.3px;
+  letter-spacing: 0;
+}
+.mode-badge .icon,
+.effort-badge .icon {
+  width: 12px;
+  height: 12px;
 }
 
 .mode-dropdown {
@@ -1637,7 +1880,7 @@
 }
 
 .mode-dropdown-header {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;
@@ -1648,7 +1891,7 @@
 }
 
 .mode-dropdown-foot {
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   padding: 6px 8px 2px;
   border-top: 1px solid var(--border-subtle);
@@ -1715,7 +1958,7 @@
 }
 
 .mode-option-desc {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-tertiary);
   line-height: 1.3;
 }
@@ -1735,12 +1978,13 @@
 .effort-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.8);
+  font-weight: 500;
   cursor: pointer;
   background: var(--bg-raised);
   border: 1px solid var(--border-default);
@@ -1773,7 +2017,7 @@
 }
 
 .effort-badge-label {
-  letter-spacing: 0.3px;
+  letter-spacing: 0;
 }
 
 .effort-dropdown {
@@ -1796,7 +2040,7 @@
 }
 
 .effort-dropdown-header {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;

@@ -137,7 +137,7 @@
 }
 
 .git-count {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   background: var(--bg-raised);
   border-radius: 999px;
@@ -295,7 +295,7 @@
 
 .git-mark {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   width: 14px;
   flex-shrink: 0;
   text-align: center;
@@ -332,7 +332,7 @@
 }
 .git-file-dir {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -392,14 +392,14 @@
 }
 .git-diff-path {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .git-diff-stat {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   flex-shrink: 0;
 }
@@ -407,7 +407,7 @@
 .git-diff-file-head {
   padding: 4px var(--sp-3);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   background: var(--bg-sunken);
 }
@@ -418,7 +418,7 @@
 .git-hunk-head {
   padding: 4px var(--sp-3);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--col-tool);
   background: var(--bg-sunken);
   white-space: pre-wrap;
@@ -427,7 +427,7 @@
 .git-hunk-body {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
   overflow-x: auto;
 }
@@ -531,7 +531,7 @@
   gap: var(--sp-2);
 }
 .git-commit-count {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
 }
 .git-amend {
@@ -543,7 +543,7 @@
   cursor: pointer;
 }
 .git-hint {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   opacity: 0.8;
 }
@@ -586,7 +586,7 @@
 .git-commit-meta {
   display: flex;
   gap: var(--sp-2);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   overflow: hidden;
   white-space: nowrap;
@@ -626,7 +626,7 @@
   max-height: 260px;
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1.5;
   color: var(--text-secondary);
   background: var(--bg-sunken);
@@ -666,6 +666,7 @@
 }
 .git-input:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
 }
 
 .git-branch {
@@ -693,7 +694,7 @@
   white-space: nowrap;
 }
 .git-branch-up {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -701,7 +702,7 @@
   max-width: 40%;
 }
 .git-branch-current {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--col-ai);
 }
 

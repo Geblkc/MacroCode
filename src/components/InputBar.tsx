@@ -11,6 +11,9 @@ import ModeSelector from './ModeSelector';
 import { canChangeAgentMode } from '../lib/engine/agentModes';
 import EffortSelector from './EffortSelector';
 import ChatModelSelector from './ChatModelSelector';
+import { useSessionInsights } from '../hooks/useSessionInsights';
+import { composerMetaParts } from '../lib/composerMeta';
+import { formatCost, formatTokens } from '../lib/pricing';
 import type { AgentMode } from '../types';
 
 interface Props {
@@ -87,6 +90,28 @@ export default function InputBar({
   const [dismissed, setDismissed] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
   const agentBlocked = agentActivity?.phase === 'awaiting_approval';
+  // ── Composer alt bilgi satırı (Faz 3) ──
+  // Tek kaynak: `useSessionInsights` (token/maliyet toplamları + bağlam
+  // doluluğu). Yeni bir hesap yok; parçalara ayırma `lib/composerMeta.ts`'te
+  // (saf, testli). Oturum yoksa çubuk hiç çizilmez.
+  const { hasSession, insights, context } = useSessionInsights();
+  const metaParts = useMemo(
+    () =>
+      composerMetaParts({
+        hasSession,
+        totalTokens: insights.totals.tokens.total,
+        cost: insights.totals.cost,
+        unpricedModels: insights.totals.unpricedModels,
+        context,
+      }),
+    [
+      hasSession,
+      insights.totals.tokens.total,
+      insights.totals.cost,
+      insights.totals.unpricedModels,
+      context,
+    ],
+  );
   const { push, move } = useKeyHistory();
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -339,124 +364,130 @@ export default function InputBar({
             </div>
           )}
 
-          <textarea
-            ref={areaRef}
-            className="inputbar-field"
-            value={value}
-            rows={1}
-            autoFocus
-            spellCheck={false}
-            autoComplete="off"
-            aria-label={t('input.ariaLabel')}
-            placeholder={
-              agentActivity
-                ? `${t(agentActivityLabelKey(agentActivity.phase))}…`
-                : streaming
-                  ? t('input.placeholderWaiting')
-                  : t('input.placeholder')
-            }
-            onChange={(e) => setValue(e.target.value)}
-            onPaste={(e) => {
-              // Panoda görsel varsa düz metin yapıştırma yerine görsel hattı
-              // çalışır (Faz 5) — streaming'de buton gizliyken de yok sayılır.
-              const items = e.clipboardData?.items;
-              if (!items) return;
-              const imgs: File[] = [];
-              for (let i = 0; i < items.length; i++) {
-                const item = items[i];
-                if (item.kind === 'file' && item.type.startsWith('image/')) {
-                  const f = item.getAsFile();
-                  if (f) imgs.push(f);
-                }
+          <div className="composer-row">
+            <span className="composer-prefix" aria-hidden="true">
+              ❯
+            </span>
+
+            <textarea
+              ref={areaRef}
+              className="inputbar-field"
+              value={value}
+              rows={1}
+              autoFocus
+              spellCheck={false}
+              autoComplete="off"
+              aria-label={t('input.ariaLabel')}
+              placeholder={
+                agentActivity
+                  ? `${t(agentActivityLabelKey(agentActivity.phase))}…`
+                  : streaming
+                    ? t('input.placeholderWaiting')
+                    : t('input.placeholder')
               }
-              if (imgs.length === 0) return;
-              e.preventDefault();
-              if (streaming) return;
-              void attachImages(imgs);
-            }}
-            onKeyDown={(e) => {
-              // IME bestesi sırasında tuşlar uygulamaya sızmasın:
-              // Enter göndermesin, ↑↓ geçmişi çağırmasın (Faz 4).
-              if (e.nativeEvent.isComposing) return;
-              // K2: boş girişte Enter onayla / Esc reddet (döngü kırılmaz).
-              // M1: Enter yalnız TEK bekleyende onaylar; çoklu bekleyende
-              // toplu onay tuşu yok (kart üzerindeki "Tümünü onayla" kullanılır).
-              if (hasPending && value.trim() === '') {
-                if (e.key === 'Enter' && !e.shiftKey && (pendingCount ?? 0) <= 1) {
-                  e.preventDefault();
-                  onApprove?.();
-                  return;
+              onChange={(e) => setValue(e.target.value)}
+              onPaste={(e) => {
+                // Panoda görsel varsa düz metin yapıştırma yerine görsel hattı
+                // çalışır (Faz 5) — streaming'de buton gizliyken de yok sayılır.
+                const items = e.clipboardData?.items;
+                if (!items) return;
+                const imgs: File[] = [];
+                for (let i = 0; i < items.length; i++) {
+                  const item = items[i];
+                  if (item.kind === 'file' && item.type.startsWith('image/')) {
+                    const f = item.getAsFile();
+                    if (f) imgs.push(f);
+                  }
                 }
-                if (e.key === 'Escape') {
+                if (imgs.length === 0) return;
+                e.preventDefault();
+                if (streaming) return;
+                void attachImages(imgs);
+              }}
+              onKeyDown={(e) => {
+                // IME bestesi sırasında tuşlar uygulamaya sızmasın:
+                // Enter göndermesin, ↑↓ geçmişi çağırmasın (Faz 4).
+                if (e.nativeEvent.isComposing) return;
+                // K2: boş girişte Enter onayla / Esc reddet (döngü kırılmaz).
+                // M1: Enter yalnız TEK bekleyende onaylar; çoklu bekleyende
+                // toplu onay tuşu yok (kart üzerindeki "Tümünü onayla" kullanılır).
+                if (hasPending && value.trim() === '') {
+                  if (e.key === 'Enter' && !e.shiftKey && (pendingCount ?? 0) <= 1) {
+                    e.preventDefault();
+                    onApprove?.();
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    onReject?.();
+                    return;
+                  }
+                } else if (hasPending && e.key === 'Escape') {
                   e.preventDefault();
                   onReject?.();
                   return;
                 }
-              } else if (hasPending && e.key === 'Escape') {
-                e.preventDefault();
-                onReject?.();
-                return;
-              }
-              // Slash önerisi: açıkken temel girişin tuşlarını devralır.
-              if (cmdOpen) {
-                const sel = cmdSuggestions[Math.min(cmdIdx, cmdSuggestions.length - 1)];
-                if (e.key === 'ArrowDown' && !e.shiftKey) {
-                  e.preventDefault();
-                  setCmdIdx((i) => Math.min(i + 1, cmdSuggestions.length - 1));
-                  return;
-                }
-                if (e.key === 'ArrowUp' && !e.shiftKey) {
-                  e.preventDefault();
-                  setCmdIdx((i) => Math.max(i - 1, 0));
-                  return;
-                }
-                if (e.key === 'Tab') {
-                  e.preventDefault();
-                  setValue(fillOf(sel));
-                  setDismissed(true);
-                  return;
-                }
-                if (
-                  e.key === 'ArrowRight' &&
-                  (e.currentTarget.selectionStart ?? 0) === value.length &&
-                  (e.currentTarget.selectionEnd ?? 0) === value.length
-                ) {
-                  // İmleç sonda: sağa hareket komut tamamlamaya döner (terminal davranışı).
-                  e.preventDefault();
-                  setValue(fillOf(sel));
-                  setDismissed(true);
-                  return;
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setDismissed(true);
-                  return;
+                // Slash önerisi: açıkken temel girişin tuşlarını devralır.
+                if (cmdOpen) {
+                  const sel = cmdSuggestions[Math.min(cmdIdx, cmdSuggestions.length - 1)];
+                  if (e.key === 'ArrowDown' && !e.shiftKey) {
+                    e.preventDefault();
+                    setCmdIdx((i) => Math.min(i + 1, cmdSuggestions.length - 1));
+                    return;
+                  }
+                  if (e.key === 'ArrowUp' && !e.shiftKey) {
+                    e.preventDefault();
+                    setCmdIdx((i) => Math.max(i - 1, 0));
+                    return;
+                  }
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    setValue(fillOf(sel));
+                    setDismissed(true);
+                    return;
+                  }
+                  if (
+                    e.key === 'ArrowRight' &&
+                    (e.currentTarget.selectionStart ?? 0) === value.length &&
+                    (e.currentTarget.selectionEnd ?? 0) === value.length
+                  ) {
+                    // İmleç sonda: sağa hareket komut tamamlamaya döner (terminal davranışı).
+                    e.preventDefault();
+                    setValue(fillOf(sel));
+                    setDismissed(true);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setDismissed(true);
+                    return;
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    pickCommand(sel);
+                    return;
+                  }
                 }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  pickCommand(sel);
-                  return;
+                  submit();
+                } else if (e.key === 'ArrowUp' && !e.shiftKey) {
+                  const before = value.slice(0, e.currentTarget.selectionStart ?? 0);
+                  if (before.includes('\n')) return;
+                  e.preventDefault();
+                  moveHistory('up', value);
+                } else if (e.key === 'ArrowDown' && !e.shiftKey) {
+                  const after = value.slice(e.currentTarget.selectionEnd ?? value.length);
+                  if (after.includes('\n')) return;
+                  e.preventDefault();
+                  moveHistory('down', value);
+                } else if (e.key === 'l' && e.ctrlKey) {
+                  e.preventDefault();
+                  onClear();
                 }
-              }
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              } else if (e.key === 'ArrowUp' && !e.shiftKey) {
-                const before = value.slice(0, e.currentTarget.selectionStart ?? 0);
-                if (before.includes('\n')) return;
-                e.preventDefault();
-                moveHistory('up', value);
-              } else if (e.key === 'ArrowDown' && !e.shiftKey) {
-                const after = value.slice(e.currentTarget.selectionEnd ?? value.length);
-                if (after.includes('\n')) return;
-                e.preventDefault();
-                moveHistory('down', value);
-              } else if (e.key === 'l' && e.ctrlKey) {
-                e.preventDefault();
-                onClear();
-              }
-            }}
-          />
+              }}
+            />
+          </div>
           {attachErr ? <div className="composer-note warn-text">{attachErr}</div> : null}
 
           <div className="composer-bar">
@@ -472,6 +503,23 @@ export default function InputBar({
                   e.target.value = '';
                 }}
               />
+              {/* Sıra prototiple aynı: mod → model → efor → görsel ekle.
+                  (Efor ürün özelliği; prototipte yok ama düzeni bozmaz.) */}
+              {/* Mod değişimi bekleyen onay varken kapalıdır: onay kartı
+                  doğduğu moda (run state) aittir, kullanıcı ortada mod
+                  değiştirirse onayın hangi modda çalışacağı belirsizleşir.
+                  `streaming` kontrolü tek başına yetmez — run geri
+                  yüklenemese bile kart DB'den gelebiliyor. */}
+              {!streaming && modeChangeAllowed && onModeChange && (
+                <ModeSelector mode={mode} onChange={onModeChange} disabled={!modeChangeAllowed} />
+              )}
+              <ChatModelSelector onOpenSettings={onOpenSettings} onDone={focusInput} />
+              <EffortSelector
+                open={effortOpen}
+                onOpenChange={setEffortOpen}
+                onDone={focusInput}
+                disabled={streaming}
+              />
               {!streaming && (
                 <button
                   type="button"
@@ -484,24 +532,12 @@ export default function InputBar({
                   <Icon name="plus" size="sm" />
                 </button>
               )}
-              {/* Mod değişimi bekleyen onay varken kapalıdır: onay kartı
-                  doğduğu moda (run state) aittir, kullanıcı ortada mod
-                  değiştirirse onayın hangi modda çalışacağı belirsizleşir.
-                  `streaming` kontrolü tek başına yetmez — run geri
-                  yüklenemese bile kart DB'den gelebiliyor. */}
-              {!streaming && modeChangeAllowed && onModeChange && (
-                <ModeSelector mode={mode} onChange={onModeChange} disabled={!modeChangeAllowed} />
-              )}
-              <EffortSelector
-                open={effortOpen}
-                onOpenChange={setEffortOpen}
-                onDone={focusInput}
-                disabled={streaming}
-              />
-              <ChatModelSelector onOpenSettings={onOpenSettings} onDone={focusInput} />
             </div>
 
             <div className="composer-actions">
+              <span className="composer-hint" aria-hidden="true">
+                {t('input.composerHint')}
+              </span>
               {streaming ? (
                 <button
                   type="button"
@@ -526,6 +562,62 @@ export default function InputBar({
               )}
             </div>
           </div>
+        </div>
+
+        {/* Composer alt bilgi satırı — prototip `.composer-meta`.
+            Sol: klavye ipuçları · Sağ: bağlam %N · token · maliyet.
+            Tüm değerler gerçek türetmelerden (`lib/composerMeta.ts`). */}
+        <div className="composer-meta">
+          <span className="composer-meta-hints">{t('input.metaHint')}</span>
+          {metaParts.length > 0 ? (
+            <span className="composer-meta-stats">
+              {metaParts.map((part) => {
+                if (part.kind === 'context') {
+                  return (
+                    <span
+                      key="ctx"
+                      className={`meta-item${part.level !== 'ok' ? ` ${part.level}` : ''}`}
+                      title={
+                        context
+                          ? [
+                              t('input.metaContextHint', {
+                                used: formatTokens(context.used),
+                                window: formatTokens(context.window),
+                              }),
+                              part.estimated ? t('input.metaContextEstimatedHint') : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : undefined
+                      }
+                    >
+                      {t(part.estimated ? 'input.metaContextEstimated' : 'input.metaContext', {
+                        percent: part.percent,
+                      })}
+                    </span>
+                  );
+                }
+                if (part.kind === 'tokens') {
+                  return (
+                    <span key="tokens" className="meta-item" title={t('input.metaTokensHint')}>
+                      {t('input.metaTokens', { tokens: formatTokens(part.tokens) })}
+                    </span>
+                  );
+                }
+                return (
+                  <b
+                    key="cost"
+                    className={`meta-item cost${part.partial ? ' partial' : ''}`}
+                    title={part.partial ? t('input.metaCostPartialHint') : t('input.metaCostHint')}
+                  >
+                    {part.partial
+                      ? t('input.metaCostPartial', { cost: formatCost(part.cost) })
+                      : formatCost(part.cost)}
+                  </b>
+                );
+              })}
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

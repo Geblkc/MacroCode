@@ -58,8 +58,10 @@
   --sh-2: 0 4px 14px -2px rgba(0, 0, 0, 0.8);
   --sh-3: 0 24px 60px -10px rgba(0, 0, 0, 0.9);
 
-  --fs-2xs: 11px;
-  --fs-xs: 12px;
+  /* Küçük puntolar bir kademe büyür (13 px tabanda 11/12 px). Kullanıcı yazı
+     boyutu ayarı korunur — bu yüzden sabit px değil, çarpan yazılır. */
+  --fs-2xs: calc(var(--font-size) * 0.85);
+  --fs-xs: calc(var(--font-size) * 0.92);
 }
 
 /* Sistem `prefers-contrast: more` tercihini de karşıla (kullanıcı ayarı yoksa). */

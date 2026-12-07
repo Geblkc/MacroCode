@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { useT } from '../lib/i18n';
+import { useLocale, useT } from '../lib/i18n';
 import type { TranslationKey } from '../lib/i18n';
 import { nextTabIndex } from '../lib/tabNav';
 import { useSessionStore, isSessionArchived } from '../store/session';
 import { useAgentActivityStore } from '../store/agentActivity';
+import { useGitStore } from '../store/git';
 import { useWorkspaceStore } from '../store/workspace';
 import { scopeKey, scopeOfSession } from '../lib/workspaceScope';
 import type { AgentActivityPhase } from '../store/agentActivity';
@@ -16,12 +17,14 @@ import {
   filterAgentCards,
   formatClock,
   formatDuration,
+  formatTimeLabel,
+  relativeTime,
   MAX_VISIBLE_CARDS,
   type ActivityFeedRow,
   type AgentCardData,
   type AgentFilter,
 } from '../lib/agentManager';
-import { Icon, type IconName } from './icons';
+import { Icon } from './icons';
 
 interface Props {
   /** App'in oturum bazlı onay kuyruğu (canlı kaynak). */
@@ -33,12 +36,15 @@ interface Props {
   /** Çıktıları sağ dock'ta incele. */
   onInspectArtifacts: (sessionId: string) => void;
   onNewAgent: () => void;
+  /** Açılış yüklemesi bitmediyse boş durum yerine yükleniyor gösterilir. */
+  loading?: boolean;
 }
 
 const FILTERS: Array<{ id: AgentFilter; key: TranslationKey }> = [
   { id: 'all', key: 'agentManager.filter.all' },
   { id: 'running', key: 'agentManager.filter.running' },
   { id: 'review', key: 'agentManager.filter.review' },
+  { id: 'done', key: 'agentManager.filter.done' },
 ];
 
 /** Türetme gecikmesi — streaming her tokende oturum dizisini değiştirir. */
@@ -58,12 +64,6 @@ const MODE_KEY: Record<string, TranslationKey> = {
   build: 'mode.build',
   plan: 'mode.plan',
   ask: 'mode.ask',
-};
-
-const STATUS_ICON: Record<AgentCardData['status'], IconName> = {
-  running: 'spark',
-  review: 'alert-triangle',
-  done: 'check',
 };
 
 const STATUS_KEY: Record<AgentCardData['status'], TranslationKey> = {
@@ -88,35 +88,67 @@ const AgentCardView = memo(function AgentCardView({
   onArtifacts,
 }: CardProps) {
   const t = useT();
+  const locale = useLocale();
   const pct = card.stepsTotal > 0 ? Math.round((card.stepsDone / card.stepsTotal) * 100) : null;
   const phaseLabel = card.phase ? t(PHASE_KEY[card.phase]) : '';
   const modeKey = card.agentMode ? (MODE_KEY[card.agentMode] ?? null) : null;
 
   return (
     <article className={`am-card ${card.status}`}>
+      {/* Başlık: durum (nokta + etiket) · göreli zaman — prototip `.agent-card-head` */}
       <header className="am-card-head">
-        <div className="am-card-id">
-          <span className={`am-avatar ${card.status}`}>
-            <Icon name={STATUS_ICON[card.status]} size="sm" />
-          </span>
-          <div className="am-card-id-text">
-            <b title={card.name}>{card.name}</b>
-            <span className="am-card-meta">
-              {card.model || '—'}
-              {modeKey ? ` · ${t(modeKey)}` : ''}
-            </span>
-          </div>
-        </div>
         <span className={`am-status ${card.status}`}>
-          {card.status === 'running' ? <i className="pulse-dot" aria-hidden="true" /> : null}
+          <i className="am-status-dot" aria-hidden="true" />
           {t(STATUS_KEY[card.status])}
+        </span>
+        <span className="am-card-time">
+          {card.status === 'running'
+            ? formatDuration(card.elapsedMs)
+            : formatTimeLabel(relativeTime(card.lastActivityAt, now), locale, t)}
         </span>
       </header>
 
-      {card.task ? (
-        <p className="am-card-task" title={card.task}>
-          {card.task}
-        </p>
+      {/* Görev başlığı: ilk kullanıcı mesajı; yoksa oturum adı. */}
+      <p className="am-card-title" title={card.task || card.name}>
+        {card.task || card.name}
+      </p>
+
+      {/* Meta: sağlayıcı · model · mod · dal (ham oturum verisi). */}
+      <div className="am-card-meta">
+        <span className="am-card-meta-text">
+          {[card.provider, card.model || '—', modeKey ? t(modeKey) : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        {card.branch ? (
+          <span className="am-branch" title={card.branch}>
+            <Icon name="branch" size="sm" aria-hidden="true" />
+            {card.branch}
+          </span>
+        ) : null}
+      </div>
+
+      {/* Adım ilerlemesi — prototip `.steps` (4px ince çubuk). */}
+      {card.stepsTotal > 0 ? (
+        <div
+          className="am-progress"
+          role="progressbar"
+          aria-label={t('agentManager.stepsLabel')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct ?? 0}
+        >
+          <i style={{ width: `${pct ?? 0}%` }} />
+        </div>
+      ) : null}
+
+      {/* Çalışan ajanın gerçek fazı ve araç hedefi (yalnız çalışırken). */}
+      {card.status === 'running' ? (
+        <div className="am-step active">
+          <i className="spin" aria-hidden="true" />
+          <span>{phaseLabel || t('agentManager.status.running')}</span>
+          {card.toolTarget ? <em title={card.toolTarget}>{card.toolTarget}</em> : null}
+        </div>
       ) : null}
 
       {card.status === 'review' ? (
@@ -132,48 +164,27 @@ const AgentCardView = memo(function AgentCardView({
         </div>
       ) : null}
 
-      {card.stepsTotal > 0 || card.status === 'running' ? (
-        <div className="am-card-steps">
-          {card.status === 'running' ? (
-            <div className="am-step active">
-              <i className="spin" aria-hidden="true" />
-              <span>{phaseLabel || t('agentManager.status.running')}</span>
-              {card.toolTarget ? <em title={card.toolTarget}>{card.toolTarget}</em> : null}
-            </div>
-          ) : null}
-          {card.stepsTotal > 0 ? (
-            <>
-              <span>
-                {t('artifacts.progress', { done: card.stepsDone, total: card.stepsTotal })}
-              </span>
-              <div
-                className="am-progress"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={pct ?? 0}
-              >
-                <i style={{ width: `${pct ?? 0}%` }} />
-              </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
+      {/* Altlık: adım · dosya · mesaj sayıları ve aksiyonlar. */}
       <footer className="am-card-foot">
-        <span title={t('agentManager.artifactsUnit', { count: card.artifactCount })}>
-          <Icon name="file-code" size="sm" aria-hidden="true" />
-          {card.artifactCount}
-        </span>
+        {card.stepsTotal > 0 ? (
+          <span title={t('artifacts.progress', { done: card.stepsDone, total: card.stepsTotal })}>
+            <Icon name="list-checks" size="sm" aria-hidden="true" />
+            {t('agentManager.stepsUnit', { count: card.stepsTotal })}
+          </span>
+        ) : null}
         <span title={t('agentManager.filesUnit', { count: card.filesChanged })}>
-          <Icon name="branch" size="sm" aria-hidden="true" />
-          {card.filesChanged}
+          <Icon name="file-code" size="sm" aria-hidden="true" />
+          {t('agentManager.filesUnit', { count: card.filesChanged })}
         </span>
-        <span className="am-card-time">
-          <Icon name="clock" size="sm" aria-hidden="true" />
-          {card.status === 'running'
-            ? formatDuration(card.startedAt ? now - card.startedAt : null)
-            : formatClock(card.lastActivityAt)}
+        {card.artifactCount > 0 ? (
+          <span title={t('agentManager.artifactsUnit', { count: card.artifactCount })}>
+            <Icon name="image" size="sm" aria-hidden="true" />
+            {t('agentManager.artifactsUnit', { count: card.artifactCount })}
+          </span>
+        ) : null}
+        <span title={t('sidebar.messageCountShort', { count: card.messageCount })}>
+          <Icon name="message" size="sm" aria-hidden="true" />
+          {card.messageCount}
         </span>
         <span className="am-card-actions">
           <button
@@ -221,12 +232,14 @@ export default function AgentManager({
   onAbort,
   onInspectArtifacts,
   onNewAgent,
+  loading = false,
 }: Props) {
   const t = useT();
   const sessions = useSessionStore((s) => s.sessions);
   const streaming = useSessionStore((s) => s.streamingSessions);
   const activities = useAgentActivityStore((s) => s.activities);
   const wsRoot = useWorkspaceStore((s) => s.root);
+  const branch = useGitStore((s) => s.info?.branch ?? null);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -252,8 +265,9 @@ export default function AgentManager({
       activities,
       streaming,
       pending: pendingBySession,
+      branch,
     }),
-    [sessions, activities, streaming, pendingBySession, wsRoot],
+    [sessions, activities, streaming, pendingBySession, wsRoot, branch],
   );
 
   /**
@@ -298,11 +312,18 @@ export default function AgentManager({
     <div className="agent-manager">
       <header className="am-head">
         <div className="am-head-title">
-          <span className="am-kicker">{t('agentManager.kicker')}</span>
           <h1>{t('agentManager.title')}</h1>
           <p>{t('agentManager.sub')}</p>
         </div>
-        <div className="am-head-actions">
+        <button type="button" className="btn btn-primary am-new" onClick={onNewAgent}>
+          <Icon name="plus" size="sm" aria-hidden="true" />
+          {t('agentManager.newAgent')}
+        </button>
+      </header>
+
+      <div className="am-scroll" id="am-content" role="tabpanel" tabIndex={0}>
+        <div className="am-inner">
+          {/* Filtre şeridi — prototip `.agents-filters` (dört gerçek sayaç). */}
           <div className="am-filter" role="tablist" aria-label={t('agentManager.title')}>
             {FILTERS.map((f, i) => (
               <button
@@ -327,93 +348,96 @@ export default function AgentManager({
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-primary am-new" onClick={onNewAgent}>
-            <Icon name="plus" size="sm" aria-hidden="true" />
-            {t('agentManager.newAgent')}
-          </button>
-        </div>
-      </header>
 
-      <div className="am-scroll" id="am-content" role="tabpanel" tabIndex={0}>
-        {cards.length === 0 ? (
-          <div className="am-empty">
-            <Icon name="cpu" size="lg" aria-hidden="true" />
-            <b>{t('agentManager.empty')}</b>
-            <span>{t('agentManager.emptyHint')}</span>
-            <button type="button" className="btn btn-primary" onClick={onNewAgent}>
-              <Icon name="plus" size="sm" aria-hidden="true" />
-              {t('agentManager.newAgent')}
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="am-grid" aria-label={t('agentManager.title')}>
-              {shown.map((card) => (
-                <AgentCardView
-                  key={card.sessionId}
-                  card={card}
-                  now={now}
-                  onOpen={onOpenSession}
-                  onAbort={onAbort}
-                  onArtifacts={onInspectArtifacts}
-                />
-              ))}
+          {loading && cards.length === 0 ? (
+            <div className="am-empty">
+              <i className="spin" aria-hidden="true" />
+              <b>{t('agentManager.loading')}</b>
             </div>
-            {filtered.length > shown.length ? (
-              <button type="button" className="ghost-btn am-more" onClick={() => setExpanded(true)}>
-                {t('agentManager.showMore', { count: filtered.length - shown.length })}
+          ) : cards.length === 0 ? (
+            <div className="am-empty">
+              <Icon name="cpu" size="lg" aria-hidden="true" />
+              <b>{t('agentManager.empty')}</b>
+              <span>{t('agentManager.emptyHint')}</span>
+              <button type="button" className="btn btn-primary" onClick={onNewAgent}>
+                <Icon name="plus" size="sm" aria-hidden="true" />
+                {t('agentManager.newAgent')}
               </button>
-            ) : null}
-          </>
-        )}
-
-        <section className="am-feed" aria-label={t('agentManager.feedTitle')}>
-          <div className="am-feed-head">
-            <span>{t('agentManager.feedTitle')}</span>
-            {hasRunning ? (
-              <span className="am-live">
-                <i className="pulse-dot" aria-hidden="true" />
-                {t('agentManager.feedLive')}
-              </span>
-            ) : null}
-          </div>
-          {feed.length === 0 ? (
-            <p className="am-feed-empty">{t('agentManager.feedEmpty')}</p>
-          ) : (
-            <div className="am-feed-rows">
-              {feed.map((row) => {
-                const label =
-                  row.kind === 'run'
-                    ? [row.phase ? t(PHASE_KEY[row.phase]) : '', row.target ?? row.tool ?? '']
-                        .filter(Boolean)
-                        .join(' · ')
-                    : row.text || row.tool || '';
-                return (
-                  <div key={row.id} className="am-feed-row">
-                    <span className="am-feed-time">{formatClock(row.ts)}</span>
-                    <span className={`am-badge ${row.kind}`}>
-                      {row.kind === 'tool'
-                        ? (row.tool ?? 'tool')
-                        : t(
-                            row.kind === 'approval'
-                              ? 'agentManager.badgeApproval'
-                              : 'agentManager.badgeRun',
-                          )}
-                    </span>
-                    <button
-                      type="button"
-                      className="am-feed-text"
-                      title={label}
-                      onClick={() => onOpenSession(row.sessionId)}
-                    >
-                      <b>{row.sessionName}</b> · {label}
-                    </button>
-                  </div>
-                );
-              })}
             </div>
+          ) : (
+            <>
+              <div className="am-grid" aria-label={t('agentManager.title')}>
+                {shown.map((card) => (
+                  <AgentCardView
+                    key={card.sessionId}
+                    card={card}
+                    now={now}
+                    onOpen={onOpenSession}
+                    onAbort={onAbort}
+                    onArtifacts={onInspectArtifacts}
+                  />
+                ))}
+              </div>
+              {filtered.length > shown.length ? (
+                <button
+                  type="button"
+                  className="ghost-btn am-more"
+                  onClick={() => setExpanded(true)}
+                >
+                  {t('agentManager.showMore', { count: filtered.length - shown.length })}
+                </button>
+              ) : null}
+            </>
           )}
-        </section>
+
+          <section className="am-feed" aria-label={t('agentManager.feedTitle')}>
+            <div className="am-feed-head">
+              <span>{t('agentManager.feedTitle')}</span>
+              {hasRunning ? (
+                <span className="am-live">
+                  <i className="pulse-dot" aria-hidden="true" />
+                  {t('agentManager.feedLive')}
+                </span>
+              ) : null}
+            </div>
+            {feed.length === 0 ? (
+              <p className="am-feed-empty">{t('agentManager.feedEmpty')}</p>
+            ) : (
+              <div className="am-feed-rows">
+                {feed.map((row) => {
+                  const label =
+                    row.kind === 'run'
+                      ? [row.phase ? t(PHASE_KEY[row.phase]) : '', row.target ?? row.tool ?? '']
+                          .filter(Boolean)
+                          .join(' · ')
+                      : row.text || row.tool || '';
+                  return (
+                    <div key={row.id} className="am-feed-row">
+                      <span className="am-feed-time">{formatClock(row.ts)}</span>
+                      <span className={`am-badge ${row.kind}`}>
+                        {row.kind === 'tool'
+                          ? (row.tool ?? 'tool')
+                          : t(
+                              row.kind === 'approval'
+                                ? 'agentManager.badgeApproval'
+                                : 'agentManager.badgeRun',
+                            )}
+                      </span>
+                      <button
+                        type="button"
+                        className="am-feed-text"
+                        title={label}
+                        onClick={() => onOpenSession(row.sessionId)}
+                      >
+                        <b>{row.sessionName}</b> · {label}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

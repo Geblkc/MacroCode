@@ -36,8 +36,110 @@
   max-width: 240px;
 }
 
-/* ── Oturum başlığı ── */
+/* ── Özet paneli (prototip `.dp-section` + `.stat-grid` + `.kv-row`) ── */
 
+.dp-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dp-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+}
+.dp-title h3 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+.dp-title .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--text-faint);
+}
+.dp-title .dp-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.stat-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+}
+
+.stat-label {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.stat-value {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  line-height: 1.3;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-value.accent {
+  color: var(--accent);
+}
+
+.stat-sub {
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.kv-row:last-child {
+  border-bottom: 0;
+}
+.kv-row b {
+  margin-left: auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Oturum başlığı ── */
 .ctx-head {
   display: flex;
   align-items: baseline;

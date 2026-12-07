@@ -15,7 +15,9 @@ import {
   buildTurns,
   findDiffPreview,
   findSnapshotRef,
+  formatDuration,
   toolsOf,
+  turnDuration,
   windowTurns,
 } from '../lib/turns';
 import type { DiffPreview, SnapshotRef } from '../lib/turns';
@@ -555,16 +557,83 @@ export default function Terminal({
   );
 
   /**
-   * Kullanıcı avatarı baş harfleri.
-   *
-   * Uygulama yerel bir masaüstü uygulaması ve **kullanıcı hesabı yoktur**;
-   * oturum adı kullanıcı adı değildir. Bu yüzden uydurma baş harf üretilmez —
-   * avatar generic `user` ikonunu gösterir (`AgentTurn` karar verir).
+   * Kullanıcı avatarı baş harfleri KALDIRILDI (Faz 3): uygulama yerel bir
+   * masaüstü uygulaması ve **kullanıcı hesabı yoktur**; oturum adı kullanıcı
+   * adı değildir. Prototip de avatar yerine tek karakterlik mono prefix (`❯`)
+   * kullanır — `AgentTurn` bunu çizer.
    */
-  const userInitials = '';
 
   return (
     <div className="terminal-wrap">
+      {/* Konuşma içi arama (Ctrl F) — prototip `.searchbar`: terminalin üstünde
+          yapışkan şerit. Mantık değişmedi: `lib/search.ts` + stepHit; yalnız
+          görünüm mockup'a hizalandı (önceki/sonraki düğmeleri + kapat). */}
+      {searchEnabled && searchOpen && (
+        <div className="term-search" role="search">
+          <Icon name="search" size="sm" className="term-search-icon" />
+          <input
+            ref={searchRef}
+            className="term-search-field"
+            type="text"
+            value={query}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label={t('terminal.searchAria')}
+            placeholder={t('terminal.searchPlaceholder')}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setHitIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && hits.length > 0) {
+                e.preventDefault();
+                setHitIdx(stepHit(hits, curHit, e.shiftKey ? -1 : 1));
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeSearch();
+              }
+            }}
+          />
+          <span className="term-search-count" aria-live="polite">
+            {t('terminal.searchCount', {
+              current: hits.length === 0 ? 0 : curHit + 1,
+              total: hits.length,
+            })}
+          </span>
+          <button
+            className="term-search-nav"
+            type="button"
+            disabled={hits.length === 0}
+            title={t('terminal.searchPrev')}
+            aria-label={t('terminal.searchPrev')}
+            onClick={() => setHitIdx(stepHit(hits, curHit, -1))}
+          >
+            <Icon name="chevron-up" size="sm" />
+          </button>
+          <button
+            className="term-search-nav"
+            type="button"
+            disabled={hits.length === 0}
+            title={t('terminal.searchNext')}
+            aria-label={t('terminal.searchNext')}
+            onClick={() => setHitIdx(stepHit(hits, curHit, 1))}
+          >
+            <Icon name="chevron-down" size="sm" />
+          </button>
+          <span className="term-search-hint" aria-hidden="true">
+            {t('terminal.searchHint')}
+          </span>
+          <button
+            className="term-search-close"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={closeSearch}
+          >
+            <Icon name="x" size="sm" />
+          </button>
+        </div>
+      )}
+
       <div className="terminal" ref={scrollRef} onScroll={onScroll}>
         {isEmpty ? (
           <Welcome onRootCommand={onRootCommand} />
@@ -647,14 +716,29 @@ export default function Terminal({
                     },
                     { input: 0, output: 0, total: 0 },
                   );
-                  if (usage.total <= 0) return undefined;
+                  // Faz 3: turun gerçek süresi (ilk → son satır zaman damgası).
+                  // Akış sürerken süre anlamlı değil; yalnız tamamlanmış turda.
+                  const duration =
+                    turn === visibleTurns[visibleTurns.length - 1] && streaming
+                      ? 0
+                      : turnDuration(turn);
+                  const durationText = formatDuration(duration);
+                  if (usage.total <= 0 && !durationText) return undefined;
                   return (
                     <div className="turn-foot">
                       <div className="turn-usage">
-                        <span>
-                          <Icon name="spark" size="sm" />
-                          {t('turn.usage', { tokens: formatCount(usage.total) })}
-                        </span>
+                        {usage.total > 0 ? (
+                          <span title={t('turn.usageTitle')}>
+                            <Icon name="spark" size="sm" />
+                            {t('turn.usage', { tokens: formatCount(usage.total) })}
+                          </span>
+                        ) : null}
+                        {durationText ? (
+                          <span title={t('turn.durationTitle')}>
+                            <Icon name="clock" size="sm" />
+                            {t('turn.duration', { time: durationText })}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   );
@@ -666,7 +750,7 @@ export default function Terminal({
                     role={turn.role}
                     time={time}
                     modelName={modelName}
-                    avatarText={userInitials}
+                    mode={turn.role === 'assistant' ? (session?.agentMode ?? 'build') : undefined}
                     className={marks}
                     canCopy={canCopy}
                     onCopy={canCopy && primaryLine ? () => copy(primaryLine.content) : undefined}
@@ -830,52 +914,6 @@ export default function Terminal({
           </div>
         )}
       </div>
-
-      {searchEnabled && searchOpen && (
-        <div className="term-search" role="search">
-          <Icon name="search" size="sm" className="term-search-icon" />
-          <input
-            ref={searchRef}
-            className="term-search-field"
-            type="text"
-            value={query}
-            spellCheck={false}
-            autoComplete="off"
-            aria-label={t('terminal.searchAria')}
-            placeholder={t('terminal.searchPlaceholder')}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHitIdx(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && hits.length > 0) {
-                e.preventDefault();
-                setHitIdx(stepHit(hits, curHit, e.shiftKey ? -1 : 1));
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                closeSearch();
-              }
-            }}
-          />
-          <span className="term-search-count" aria-live="polite">
-            {t('terminal.searchCount', {
-              current: hits.length === 0 ? 0 : curHit + 1,
-              total: hits.length,
-            })}
-          </span>
-          <span className="term-search-hint" aria-hidden="true">
-            {t('terminal.searchHint')}
-          </span>
-          <button
-            className="term-search-close"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-            onClick={closeSearch}
-          >
-            <Icon name="x" size="sm" />
-          </button>
-        </div>
-      )}
 
       {showJump && (
         <button className="jump-latest" onClick={scrollToBottom} title={t('terminal.jumpTitle')}>

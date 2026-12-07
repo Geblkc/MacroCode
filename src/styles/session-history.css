@@ -74,7 +74,7 @@
 
 .history-count {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
 
@@ -113,7 +113,7 @@
 
 .history-name {
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
   text-overflow: ellipsis;
@@ -124,7 +124,7 @@
   padding: 1px 6px;
   border: 1px solid var(--border-default);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
 }
 
@@ -155,7 +155,7 @@
 
 .history-preview {
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -166,7 +166,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
 
@@ -187,7 +187,7 @@
 .history-empty {
   margin: 0;
   padding: 28px 12px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-tertiary);
   text-align: center;
 }

@@ -300,10 +300,10 @@ export const useSettingsStore = create<SettingsStore>()(
       mcpTimeoutMs: 120_000,
       agentMaxSteps: 0,
       auditEnabled: true,
-      // Görünüm varsayılanları: yüksek kontrast + Inter arayüz fontu AÇIK.
-      // (Kullanıcı Ayarlar → Görünüm'den geri alabilir; persist edilen değer
-      //  varsa o kazanır.)
-      contrast: 'high',
+      // Görünüm varsayılanları: normal kontrast + Inter arayüz fontu AÇIK.
+      // (Kullanıcı Ayarlar → Görünüm'den yüksek kontrasta geçebilir; persist
+      //  edilen değer varsa o kazanır.)
+      contrast: 'normal',
       uiFont: 'inter',
       clockFormat: '24h',
       showTimestamps: true,

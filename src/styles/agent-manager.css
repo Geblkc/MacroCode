@@ -11,76 +11,64 @@
   background: var(--bg-base);
 }
 
-/* ── Başlık + filtreler ── */
+/* ── Başlık (prototip `.agents-title` / `.agents-sub`) ── */
 
 .am-head {
   flex-shrink: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 22px 14px;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 26px 28px 0;
 }
 
 .am-head-title {
   min-width: 0;
 }
 
-.am-kicker {
-  display: block;
-  font-size: var(--fs-2xs);
-  font-weight: 650;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
-  text-transform: uppercase;
-}
-
 .am-head h1 {
-  margin: 4px 0 3px;
+  margin: 0;
   font-family: var(--font-ui);
-  font-size: 22px;
-  font-weight: 640;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 
 .am-head p {
-  margin: 0;
+  margin: 3px 0 0;
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
 
-.am-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.am-new {
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .am-filter {
   display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background: var(--bg-inset);
+  gap: 4px;
+  margin: 16px 0 18px;
 }
 
 .am-filter button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 5px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs, 4px);
   background: transparent;
   color: var(--text-tertiary);
   font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  font-weight: 550;
+  font-size: var(--fs-xs);
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 
 .am-filter button:hover {
@@ -88,18 +76,19 @@
 }
 
 .am-filter button.active {
-  background: var(--bg-hover);
+  background: var(--bg-raised);
+  border-color: var(--border-default);
   color: var(--text-primary);
 }
 
 .am-filter button span {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   color: var(--text-faint);
 }
 
 .am-filter button.active span {
-  color: var(--accent);
+  color: var(--text-tertiary);
 }
 
 .am-new {
@@ -134,7 +123,16 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 22px 24px;
+  padding: 0 28px 34px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Prototip `.agents-inner`: 980px ortalı içerik. */
+.am-inner {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -142,8 +140,8 @@
 
 .am-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   align-items: start;
 }
 
@@ -151,138 +149,130 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--border-subtle);
+  padding: 14px;
+  border: 1px solid var(--border-default);
   border-radius: var(--r-md, 8px);
   background: var(--bg-panel);
   transition: border-color var(--dur-1) var(--ease-out);
 }
 
-.am-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--border-default);
-}
-
-.am-card.running::before {
-  background: var(--accent);
-}
-
-.am-card.review::before {
-  background: var(--col-warn);
+.am-card:hover {
+  border-color: var(--border-strong);
 }
 
 .am-card.done {
-  opacity: 0.86;
+  opacity: 0.9;
 }
 
-.am-card:hover {
+.am-card.done:hover {
   opacity: 1;
-  border-color: var(--border-default);
 }
+
+/* ── Kart başlığı: durum + göreli zaman ── */
 
 .am-card-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.am-card-id {
-  display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-}
-
-.am-avatar {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-raised);
-  color: var(--text-tertiary);
-}
-
-.am-avatar.running {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-
-.am-avatar.review {
-  color: var(--col-warn);
-}
-
-.am-card-id-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.am-card-id-text b {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 620;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.am-card-id-text span {
-  font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .am-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-shrink: 0;
-  padding: 3px 7px;
-  border-radius: 999px;
   font-size: var(--fs-2xs);
-  font-weight: 600;
   color: var(--text-tertiary);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-inset);
+}
+
+/* Prototip `.status .dot` — 6px nokta, duruma göre renk. */
+.am-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
 }
 
 .am-status.running {
   color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-subtle, var(--bg-raised));
+}
+.am-status.running .am-status-dot {
+  background: var(--accent);
+  animation: am-pulse 1.6s ease-in-out infinite;
 }
 
 .am-status.review {
   color: var(--col-warn);
 }
+.am-status.review .am-status-dot {
+  background: var(--col-warn);
+}
 
-.am-card-task {
+.am-card-time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Görev başlığı — prototip `.agent-card-title`. */
+.am-card-title {
   margin: 0;
-  min-height: 28px;
-  font-size: var(--fs-xs);
-  line-height: 1.45;
-  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-primary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+/* Meta satırı — prototip `.agent-card-meta` (mono, 10px). */
+.am-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.am-card-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kart meta satırındaki git dalı rozeti. */
+.am-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-pill);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.am-branch .icon {
+  width: 11px;
+  height: 11px;
 }
 
 /* ── İnceleme uyarısı ── */
@@ -312,7 +302,7 @@
 .am-review-callout span {
   display: block;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -321,13 +311,12 @@
 
 /* ── Adımlar / ilerleme ── */
 
-.am-card-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
+/* Prototip `.steps`: 4px yüksek, 2px yarıçap. */
+.am-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-raised);
+  overflow: hidden;
 }
 
 .am-step {
@@ -335,7 +324,9 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .am-step.active {
@@ -346,7 +337,7 @@
   margin-left: auto;
   max-width: 45%;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   font-style: normal;
   color: var(--text-faint);
   overflow: hidden;
@@ -354,51 +345,40 @@
   white-space: nowrap;
 }
 
-.am-progress {
-  height: 2px;
-  border-radius: 2px;
-  background: var(--border-subtle);
-  overflow: hidden;
-}
-
 .am-progress i {
   display: block;
   height: 100%;
+  border-radius: 2px;
   background: var(--accent);
 }
 
-/* ── Kart altı ── */
+/* ── Kart altı (prototip `.agent-card-foot`: mono 9.5px) ── */
 
 .am-card-foot {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  gap: 10px;
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
 
 .am-card-foot > span {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-}
-
-.am-card-time {
-  margin-left: auto;
+  gap: 4px;
 }
 
 .am-card-actions {
   display: inline-flex;
   gap: 4px;
-  width: 100%;
+  margin-left: auto;
 }
 
 .am-card-actions .ghost-btn {
-  flex: 1;
+  font-family: var(--font-ui);
 }
 
 .am-more {
@@ -500,7 +480,7 @@
   border-radius: 3px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   background: var(--bg-hover);
   color: var(--text-tertiary);
   overflow: hidden;
@@ -546,18 +526,17 @@
 
 @media (max-width: 900px) {
   .am-head {
-    align-items: flex-start;
     flex-direction: column;
-    padding: 12px 14px 10px;
-  }
-
-  .am-head-actions {
-    width: 100%;
-    justify-content: space-between;
+    padding: 14px 14px 0;
   }
 
   .am-scroll {
-    padding: 12px 14px 20px;
+    padding: 0 14px 20px;
+  }
+
+  /* Dar ekranda tek kolon — kart metinleri kırpılmasın. */
+  .am-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

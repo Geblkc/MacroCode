@@ -7,6 +7,6 @@
  */
 export { t, makeT, translate, setLocale, getLocale, detectLocale, resolveLocale } from './core';
 export type { TFn, Dictionary, TranslationKey } from './core';
-export { useT } from './hook';
+export { useT, useLocale } from './hook';
 export { LOCALES, LOCALE_META } from './types';
 export type { Locale, LanguageSetting, Message, PluralForms, TranslateParams } from './types';

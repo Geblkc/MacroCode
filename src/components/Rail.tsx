@@ -114,7 +114,7 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
       <div className="rail-spacer" aria-hidden="true" />
       <button
         type="button"
-        className={`rail-btn${sidebarCollapsed ? '' : ' active'}`}
+        className="rail-btn"
         aria-label={sidebarLabel}
         aria-pressed={!sidebarCollapsed}
         title={sidebarLabel}

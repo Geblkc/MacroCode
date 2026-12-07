@@ -116,8 +116,8 @@ function blankDraft(): Draft {
     mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,
     auditEnabled: true,
-    // Store varsayılanlarıyla aynı: yüksek kontrast + Inter arayüz fontu açık.
-    contrast: 'high',
+    // Store varsayılanlarıyla aynı: normal kontrast + Inter arayüz fontu açık.
+    contrast: 'normal',
     uiFont: 'inter',
     clockFormat: '24h',
     showTimestamps: true,

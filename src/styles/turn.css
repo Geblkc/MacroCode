@@ -19,26 +19,29 @@
   max-width: 100%;
 }
 
-/* Kullanıcı balonu (prototip `.user-bubble`). */
+/* Kullanıcı kartı (prototip `.user-card`): sol kenarda kullanıcı rengi,
+   sağ üst/sağ alt yumuşak köşe. Mono tipografi terminal dilini korur. */
 .user-turn .card-user {
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
-  border-left: 1px solid var(--border-subtle);
-  border-radius: var(--r-xs) var(--r-lg) var(--r-lg) var(--r-lg);
+  border-left: 2px solid var(--col-user);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
   padding: 10px 14px;
-  font-size: var(--fs-md);
-  line-height: 1.62;
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.96);
+  line-height: 1.65;
   color: var(--text-primary);
-  max-width: 92%;
 }
 
-/* Asistan gövdesi: tur içinde sol accent rayı yok (avatar zaten taşır). */
+/* Asistan gövdesi: tur içinde sol accent rayı yok (prefix zaten taşır).
+   Prototip `.md`: mono, 12.5px, 1.7 satır yüksekliği, ikincil metin rengi. */
 .ai-turn .card-ai {
   border-left: none;
   padding-left: 0;
-  font-size: var(--fs-md);
-  line-height: 1.68;
-  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.96);
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
 /* Sistem satırı işareti — tur varyantında satır içi rozet. */
@@ -61,9 +64,9 @@
 .task-head {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 4px 0 14px;
-  margin-bottom: 6px;
+  gap: 10px;
+  padding: 0 0 18px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -75,15 +78,14 @@
   min-height: 18px;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-faint);
+  color: var(--text-tertiary);
 }
 
 .kicker-label {
   font-family: var(--font-ui);
-  font-weight: 650;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--accent);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
 }
 
 .kicker-dot {
@@ -94,57 +96,14 @@
   flex-shrink: 0;
 }
 
-.kicker-model {
-  font-family: var(--font-mono);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 24ch;
-}
-
-/* Mod rozeti (prototip `.agent-mode`): plan/ask ayırt edici, build nötr. */
-.agent-mode-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: var(--r-xs);
-  border: 1px solid var(--border-default);
-  background: var(--bg-inset);
-  color: var(--text-secondary);
-  text-transform: none;
-}
-.agent-mode-badge .icon {
-  width: 10px;
-  height: 10px;
-}
-.agent-mode-badge.plan {
-  color: rgb(var(--col-plan-rgb));
-  border-color: rgb(var(--col-plan-rgb) / 0.26);
-  background: rgb(var(--col-plan-rgb) / 0.08);
-}
-.agent-mode-badge.ask {
-  color: rgb(var(--col-ask-rgb));
-  border-color: rgb(var(--col-ask-rgb) / 0.26);
-  background: rgb(var(--col-ask-rgb) / 0.08);
-}
-.agent-mode-badge.build {
-  color: rgb(var(--col-build-rgb));
-  border-color: rgb(var(--col-build-rgb) / 0.26);
-  background: rgb(var(--col-build-rgb) / 0.08);
-}
+/* Mod · model · dal çipleri `.task-chips` içinde; kicker yalnız etiket + saat. */
 
 .task-head h1 {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: var(--fs-xl);
-  font-weight: 640;
-  letter-spacing: -0.018em;
+  font-size: calc(var(--font-size) * 1.23);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.32;
   color: var(--text-primary);
   overflow-wrap: anywhere;
@@ -166,11 +125,11 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
+  gap: 6px;
+  height: 24px;
   padding: 0 8px;
   border: 1px solid var(--border-default);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-inset);
   color: var(--text-tertiary);
   font-family: var(--font-mono);
@@ -187,45 +146,61 @@
   background: var(--accent-subtle);
 }
 
-/* ── Tur ── */
+/* Onay çipi (prototip `.chip-warn`): bekleyen iş varsa uyarı tonu. */
+.chip.warn {
+  color: rgb(var(--col-warn-rgb));
+  border-color: rgb(var(--col-warn-rgb) / 0.28);
+  background: rgb(var(--col-warn-rgb) / 0.08);
+}
+
+/* Mod çipleri (prototip `.chip-build` / `.chip-plan` / `.chip-ask`). */
+.chip.mode-build {
+  color: rgb(var(--col-build-rgb));
+  border-color: rgb(var(--col-build-rgb) / 0.25);
+  background: rgb(var(--col-build-rgb) / 0.08);
+}
+.chip.mode-plan {
+  color: rgb(var(--col-plan-rgb));
+  border-color: rgb(var(--col-plan-rgb) / 0.25);
+  background: rgb(var(--col-plan-rgb) / 0.08);
+}
+.chip.mode-ask {
+  color: rgb(var(--col-ask-rgb));
+  border-color: rgb(var(--col-ask-rgb) / 0.25);
+  background: rgb(var(--col-ask-rgb) / 0.08);
+}
+
+/* ── Tur ──
+   Prototip `design/macrocode-desktop.html` `.turn`: solda tek karakterlik
+   mono prefix, sağda gövde. Avatar kutusu yok — terminal dili korunur. */
 
 .turn {
   display: flex;
-  gap: var(--sp-3);
+  gap: 10px;
   align-items: flex-start;
 }
 
-.turn-avatar {
-  width: 27px;
-  height: 27px;
+/* Prefix (prototip `.prefix`): ❯ kullanıcı · ◆ asistan · /// sistem. */
+.turn-prefix {
   flex: none;
-  margin-top: 1px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  font-weight: 650;
+  width: 16px;
+  padding-top: 2px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1;
   user-select: none;
 }
-.turn-avatar.user {
-  background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+.user-turn > .turn-prefix {
   color: var(--col-user);
 }
-.turn-avatar.ai {
-  background: radial-gradient(120% 120% at 30% 15%, var(--bg-raised), var(--bg-inset) 75%);
-  border: 1px solid var(--accent-line);
+.ai-turn > .turn-prefix {
   color: var(--accent);
 }
-.turn-avatar.system {
-  background: var(--bg-inset);
-  border: 1px solid var(--border-subtle);
+.system-turn > .turn-prefix {
   color: var(--col-sys);
-}
-.turn-avatar .icon {
-  width: 15px;
-  height: 15px;
+  font-size: var(--fs-2xs);
+  padding-top: 4px;
 }
 
 .turn-body {
@@ -240,15 +215,36 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  min-height: 20px;
   min-width: 0;
 }
-.turn-head b {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 620;
-  color: var(--text-primary);
+
+/* Model adı (prototip `.agent-model`). */
+.agent-model {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 24ch;
   flex-shrink: 0;
+}
+
+/* Mod rozeti (prototip `.agent-mode`): nötr, mono, ince. */
+.agent-mode {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 15px;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  padding: 0 5px;
+  flex-shrink: 0;
+}
+
+.turn-head .turn-time {
+  margin-left: auto;
 }
 
 .turn-time {
@@ -256,25 +252,15 @@
   font-size: var(--fs-2xs);
   color: var(--text-faint);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
-.model-tag {
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  color: var(--text-tertiary);
-  background: var(--bg-inset);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-xs);
-  padding: 2px 5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 22ch;
+/* Kullanıcı/sistem turunda saat gövdenin sağında (prototip `.msg-user`). */
+.turn-time-side {
+  padding-top: 8px;
 }
 
 .turn-actions {
-  margin-left: auto;
   display: flex;
   gap: 1px;
   opacity: 0;
@@ -714,8 +700,11 @@
   .task-head h1 {
     font-size: var(--fs-lg);
   }
-  .turn-avatar {
-    width: 23px;
-    height: 23px;
+  /* Dar ekranda prefix sütunu daralır; saat gizlenir. */
+  .turn-prefix {
+    width: 12px;
+  }
+  .turn-time-side {
+    display: none;
   }
 }

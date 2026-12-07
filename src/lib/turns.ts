@@ -139,6 +139,39 @@ export function lastTs<T extends TurnLine>(turn: Turn<T>): number {
   return seg.kind === 'line' ? seg.line.ts : seg.lines[seg.lines.length - 1].ts;
 }
 
+/**
+ * Turun gerçek süresi (ms) — ilk satırın zamanından son satırın zamanına.
+ *
+ * Prototip tur altlığında süre gösterir ("11 sn"). Buradaki değer **gerçek**
+ * mesaj zaman damgalarından türetilir; hiçbir süre uydurulmaz.
+ *
+ * Kurallar:
+ * - Tek satırlık turda süre 0'dır (ölçülecek aralık yok).
+ * - Zaman damgaları geriye giderse (bozuk kayıt) 0 döner — negatif süre yok.
+ */
+export function turnDuration<T extends TurnLine>(turn: Turn<T>): number {
+  const end = lastTs(turn);
+  const delta = end - turn.ts;
+  return Number.isFinite(delta) && delta > 0 ? delta : 0;
+}
+
+/**
+ * Süreyi tur altlığı biçimine çevirir (`1.2s`, `11s`, `1m 05s`).
+ *
+ * Saf ve dilden bağımsızdır (birim kısaltmaları evrenseldir); `0` → `''`
+ * (gösterilecek süre yok).
+ */
+export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const sec = ms / 1000;
+  if (sec < 10) return `${sec.toFixed(1).replace(/\.0$/, '')}s`;
+  if (sec < 60) return `${Math.round(sec)}s`;
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}m ${s < 10 ? `0${s}` : s}s`;
+}
+
 /* ══════════════════════════════════════════════════════════════════
    Gerçek veriden kart çıkarımı (diff + checkpoint)
    ══════════════════════════════════════════════════════════════════ */

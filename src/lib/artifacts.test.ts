@@ -6,6 +6,9 @@ import {
   collectImages,
   collectSnapshots,
   countPatches,
+  fileStateLetter,
+  nextTask,
+  parseExitCode,
 } from './artifacts';
 import type { Message, Session } from '../types';
 import type { SessionInsights } from './sessionInsights';
@@ -186,5 +189,111 @@ describe('artifactProgress', () => {
     expect(artifactProgress(1, 3)).toBe(33);
     expect(artifactProgress(3, 3)).toBe(100);
     expect(artifactProgress(5, 3)).toBe(100);
+  });
+});
+
+describe('nextTask', () => {
+  it('tamamlanmamış ilk görevi verir', () => {
+    const tasks = [
+      { id: 'p1', text: 'Bir', done: true },
+      { id: 'p2', text: 'İki', done: false },
+      { id: 'p3', text: 'Üç', done: false },
+    ];
+    expect(nextTask(tasks)?.id).toBe('p2');
+  });
+
+  it('hepsi tamamsa ve liste boşsa null', () => {
+    expect(nextTask([{ id: 'p1', text: 'Bir', done: true }])).toBeNull();
+    expect(nextTask([])).toBeNull();
+  });
+});
+
+describe('parseExitCode', () => {
+  it('baştaki [exit N] satırını ayrıştırır', () => {
+    expect(parseExitCode('[exit 0]\n> vitest run')).toBe(0);
+    expect(parseExitCode('[exit 1]\nFAIL')).toBe(1);
+  });
+
+  it('gövdenin içindeki satırı da bulur', () => {
+    expect(parseExitCode('> build\n[exit 2]\nboom')).toBe(2);
+  });
+
+  it('yoksa undefined döner — kod uydurulmaz', () => {
+    expect(parseExitCode('> vitest run\nTest Files 14 passed')).toBeUndefined();
+    expect(parseExitCode('')).toBeUndefined();
+    // Satır ortasındaki benzeri metin çıkış kodu sayılmaz.
+    expect(parseExitCode('log: [exit 3] skipped')).toBeUndefined();
+  });
+});
+
+describe('collectCommands — gerçek komut, süre ve çıkış', () => {
+  const messages: Message[] = [
+    msg({
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      timestamp: 1_000,
+      toolCalls: [
+        { id: 'c1', name: 'exec', args: { cmd: 'npm', args: ['test'] }, ts: 1_000 },
+        { id: 'c2', name: 'exec_readonly', args: { cmd: 'rg', args: ['foo'] }, ts: 2_000 },
+      ],
+    }),
+    msg({
+      id: 'r1',
+      role: 'system',
+      toolCallId: 'c1',
+      toolName: 'exec',
+      content: '[exit 0]\n> vitest run',
+      timestamp: 5_200,
+    }),
+    msg({
+      id: 'r2',
+      role: 'system',
+      toolCallId: 'c2',
+      toolName: 'exec_readonly',
+      content: 'src/a.ts:1:foo',
+      timestamp: 2_300,
+    }),
+  ];
+
+  it('komut metnini çağrı argümanlarından üretir', () => {
+    const out = collectCommands(messages);
+    expect(out.map((c) => c.command)).toEqual(['rg foo', 'npm test']);
+  });
+
+  it('süreyi çağrı→sonuç zaman farkından hesaplar', () => {
+    const out = collectCommands(messages);
+    // En yeni önce: r2 (300ms) sonra r1 (4200ms)
+    expect(out[0].ms).toBe(300);
+    expect(out[1].ms).toBe(4_200);
+  });
+
+  it('çıkış kodunu yalnız gerçekten varsa doldurur', () => {
+    const out = collectCommands(messages);
+    expect(out[0].exitCode).toBeUndefined();
+    expect(out[1].exitCode).toBe(0);
+  });
+
+  it('çağrı eşleşmezse komut metni uydurulmaz', () => {
+    const orphan = collectCommands([
+      msg({
+        id: 'r9',
+        role: 'system',
+        toolCallId: 'missing',
+        toolName: 'exec',
+        content: '[exit 0]',
+        timestamp: 10,
+      }),
+    ]);
+    expect(orphan[0].command).toBe('');
+    expect(orphan[0].ms).toBeUndefined();
+  });
+});
+
+describe('fileStateLetter', () => {
+  it('araca göre harf verir', () => {
+    expect(fileStateLetter('edit_file')).toBe('M');
+    expect(fileStateLetter('write_file')).toBe('W');
+    expect(fileStateLetter('propose_patch')).toBe('P');
   });
 });

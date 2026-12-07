@@ -6,7 +6,7 @@ import { useSessionInsights } from '../../hooks/useSessionInsights';
 import { deriveTodoState } from '../../lib/engine/tools/todo';
 import { getModel } from '../../lib/providers';
 import type { Session } from '../../types';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 
 interface Props {
   session: Session;
@@ -26,16 +26,20 @@ function formatClock(ts: number, fmt: '24h' | '12h'): string {
 }
 
 /**
- * Sohbet üstü görev başlığı — `design/UI.html` `.task-head`.
+ * Sohbet üstü görev başlığı — `design/macrocode-desktop.html` `.task-head`.
+ *
+ * Yerleşim prototiple aynıdır:
+ *   kicker → başlık → çipler (mod · model · dal · dosya · araç · görev · onay)
  *
  * Tüm değerler gerçektir (mock metin yok):
  * - başlık: oturumun **ilk kullanıcı mesajı** (yoksa oturum adı)
  * - başlangıç saati: `session.createdAt`
- * - mod: `session.agentMode` · model: oturum modelinin görünen adı
+ * - mod: `session.agentMode` (çip olarak — prototip `.chip-build`)
+ * - model: oturum modelinin görünen adı (Ayarlar'dan gelen ad)
  * - dal: `useGitStore.info.branch` (repo yoksa çip gizlenir)
  * - dosya sayısı: `useSessionInsights().insights.files` (yazma araçlarından)
  * - görev ilerlemesi: `deriveTodoState` (TaskPanel ile tek kaynak)
- * - onay: gerçek bekleyen onay sayısı
+ * - onay: gerçek bekleyen onay sayısı (uyarı tonu — prototip `.chip-warn`)
  */
 function TaskHeader({ session, pendingCount, clockFormat }: Props) {
   const t = useT();
@@ -62,6 +66,8 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
       : mode === 'plan'
         ? t('mode.planDesc')
         : t('mode.askDesc');
+  const modeIcon: IconName =
+    mode === 'build' ? 'wrench' : mode === 'plan' ? 'list-checks' : 'message';
   const modelName = getModel(session.model, customModels)?.name ?? session.model;
 
   const toolCalls = useMemo(
@@ -83,27 +89,21 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
         <span>
           {t('taskHeader.startedAt', { time: formatClock(session.createdAt, clockFormat) })}
         </span>
-        <span className="kicker-dot" aria-hidden="true" />
-        <span className={`agent-mode-badge ${mode}`} title={modeDesc}>
-          <Icon
-            name={mode === 'build' ? 'wrench' : mode === 'plan' ? 'list-checks' : 'message'}
-            size="sm"
-          />
-          {modeLabel}
-        </span>
-        {modelName ? (
-          <>
-            <span className="kicker-dot" aria-hidden="true" />
-            <span className="kicker-model" title={session.model}>
-              {modelName}
-            </span>
-          </>
-        ) : null}
       </div>
 
       <h1 title={title}>{title}</h1>
 
       <div className="task-chips">
+        <span className={`chip mode-${mode}`} title={modeDesc}>
+          <Icon name={modeIcon} size="sm" />
+          {modeLabel}
+        </span>
+        {modelName ? (
+          <span className="chip" title={session.model}>
+            <Icon name="cpu" size="sm" />
+            {modelName}
+          </span>
+        ) : null}
         {gitBranch ? (
           <span className="chip" title={gitBranch}>
             <Icon name="branch" size="sm" />
@@ -129,7 +129,7 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
           </span>
         ) : null}
         {pendingCount > 0 ? (
-          <span className="chip accent">
+          <span className="chip warn" title={t('taskHeader.chipPendingTitle')}>
             <Icon name="clock" size="sm" />
             {t('taskHeader.chipPending', { count: pendingCount })}
           </span>

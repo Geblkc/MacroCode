@@ -14,85 +14,106 @@
   gap: 14px;
 }
 
-/* ── Başlık + ilerleme halkası ── */
+/* ── Bölüm başlıkları (prototip `.dp-title`) ── */
 
-.artifact-head {
+/* ── Görev ilerlemesi (prototip `.task-progress` + `.task-row`) ── */
+
+.task-progress {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  padding: 2px 2px 12px;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
 }
 
-.artifact-head-main {
+.task-ring {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.task-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.task-ring .track {
+  stroke: var(--border-strong);
+}
+.task-ring .bar {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.progress-main {
+  flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
-
-.artifact-kicker {
-  font-size: 9px;
-  font-weight: 650;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
-}
-
-.artifact-title {
-  margin: 0;
+.progress-main strong {
+  display: block;
   font-family: var(--font-ui);
-  font-size: var(--fs-md);
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-sm);
+  font-weight: 500;
   color: var(--text-primary);
+}
+.progress-main span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.artifact-meta {
+.task-rows {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.artifact-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--text-disabled);
-}
-
-.artifact-ring {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: conic-gradient(var(--accent) var(--pct, 0%), var(--border-subtle) 0);
-}
-
-.artifact-ring::before {
-  content: '';
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: var(--bg-panel);
-}
-
-.artifact-ring span {
-  position: relative;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
+  gap: 8px;
+  min-height: 28px;
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
+}
+.task-row .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--text-faint);
+}
+.task-row.done {
+  color: var(--text-tertiary);
+}
+.task-row.done .icon {
+  color: var(--accent);
+}
+.task-row.now {
+  color: var(--text-primary);
+}
+.task-row.now .icon {
+  color: var(--col-warn);
+}
+.task-row-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-row-id {
+  margin-left: auto;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
 }
 
 /* ── Bölümler ── */
@@ -135,6 +156,15 @@
   margin: 0;
   padding: 2px 4px;
   font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* Prototip `.empty-note`: bölüm içi "veri yok" notu (Ekler, komut ipucu). */
+.empty-note {
+  margin: 0;
+  padding: 2px 4px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
   color: var(--text-tertiary);
 }
 
@@ -195,15 +225,16 @@
 .artifact-file {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
-  padding: 5px 6px;
+  height: 28px;
+  padding: 0 2px;
   border: none;
   background: transparent;
   border-radius: var(--r-xs);
   color: var(--text-secondary);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
   text-align: left;
   cursor: pointer;
 }
@@ -217,28 +248,32 @@
   cursor: default;
 }
 
-.artifact-file-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--text-disabled);
+/* Durum harfi (prototip `.fstate`): 15px kutu, solda sabit sütun. */
+.artifact-file-state {
+  width: 15px;
+  flex: none;
+  text-align: center;
+  font-size: var(--fs-2xs);
+  line-height: 15px;
+  border-radius: 3px;
+  background: var(--bg-raised);
+  color: var(--text-tertiary);
 }
-
-.artifact-file-dot.ok {
-  background: var(--col-ai);
+.artifact-file-state.ok {
+  color: var(--accent);
 }
-.artifact-file-dot.proposed {
-  background: var(--col-warn);
+.artifact-file-state.proposed {
+  color: var(--col-warn);
 }
-.artifact-file-dot.pending {
-  background: var(--text-tertiary);
+.artifact-file-state.err {
+  color: var(--col-err);
 }
-.artifact-file-dot.err {
-  background: var(--col-err);
+.artifact-file-state.pending {
+  color: var(--text-tertiary);
 }
 
 .artifact-file-path {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -246,10 +281,10 @@
 }
 
 .artifact-file-count {
-  margin-left: auto;
-  flex-shrink: 0;
+  flex: none;
   font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Snapshot walkthrough ── */
@@ -365,7 +400,7 @@
   line-height: 1.5;
 }
 
-/* ── Terminal özeti ── */
+/* ── Terminal özeti (prototip `.exec-row` / `.exec-out`) ── */
 
 .artifact-terminal {
   gap: 8px;
@@ -376,53 +411,84 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.artifact-cmds {
+.exec-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
-.artifact-cmd {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-sm);
-  background: var(--bg-inset);
-  overflow: hidden;
-}
-
-.artifact-cmd.err {
-  border-color: rgb(var(--col-err-rgb) / 0.45);
-}
-
-.artifact-cmd-head {
+.exec-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border-subtle);
+  width: 100%;
+  height: 28px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.exec-row:hover {
+  background: var(--bg-hover);
+}
+.exec-row.active {
+  background: var(--bg-overlay);
+}
+.exec-row .icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-faint);
+}
+.exec-row.err .icon {
+  color: var(--col-err);
 }
 
-.artifact-cmd-name {
-  font-family: var(--font-mono);
+.exec-cmd {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-secondary);
 }
+.exec-row.active .exec-cmd {
+  color: var(--text-primary);
+}
 
-.artifact-cmd-time {
-  margin-left: auto;
+.exec-time {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.artifact-cmd pre {
+.exec-ok {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.exec-row.err .exec-ok {
+  color: var(--col-err);
+}
+
+.exec-out {
   margin: 0;
-  padding: 7px 8px;
-  max-height: 180px;
+  padding: 10px 12px;
+  max-height: 220px;
   overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.5;
-  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  line-height: 1.75;
+  color: var(--text-tertiary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

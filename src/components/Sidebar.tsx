@@ -240,6 +240,7 @@ function Sidebar({
         >
           <Icon name="plus" size="sm" />
           <span className="new-task-label">{t('sidebar.newSession')}</span>
+          <kbd className="side-kbd">{t('sidebar.newSessionKbd')}</kbd>
         </button>
         <div className="side-search">
           <Icon name="search" size="sm" />
@@ -293,7 +294,10 @@ function Sidebar({
         )}
         {groups.map((g) => (
           <div key={g.labelKey}>
-            <div className="group-head">{t(g.labelKey)}</div>
+            <div className="group-head">
+              <span>{t(g.labelKey)}</span>
+              <span className="group-count">{g.items.length}</span>
+            </div>
             {g.items.map((s) => {
               const active = s.id === activeId;
               const editing = editingId === s.id;
@@ -356,35 +360,40 @@ function Sidebar({
                       />
                     </span>
                   ) : (
-                    <span className="session-body">
-                      <span className="session-name">{s.name}</span>
-                      <span className="session-meta">
-                        {(() => {
-                          const mode = s.agentMode ?? 'build';
-                          const modelId = s.model || currentModel;
-                          const modelLabel = getModel(modelId, customModels)?.name ?? modelId;
-                          const modeLabel = t(MODE_LABEL_KEY[mode]);
-                          return (
-                            <>
-                              <span
-                                className={`smode smode-${mode}`}
-                                title={modeLabel}
-                                aria-label={modeLabel}
-                              >
-                                <Icon name={MODE_ICON[mode]} size="sm" />
-                              </span>
-                              <span className="smodel" title={modelId}>
-                                {modelLabel}
-                              </span>
-                            </>
-                          );
-                        })()}
-                        <span aria-hidden="true">·</span>
-                        <span>{relativeTime(s.updatedAt, t)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{s.count}</span>
+                    <>
+                      <span className="session-body">
+                        <span className="session-name">{s.name}</span>
+                        <span className="session-meta">
+                          {(() => {
+                            const mode = s.agentMode ?? 'build';
+                            const modelId = s.model || currentModel;
+                            const model = getModel(modelId, customModels);
+                            const modeLabel = t(MODE_LABEL_KEY[mode]);
+                            return (
+                              <>
+                                <span
+                                  className={`smode smode-${mode}`}
+                                  title={modeLabel}
+                                  aria-label={modeLabel}
+                                >
+                                  <Icon name={MODE_ICON[mode]} size="sm" />
+                                </span>
+                                <span className="smodel" title={modelId}>
+                                  {model?.provider ? `${model.provider} · ` : ''}
+                                  {model?.name ?? modelId}
+                                </span>
+                              </>
+                            );
+                          })()}
+                        </span>
                       </span>
-                    </span>
+                      <span className="session-side">
+                        <span className="session-time">{relativeTime(s.updatedAt, t)}</span>
+                        <span className="session-count">
+                          {t('sidebar.messageCountShort', { count: s.count })}
+                        </span>
+                      </span>
+                    </>
                   )}
                   <span className="session-actions">
                     <button
@@ -442,7 +451,7 @@ function Sidebar({
           title={t('sidebar.clearView')}
           aria-label={t('sidebar.clearView')}
         >
-          <Icon name="x" size="sm" />
+          <Icon name="eraser" size="sm" />
         </button>
         <button
           className="icon-btn"

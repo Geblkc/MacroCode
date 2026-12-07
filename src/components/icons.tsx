@@ -41,6 +41,7 @@ export type IconName =
   | 'square'
   | 'download'
   | 'upload'
+  | 'eraser'
   | 'globe'
   | 'refresh'
   | 'clock'
@@ -152,6 +153,12 @@ const P: Record<IconName, ReactNode> = {
   square: <path d="M4 4h8v8H4z" />,
   download: <path d="M8 2v8M5 7l3 3 3-3M3 12.5h10" />,
   upload: <path d="M8 11V3M5 6l3-3 3 3M3 12.5h10" />,
+  eraser: (
+    <>
+      <path d="M6.2 3.4 2.8 6.8a1.6 1.6 0 0 0 0 2.3l3.2 3.2a1.6 1.6 0 0 0 2.3 0l4.8-4.8a1.6 1.6 0 0 0 0-2.3L11.6 3.4a1.6 1.6 0 0 0-2.3 0z" />
+      <path d="M5.4 8.2 9.8 3.9M8.2 12.6H14" />
+    </>
+  ),
   globe: (
     <>
       <circle cx="8" cy="8" r="6.2" />

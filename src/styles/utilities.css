@@ -82,7 +82,7 @@
 }
 .about-name {
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 .about-ver {
@@ -90,7 +90,7 @@
   font-weight: 400;
 }
 .about-sub {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-tertiary);
 }
 

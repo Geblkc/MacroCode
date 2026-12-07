@@ -54,7 +54,7 @@ export default function Titlebar({
   const mac = isMac();
 
   return (
-    <div className="titlebar" data-tauri-drag-region>
+    <div className="titlebar" data-tauri-drag-region="deep">
       <div className="titlebar-left">
         {isTauri() ? (
           mac ? (
@@ -149,37 +149,41 @@ export default function Titlebar({
           <span className="brand-mark" aria-hidden="true">
             {'m<'}
           </span>
-          <span className="brand-name">
-            Macro<span>Code</span>
-          </span>
+          <span className="brand-name">MacroCode</span>
         </div>
 
-        <span className="titlebar-session" title={sessionName}>
-          {sessionName}
-        </span>
-
-        {workspaceRoot ? (
+        {sessionName ? (
           <>
-            <span className="tb-sep" aria-hidden="true" />
-            <button
-              className={`workspace-chip${wsOpen ? ' open' : ''}`}
-              title={workspaceRoot}
-              aria-label={t('titlebar.workspace', { name: workspaceLabel || workspaceRoot })}
-              aria-haspopup="menu"
-              aria-expanded={wsOpen}
-              onClick={() => setWsOpen((v) => !v)}
-            >
-              <Icon name="folder" size="sm" />
-              <b className="workspace-chip-label">
-                {workspaceLabel || workspaceRoot.split('/').filter(Boolean).pop() || workspaceRoot}
-              </b>
-              <Icon name="chevron-down" size="sm" />
-            </button>
+            <span className="titlebar-sep" aria-hidden="true">
+              /
+            </span>
+            <span className="titlebar-session" title={sessionName}>
+              {sessionName}
+            </span>
           </>
         ) : null}
       </div>
 
+      <div className="titlebar-spacer" aria-hidden="true" />
+
       <div className="titlebar-right no-drag">
+        {workspaceRoot ? (
+          <button
+            className={`workspace-chip${wsOpen ? ' open' : ''}`}
+            title={workspaceRoot}
+            aria-label={t('titlebar.workspace', { name: workspaceLabel || workspaceRoot })}
+            aria-haspopup="menu"
+            aria-expanded={wsOpen}
+            onClick={() => setWsOpen((v) => !v)}
+          >
+            <Icon name="folder" size="sm" />
+            <b className="workspace-chip-label">
+              {workspaceLabel || workspaceRoot.split('/').filter(Boolean).pop() || workspaceRoot}
+            </b>
+            <Icon name="chevron-down" size="sm" />
+          </button>
+        ) : null}
+
         {wsOpen && onRootCommand ? (
           <>
             <div className="dropdown-backdrop" onClick={() => setWsOpen(false)} />
@@ -255,25 +259,26 @@ export default function Titlebar({
           </>
         ) : null}
 
-        {onNewSession ? (
-          <button
-            className="icon-btn"
-            title={t('sidebar.newSession')}
-            aria-label={t('sidebar.newSession')}
-            onClick={onNewSession}
-          >
-            <Icon name="plus" size="sm" />
-          </button>
-        ) : null}
-
         {onOpenContext ? (
           <button
-            className="icon-btn"
+            className="tb-btn"
             title={t('status.contextTitle')}
             aria-label={t('status.contextTitle')}
             onClick={onOpenContext}
           >
             <Icon name="activity" size="sm" />
+            <span className="tb-btn-label">{t('titlebar.context')}</span>
+          </button>
+        ) : null}
+
+        {onNewSession ? (
+          <button
+            className="tb-btn icon-only"
+            title={t('sidebar.newSession')}
+            aria-label={t('sidebar.newSession')}
+            onClick={onNewSession}
+          >
+            <Icon name="plus" size="sm" />
           </button>
         ) : null}
       </div>

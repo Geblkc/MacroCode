@@ -1,15 +1,16 @@
 import { memo, type ReactNode } from 'react';
 import { useT } from '../../lib/i18n';
+import type { AgentMode } from '../../types';
 import { Icon } from '../icons';
 
 interface Props {
   role: 'user' | 'assistant' | 'system';
   /** Tur başlığındaki saat (`HH:MM`). */
   time: string;
-  /** Assistant turunda modelin görünen adı. */
+  /** Assistant turunda modelin görünen adı (prototip `.agent-model`). */
   modelName?: string;
-  /** Kullanıcı için avatar harfleri (yoksa generic `user` ikonu). */
-  avatarText?: string;
+  /** Assistant turunda çalışma modu (prototip `.agent-mode`). */
+  mode?: AgentMode;
   /** Mesaj eylemleri (yalnız assistant turunda). */
   onCopy?: () => void;
   onRetry?: () => void;
@@ -24,7 +25,12 @@ interface Props {
 }
 
 /**
- * Konuşma turu — `design/UI.html` `.turn`.
+ * Konuşma turu — `design/macrocode-desktop.html` `.turn`.
+ *
+ * Prototip ölçüleri: solda tek karakterlik mono **prefix** (`❯` kullanıcı,
+ * `◆` asistan, `///` sistem), sağında gövde. Asistan başlığı model adı + mod
+ * rozeti + saat + kopyala düğmesi taşır; kullanıcı turunda başlık yoktur
+ * (kart kendini anlatır, saat sağdadır).
  *
  * Yalnızca **yerleşim** sağlar: satır içerikleri (markdown, araç kartları,
  * onay kartları) `Terminal` tarafından üretilmeye devam eder; böylece
@@ -34,7 +40,7 @@ function AgentTurn({
   role,
   time,
   modelName,
-  avatarText,
+  mode,
   onCopy,
   onRetry,
   canCopy,
@@ -45,10 +51,16 @@ function AgentTurn({
   const t = useT();
   const isUser = role === 'user';
   const isSystem = role === 'system';
-  const initials = (avatarText ?? '').slice(0, 2).toUpperCase();
 
-  // Rol başlığı: kullanıcı / asistan / sistem (sistem satırları "Sen" demez).
-  const title = isUser ? t('turn.you') : isSystem ? t('taskHeader.kicker') : t('turn.assistant');
+  // Ekran okuyucu için tur kimliği (prefix `aria-hidden` olduğundan gerekli).
+  const speaker = isUser ? t('turn.you') : isSystem ? t('taskHeader.kicker') : t('turn.assistant');
+  const modeLabel = mode
+    ? mode === 'build'
+      ? t('mode.build')
+      : mode === 'plan'
+        ? t('mode.plan')
+        : t('mode.ask')
+    : '';
 
   return (
     <div
@@ -56,59 +68,54 @@ function AgentTurn({
         className ? ` ${className}` : ''
       }`}
     >
-      <div
-        className={`turn-avatar ${isUser ? 'user' : isSystem ? 'system' : 'ai'}`}
-        aria-hidden="true"
-      >
-        {isUser ? (
-          initials || <Icon name="user" size="sm" />
-        ) : isSystem ? (
-          <Icon name="info" size="sm" />
-        ) : (
-          <Icon name="spark" size="sm" />
-        )}
-      </div>
+      <span className="turn-prefix" aria-hidden="true">
+        {isUser ? '❯' : isSystem ? '///' : '◆'}
+      </span>
 
       <div className="turn-body">
-        <div className="turn-head">
-          <b>{title}</b>
-          {!isUser && !isSystem && modelName ? (
-            <span className="model-tag">{modelName}</span>
-          ) : null}
-          <span className="turn-time">{time}</span>
+        <span className="sr-only">{speaker}</span>
 
-          {!isUser && !isSystem && (onCopy || onRetry) ? (
-            <span className="turn-actions">
-              {onCopy && canCopy ? (
-                <button
-                  type="button"
-                  className="mini-icon"
-                  title={t('turn.copy')}
-                  aria-label={t('turn.copy')}
-                  onClick={onCopy}
-                >
-                  <Icon name="copy" size="sm" />
-                </button>
-              ) : null}
-              {onRetry ? (
-                <button
-                  type="button"
-                  className="mini-icon"
-                  title={t('turn.retry')}
-                  aria-label={t('turn.retry')}
-                  onClick={onRetry}
-                >
-                  <Icon name="refresh" size="sm" />
-                </button>
-              ) : null}
-            </span>
-          ) : null}
-        </div>
+        {!isUser && !isSystem ? (
+          <div className="turn-head">
+            {modelName ? <span className="agent-model">{modelName}</span> : null}
+            {modeLabel ? <span className="agent-mode">{modeLabel}</span> : null}
+            <span className="turn-time">{time}</span>
+            {onCopy || onRetry ? (
+              <span className="turn-actions">
+                {onCopy && canCopy ? (
+                  <button
+                    type="button"
+                    className="mini-icon"
+                    title={t('turn.copy')}
+                    aria-label={t('turn.copy')}
+                    onClick={onCopy}
+                  >
+                    <Icon name="copy" size="sm" />
+                  </button>
+                ) : null}
+                {onRetry ? (
+                  <button
+                    type="button"
+                    className="mini-icon"
+                    title={t('turn.retry')}
+                    aria-label={t('turn.retry')}
+                    onClick={onRetry}
+                  >
+                    <Icon name="refresh" size="sm" />
+                  </button>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         {children}
 
         {footer}
       </div>
+
+      {/* Kullanıcı/sistem turunda saat sağda, gövdenin dışında durur. */}
+      {isUser || isSystem ? <span className="turn-time turn-time-side">{time}</span> : null}
     </div>
   );
 }

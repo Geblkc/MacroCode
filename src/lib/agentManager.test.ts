@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeT } from './i18n';
 import {
   approvalPreview,
   buildActivityFeed,
@@ -8,7 +9,9 @@ import {
   firstTaskLine,
   formatClock,
   formatDuration,
+  formatTimeLabel,
   MAX_VISIBLE_CARDS,
+  relativeTime,
   type AgentManagerInput,
 } from './agentManager';
 import type { Message, Session } from '../types';
@@ -64,6 +67,7 @@ const input = (over: Partial<AgentManagerInput> = {}): AgentManagerInput => ({
   activities: {},
   streaming: {},
   pending: {},
+  branch: null,
   now: NOW,
   ...over,
 });
@@ -174,6 +178,19 @@ describe('buildAgentCards', () => {
     expect(cards[0].artifactCount).toBe(3);
   });
 
+  it('kart meta verisini gerçek oturumdan alır (sağlayıcı, dal, mesaj sayısı)', () => {
+    const cards = buildAgentCards(
+      input({
+        sessions: [running],
+        activities: { run: activity('run', 'r1') },
+        branch: 'main',
+      }),
+    );
+    expect(cards[0].provider).toBe('anthropic');
+    expect(cards[0].branch).toBe('main');
+    expect(cards[0].messageCount).toBe(3);
+  });
+
   it('boş oturumda güvenli sıfır değerler üretir', () => {
     const card = buildAgentCards(input({ sessions: [session('bos')] }))[0];
     expect(card.stepsTotal).toBe(0);
@@ -194,14 +211,21 @@ describe('filtre ve sayılar', () => {
   );
 
   it('sayılar gerçek kartlardan gelir', () => {
-    expect(countByStatus(cards)).toEqual({ all: 4, running: 1, review: 1 });
+    expect(countByStatus(cards)).toEqual({ all: 4, running: 1, review: 1, done: 2 });
   });
 
   it('filtreler duruma göre ayıklar', () => {
     expect(filterAgentCards(cards, 'running').map((c) => c.sessionId)).toEqual(['a']);
     expect(filterAgentCards(cards, 'review').map((c) => c.sessionId)).toEqual(['b']);
+    expect(filterAgentCards(cards, 'done').map((c) => c.sessionId)).toEqual(['c', 'd']);
     expect(filterAgentCards(cards, 'all')).toHaveLength(4);
     expect(MAX_VISIBLE_CARDS).toBe(50);
+  });
+
+  it('tamamlanan filtresi "tümü" ile aynı nesneleri döndürmez (kopya)', () => {
+    const all = filterAgentCards(cards, 'all');
+    all.pop();
+    expect(cards).toHaveLength(4);
   });
 });
 
@@ -259,5 +283,44 @@ describe('biçimlendirme', () => {
 
   it('saati HH:MM yapar', () => {
     expect(formatClock(new Date(2026, 0, 2, 9, 5).getTime())).toBe('09:05');
+  });
+
+  it('göreli zaman etiketini takvim gününe göre sınıflandırır', () => {
+    const now = new Date(2026, 4, 14, 12, 0).getTime(); // Perşembe 12:00
+    // 40 sn önce → şimdi
+    expect(relativeTime(now - 40_000, now)).toEqual({ kind: 'now' });
+    // 12 dk önce → dakika
+    expect(relativeTime(now - 12 * 60_000, now)).toEqual({ kind: 'minutes', count: 12 });
+    // 3 saat önce (aynı gün) → saat
+    expect(relativeTime(now - 3 * 3_600_000, now).kind).toBe('clock');
+    // Dün 23:00 → dün (24 saatten az olmasına rağmen takvim günü farkı 1)
+    const dun = new Date(2026, 4, 13, 23, 0).getTime();
+    expect(relativeTime(dun, now)).toEqual({ kind: 'yesterday' });
+    // 3 gün önce → hafta günü
+    expect(relativeTime(new Date(2026, 4, 11, 9, 0).getTime(), now).kind).toBe('weekday');
+    // 20 gün önce → tarih
+    expect(relativeTime(new Date(2026, 3, 24, 9, 0).getTime(), now).kind).toBe('date');
+    // Geçersiz damga → saat etiketi
+    expect(relativeTime(0, now)).toEqual({ kind: 'clock', ts: now });
+  });
+
+  it('etiketleri locale ile biçimlendirir (Intl)', () => {
+    const now = new Date(2026, 4, 14, 12, 0).getTime();
+    const t = makeT('tr');
+    expect(formatTimeLabel({ kind: 'now' }, 'tr', t)).toBe('şimdi');
+    expect(formatTimeLabel({ kind: 'minutes', count: 5 }, 'tr', t)).toBe('5 dk önce');
+    expect(formatTimeLabel({ kind: 'yesterday' }, 'tr', t)).toBe('Dün');
+    // Hafta günü/tarih Intl'den gelir — elle yazılmış tablo yok.
+    const wd = formatTimeLabel(
+      { kind: 'weekday', ts: new Date(2026, 4, 11, 9).getTime() },
+      'tr',
+      t,
+    );
+    expect(wd.length).toBeGreaterThan(0);
+    expect(wd).not.toMatch(/^\d/);
+    const date = formatTimeLabel({ kind: 'date', ts: new Date(2026, 3, 24, 9).getTime() }, 'en', t);
+    expect(date).toContain('Apr');
+    // Geçersiz locale → sayısal yedek
+    expect(formatTimeLabel({ kind: 'date', ts: now }, '!!', t)).toBe(formatClock(now));
   });
 });

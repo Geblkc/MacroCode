@@ -6,7 +6,7 @@ import { nextTabIndex } from '../../lib/tabNav';
 import { useDockStore, type DockTab } from '../../store/dock';
 import { useGitStore } from '../../store/git';
 import { useWorkspaceStore } from '../../store/workspace';
-import { Icon, type IconName } from '../icons';
+import { Icon } from '../icons';
 import GitPanel from '../git/GitPanel';
 import type { GitConfirmFn } from '../git/types';
 import ContextPanel from '../context/ContextPanel';
@@ -22,14 +22,18 @@ interface Props {
   onRestoreSnapshot?: (id: string) => void;
 }
 
-const TABS: Array<{ id: DockTab; labelKey: TranslationKey; icon: IconName }> = [
-  { id: 'artifacts', labelKey: 'dock.tab.artifacts', icon: 'spark' },
-  { id: 'changes', labelKey: 'dock.tab.changes', icon: 'branch' },
-  { id: 'browser', labelKey: 'dock.tab.browser', icon: 'globe' },
-  { id: 'terminal', labelKey: 'dock.tab.terminal', icon: 'terminal' },
-  { id: 'context', labelKey: 'dock.tab.context', icon: 'activity' },
-  { id: 'overview', labelKey: 'dock.tab.overview', icon: 'bar-chart' },
-  { id: 'history', labelKey: 'dock.tab.history', icon: 'clock' },
+/**
+ * 7 sekme tam etiketlerle en geniş dock'a (560px) bile sığmıyor. Şeritte
+ * kısa etiket gösterilir; tam ad `title` ve `aria-label` ile korunur.
+ */
+const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: TranslationKey }> = [
+  { id: 'artifacts', labelKey: 'dock.tab.artifacts', shortKey: 'dock.tab.artifacts.short' },
+  { id: 'changes', labelKey: 'dock.tab.changes', shortKey: 'dock.tab.changes.short' },
+  { id: 'browser', labelKey: 'dock.tab.browser', shortKey: 'dock.tab.browser.short' },
+  { id: 'terminal', labelKey: 'dock.tab.terminal', shortKey: 'dock.tab.terminal.short' },
+  { id: 'context', labelKey: 'dock.tab.context', shortKey: 'dock.tab.context.short' },
+  { id: 'overview', labelKey: 'dock.tab.overview', shortKey: 'dock.tab.overview.short' },
+  { id: 'history', labelKey: 'dock.tab.history', shortKey: 'dock.tab.history.short' },
 ];
 
 /**
@@ -119,12 +123,12 @@ export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
               onClick={() => setTab(item.id)}
               onKeyDown={(e) => onTabKeyDown(e, i)}
               title={t(item.labelKey)}
+              aria-label={t(item.labelKey)}
               ref={(el) => {
                 tabBtnRefs.current[i] = el;
               }}
             >
-              <Icon name={item.icon} size="sm" />
-              <span className="dock-tab-label">{t(item.labelKey)}</span>
+              <span className="dock-tab-label">{t(item.shortKey)}</span>
             </button>
           ))}
         </div>

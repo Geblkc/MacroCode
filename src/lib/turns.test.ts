@@ -4,6 +4,7 @@ import {
   firstAssistantLine,
   findDiffPreview,
   findSnapshotRef,
+  formatDuration,
   hasTools,
   lastTs,
   parsePatchPreview,
@@ -11,6 +12,7 @@ import {
   roleOf,
   shortId,
   toolsOf,
+  turnDuration,
   windowTurns,
   type TurnLine,
 } from './turns';
@@ -170,6 +172,37 @@ describe('yardımcılar', () => {
   it('boş turda lastTs tur başlangıcını verir', () => {
     const turns = buildTurns([line('a1', 'ai', 7)]);
     expect(lastTs(turns[0])).toBe(7);
+  });
+});
+
+describe('turnDuration', () => {
+  it('ilk ve son satır arasındaki gerçek aralığı verir', () => {
+    const turns = buildTurns([line('a1', 'ai', 1_000), line('t1', 'sys', 4_200, { name: 'x' })]);
+    expect(turnDuration(turns[0])).toBe(3_200);
+  });
+
+  it('tek satırlık turda 0 döner', () => {
+    const turns = buildTurns([line('a1', 'ai', 500)]);
+    expect(turnDuration(turns[0])).toBe(0);
+  });
+
+  it('zaman damgası geriye giderse negatif süre üretmez', () => {
+    const turns = buildTurns([line('a1', 'ai', 9_000), line('t1', 'sys', 1_000, { name: 'x' })]);
+    expect(turnDuration(turns[0])).toBe(0);
+  });
+});
+
+describe('formatDuration', () => {
+  it('ölçeklere göre kısaltır', () => {
+    expect(formatDuration(0)).toBe('');
+    expect(formatDuration(-5)).toBe('');
+    expect(formatDuration(Number.NaN)).toBe('');
+    expect(formatDuration(420)).toBe('420ms');
+    expect(formatDuration(1_000)).toBe('1s');
+    expect(formatDuration(1_250)).toBe('1.3s');
+    expect(formatDuration(11_000)).toBe('11s');
+    expect(formatDuration(65_000)).toBe('1m 05s');
+    expect(formatDuration(125_000)).toBe('2m 05s');
   });
 });
 
