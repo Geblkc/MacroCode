@@ -2448,11 +2448,9 @@ mod tests {
     #[tokio::test]
     async fn faz12_skills_list_dizin_yoksa_bos() {
         let ev = benzersiz_tmp("skills-yok");
-        assert!(
-            skills_list_blocking(ev.join(".macrocode/skills"))
-                .unwrap()
-                .is_empty()
-        );
+        assert!(skills_list_blocking(ev.join(".macrocode/skills"))
+            .unwrap()
+            .is_empty());
         let _ = std::fs::remove_dir_all(&ev);
     }
 
@@ -2485,11 +2483,7 @@ mod tests {
         let kaynak = benzersiz_tmp("skill-kaynak");
         let ev = benzersiz_tmp("skill-ev-2");
         std::fs::create_dir_all(kaynak.join("dotfiles-skill")).unwrap();
-        std::fs::write(
-            kaynak.join("dotfiles-skill/SKILL.md"),
-            "dotfiles senkronu",
-        )
-        .unwrap();
+        std::fs::write(kaynak.join("dotfiles-skill/SKILL.md"), "dotfiles senkronu").unwrap();
         std::fs::create_dir_all(ev.join(".macrocode")).unwrap();
         symlink(&kaynak, ev.join(".macrocode/skills")).unwrap();
 
