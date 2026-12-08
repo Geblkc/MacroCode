@@ -2,7 +2,9 @@
 
 All notable changes to MacroCode are documented here.
 
-## [Unreleased]
+## [1.3.4] — 2026-12-08
+
+Full notes: [`docs/releases/v1.3.4.md`](docs/releases/v1.3.4.md).
 
 ### Added
 - Global skills: `~/.macrocode/skills/<name>/SKILL.md` files loaded with
@@ -17,10 +19,26 @@ All notable changes to MacroCode are documented here.
 - Only the skills a message invokes are injected into the system prompt;
   the built-in `repo-guide` skill is now opt-in via `@repo-guide`.
 - Unknown `@name` invocations get a hint line before the turn runs.
+- Permanent session deletion next to archiving, with confirmations skipped
+  for empty sessions.
 
 ### Changed
 - Skill registry is global and no longer cleared when the workspace root
   changes.
+- Shell redesign: titlebar, sidebar, rail, terminal, input bar, dock and
+  agent surfaces follow the desktop design language; native window controls
+  and a Linux/Wayland titlebar fix.
+- Usage statistics rebuilt as plain tables (no chart library) with local-day
+  grouping, provider/model filters and loading/error states.
+- Task list moved from the chat column to the dock's Overview tab.
+- System lines render a plain gutter marker; the `///` mark is stripped for
+  display only (`lib/sysMarks.ts`).
+- High contrast is off by default.
+- Removed the recharts dependency.
+
+### Fixed
+- rustfmt violations in the Rust skills tests that failed the Windows and
+  Ubuntu CI check jobs.
 
 ## [1.3.1] — 2026-12-05
 
