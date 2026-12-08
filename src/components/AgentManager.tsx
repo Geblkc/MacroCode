@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useLocale, useT } from '../lib/i18n';
 import type { TranslationKey } from '../lib/i18n';
+import { stripSysMarks } from '../lib/sysMarks';
 import { nextTabIndex } from '../lib/tabNav';
 import { useSessionStore, isSessionArchived } from '../store/session';
 import { useAgentActivityStore } from '../store/agentActivity';
@@ -410,7 +411,7 @@ export default function AgentManager({
                       ? [row.phase ? t(PHASE_KEY[row.phase]) : '', row.target ?? row.tool ?? '']
                           .filter(Boolean)
                           .join(' · ')
-                      : row.text || row.tool || '';
+                      : stripSysMarks(row.text) || row.tool || '';
                   return (
                     <div key={row.id} className="am-feed-row">
                       <span className="am-feed-time">{formatClock(row.ts)}</span>

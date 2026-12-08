@@ -11,7 +11,7 @@ export type WorkspaceView = 'chat' | 'agents';
 
 interface Props {
   onOpenSettings: () => void;
-  /** Görev listesine (sohbet içindeki TaskPanel) kaydır. */
+  /** Görevleri açar: sağ dock'un Özet sekmesi (görev listesi oradadır). */
   onTasksClick?: () => void;
   /** Ana kolondaki görünüm (sohbet / Agent Manager). */
   view: WorkspaceView;
@@ -33,8 +33,9 @@ interface RailItem {
  *
  * Davranış mevcut kısayol/rozet semantiğiyle **aynıdır**: Git/Bağlam/Geçmiş
  * öğeleri `useDockStore.toggleAt` üzerinden sağ dock sekmesini açar/kapatır
- * (sağ dock sekme durumuyla tek kaynak). Görevler öğesi sohbet içindeki görev
- * paneline kaydırır; çalışan ajan varken nokta rozeti taşır.
+ * (sağ dock sekme durumuyla tek kaynak). Görevler öğesi sağ dock'un Özet
+ * sekmesini açar (görev listesi orada yaşar); çalışan ajan varken nokta
+ * rozeti taşır.
  */
 function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
   const t = useT();
@@ -50,7 +51,8 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
     activeSessionId ? Boolean(s.activities[activeSessionId]) : false,
   );
 
-  // İlk grup: ana kolon görünümleri ve görevler (dock'tan bağımsız).
+  // İlk grup: ana kolon görünümleri (Sohbet/Ajanlar) + görevler kısayolu.
+  // Görevler artık sağ dock'un Özet sekmesini hedefler (trend: dock bağımlı).
   const primary: RailItem[] = [
     { id: 'chat', icon: 'message', labelKey: 'rail.chat', view: 'chat' },
     { id: 'agents', icon: 'cpu', labelKey: 'rail.agents', view: 'agents' },
@@ -72,7 +74,11 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
       ? dockOpen && dockTab === item.tab
       : item.view
         ? view === item.view
-        : false;
+        : // Görevler: hedefi sağ dock'un Özet sekmesi olduğu için o sekme
+          // açıkken etkin görünür (tek kaynak: dock store).
+          item.id === 'tasks'
+          ? dockOpen && dockTab === 'overview'
+          : false;
     const showDot = item.id === 'tasks' && agentRunning;
     const label = t(item.labelKey);
     return (
@@ -81,7 +87,7 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
         type="button"
         className={`rail-btn${active ? ' active' : ''}`}
         aria-label={label}
-        aria-pressed={item.tab ? active : undefined}
+        aria-pressed={item.tab || item.id === 'tasks' ? active : undefined}
         title={label}
         onClick={() => {
           if (item.tab) {

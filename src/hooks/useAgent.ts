@@ -27,7 +27,7 @@ import { buildRepoContext } from '../lib/engine/repoContext';
 import { logError, logInfo, redact } from '../lib/logger';
 import { promptCacheKey } from '../lib/providers/promptCache';
 import { deriveTodoState } from '../lib/engine/tools/todo';
-import { listSkills, skillsPrompt } from '../lib/engine/skills';
+import { skillTokens, skillsPrompt } from '../lib/engine/skills';
 import { configureMcp, mcpToolsForAgent } from '../lib/engine/mcp/pool';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { useT } from '../lib/i18n';
@@ -774,9 +774,11 @@ export function useAgent() {
             [
               session.systemPrompt || settings.systemPrompt || '',
               getModePrompt(mode),
-              // Faz 8 L5: skill registry'sindeki talimatlar modele ulaşır
-              // (önceden `skillsPrompt` hiç çağrılmıyordu).
-              skillsPrompt(listSkills().map((sk) => sk.name)),
+              // Faz 8 L5: skill talimatları modele ulaşır (önceden
+              // `skillsPrompt` hiç çağrılmıyordu).
+              // Faz 12: yalnızca mesajda `@isim` ile çağrılan skill'ler —
+              // eskiden tümü eklenirdi (token maliyeti + kontrolsüzlük).
+              skillsPrompt(skillTokens(text)),
               // Faz 9: proje haritası + anahtar dosyalar + kalıcı notlar.
               projectBlock,
               `[workspace:${ws.label || ws.root}]${todoBlock}`,

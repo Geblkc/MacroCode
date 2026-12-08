@@ -1637,6 +1637,115 @@ fn memory_append_blocking(root: String, text: String) -> Result<String, String> 
     Ok(line)
 }
 
+/// Faz 12 — skill'ler: `~/.macrocode/skills/<isim>/SKILL.md`.
+///
+/// Skill'ler **global**dir: workspace köküne göre değil, kullanıcının ev
+/// dizinine göre çözülür — tek bir skill kümesi tüm projelerde çalışır
+/// (her proje klasörüne `.macrocode/skills` kopyası dağılmaz; okunan dizin
+/// hiçbir workspace jail'ine bağlı değildir).
+///
+/// Skill'ler kullanıcı tarafından yazılır, `/skill refresh` ile yüklenir ve
+/// mesajdaki `@isim` çağrısıyla system prompt'a eklenir (→ sağlayıcıya gider).
+///
+/// Güvenlik: `SKILL.md` dosyası canonicalize edilip skill dizini içinde
+/// kalmak zorundadır (symlink ile `~/.ssh/…`'ya kaçan bir "skill" gizli
+/// içeriği system prompt'a — yani sağlayıcıya — sızdırırdı). Dizin adı
+/// `valid_skill_name` ile doğrulanır (beklenmeyen adlar okunmaz).
+const SKILLS_DIR: &str = "skills";
+const SKILL_FILE: &str = "SKILL.md";
+/// Skill dosyası bayt sınırı (hafıza dosyasıyla aynı ölçek).
+const SKILL_MAX_BYTES: u64 = 64 * 1024;
+/// Tek seferde yüklenebilecek en fazla skill (kötüye kullanım sınırı).
+const SKILL_MAX_COUNT: usize = 50;
+
+/// Dizin adı skill ismi olarak geçerli mi? TS tarafındaki `SKILL_NAME_RE`
+/// ile aynı kural (`[a-z0-9-_]{2,32}`) — iki tarafın kayması olmaz.
+fn valid_skill_name(name: &str) -> bool {
+    let len = name.chars().count();
+    (2..=32).contains(&len)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+#[derive(Debug, Serialize)]
+pub struct SkillFile {
+    pub name: String,
+    pub content: String,
+}
+
+#[tauri::command]
+pub async fn skills_list(app: tauri::AppHandle) -> Result<Vec<SkillFile>, String> {
+    // Ev dizini: `~/.macrocode/skills` — `MEMORY_DIR` (".macrocode") ile
+    // aynı ad, fakat bu defa workspace yerine kullanıcının ev dizininde.
+    // `path()` `Manager` trait'inden gelir (paths.rs deseni).
+    let skills_dir = tauri::Manager::path(&app)
+        .home_dir()
+        .map_err(|e| err(format!("ev dizini bulunamadi: {e}")))?
+        .join(MEMORY_DIR)
+        .join(SKILLS_DIR);
+    blocking(move || skills_list_blocking(skills_dir)).await
+}
+
+/// Çekirdek okuyucu — saf yol alır (testler temp dizin çağırır; komut
+/// sarmalayıcısı yalnızca ev dizinini çözer).
+fn skills_list_blocking(skills_dir: PathBuf) -> Result<Vec<SkillFile>, String> {
+    // Dizin hiç yoksa skill yok — refresh akışı hata görmemeli.
+    if !skills_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    // Skill dizini kendisi bir symlink olabilir (kullanıcı `~/dotfiles`
+    // senkronu) — bu meşru sayılır, takip edilir.
+    let skills_root = skills_dir.canonicalize().unwrap_or(skills_dir);
+    let entries =
+        std::fs::read_dir(&skills_root).map_err(|e| err(format!("skill dizini okunamadi: {e}")))?;
+    let mut out: Vec<SkillFile> = Vec::new();
+    for entry in entries {
+        if out.len() >= SKILL_MAX_COUNT {
+            break;
+        }
+        let entry = entry.map_err(|e| err(format!("skill dizini okunamadi: {e}")))?;
+        // Yalnızca dizinler skill adayıdır. Unix'ta `file_type()` symlink'in
+        // kendi tipini döndürür → dışarıyı gösteren dizin symlink'i `is_dir()`
+        // false olur ve sessizce atlanır (takip edilmez).
+        let file_type = entry
+            .file_type()
+            .map_err(|e| err(format!("skill dizini okunamadi: {e}")))?;
+        if !file_type.is_dir() {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        if !valid_skill_name(name) {
+            continue;
+        }
+        // `SKILL.md`: varsa canonical + jail (dosyanın kendisi symlink
+        // olabilir — `.ssh/id_rsa`'ya bağlı bir "skill" gizli içeriği system
+        // prompt'a (yani sağlayıcıya) sızdırırdı; bu yüzden **Err** olur).
+        let skill_file = skills_root.join(name).join(SKILL_FILE);
+        let resolved = match skill_file.canonicalize() {
+            Ok(f) if f.starts_with(&skills_root) => f,
+            Ok(_) => return Err(err("skill dosyasi skill dizini disinda (symlink?)")),
+            Err(_) => continue,
+        };
+        let meta = std::fs::metadata(&resolved)
+            .map_err(|e| err(format!("skill dosyasi okunamadi: {e}")))?;
+        if !meta.is_file() || meta.len() > SKILL_MAX_BYTES {
+            continue;
+        }
+        let content = std::fs::read_to_string(&resolved)
+            .map_err(|e| err(format!("skill dosyasi okunamadi: {e}")))?;
+        out.push(SkillFile {
+            name: name.to_string(),
+            content,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
 #[derive(Debug, Serialize)]
 pub struct WriteOut {
     pub created: bool,
@@ -2292,6 +2401,103 @@ mod tests {
         assert!(line.contains("selam"));
         assert!(memory_read(root).await.unwrap().contains("selam"));
         let _ = std::fs::remove_dir_all(&kok);
+    }
+
+    /// Faz 12 — skill adı doğrulaması (TS `SKILL_NAME_RE` ile aynı kural).
+    #[test]
+    fn faz12_valid_skill_name() {
+        assert!(valid_skill_name("repo-guide"));
+        assert!(valid_skill_name("a1-_z"));
+        assert!(!valid_skill_name("x")); // çok kısa
+        assert!(!valid_skill_name(&"a".repeat(33))); // çok uzun
+        assert!(!valid_skill_name("Buyuk"));
+        assert!(!valid_skill_name("../etc"));
+    }
+
+    /// Faz 12 — normal akış: geçerli skill'ler yüklenir, dosya ve geçersiz
+    /// adlı dizinler atlanır, çıktı ada göre sıralı. Dizin artık workspace
+    /// kökü değil, ev dizini (`~/.macrocode/skills`) altından çözülür.
+    #[tokio::test]
+    async fn faz12_skills_list_normal_akis() {
+        let ev = benzersiz_tmp("skills-ev");
+        let skills = ev.join(".macrocode/skills");
+        std::fs::create_dir_all(skills.join("deploy-checklist")).unwrap();
+        std::fs::write(
+            skills.join("deploy-checklist/SKILL.md"),
+            "---\ndescription: Deploy öncesi\n---\n1. diff",
+        )
+        .unwrap();
+        std::fs::create_dir_all(skills.join("api-rehber")).unwrap();
+        std::fs::write(skills.join("api-rehber/SKILL.md"), "önce api'yi oku").unwrap();
+        // Dizin olmayan aday (çıplak dosya) ve geçersiz ad → atlanır.
+        std::fs::write(skills.join("cıplak.md"), "x").unwrap();
+        std::fs::create_dir_all(skills.join("Buyuk")).unwrap();
+        std::fs::write(skills.join("Buyuk/SKILL.md"), "x").unwrap();
+
+        let out = skills_list_blocking(skills).unwrap();
+        assert_eq!(
+            out.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            vec!["api-rehber", "deploy-checklist"],
+            "yalnızca geçerli skill'ler, sıralı"
+        );
+        assert!(out[1].content.contains("1. diff"));
+        let _ = std::fs::remove_dir_all(&ev);
+    }
+
+    /// Faz 12 — dizin yoksa boş liste (refresh akışı hata görmez).
+    #[tokio::test]
+    async fn faz12_skills_list_dizin_yoksa_bos() {
+        let ev = benzersiz_tmp("skills-yok");
+        assert!(
+            skills_list_blocking(ev.join(".macrocode/skills"))
+                .unwrap()
+                .is_empty()
+        );
+        let _ = std::fs::remove_dir_all(&ev);
+    }
+
+    /// Faz 12 — `SKILL.md` dışarıyı gösteren symlink ise içerik okunmaz:
+    /// bir "skill" private key'i system prompt'a (yani sağlayıcıya)
+    /// sızdırırdı. Jail ihlali **Err** olur (dosya atlanmaz).
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn faz12_skill_symlink_kacisi_reddedilir() {
+        use std::os::unix::fs::symlink;
+        let dis = benzersiz_tmp("skill-dis");
+        let ev = benzersiz_tmp("skill-ev");
+        std::fs::write(dis.join("id_ed25519"), "PRIVATE-KEY").unwrap();
+        let skill_dir = ev.join(".macrocode/skills/evil");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        symlink(dis.join("id_ed25519"), skill_dir.join("SKILL.md")).unwrap();
+
+        let r = skills_list_blocking(ev.join(".macrocode/skills"));
+        assert!(r.is_err(), "symlink okuması reddedilmeli: {r:?}");
+        let _ = std::fs::remove_dir_all(&dis);
+        let _ = std::fs::remove_dir_all(&ev);
+    }
+
+    /// Faz 12 — skill dizininin kendisi symlink ise (dotfiles senkronu)
+    /// takip edilir: kullanıcının kendi ev dizinindeki bir adres meşrudur.
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn faz12_skill_dizin_symlinki_takip_edilir() {
+        use std::os::unix::fs::symlink;
+        let kaynak = benzersiz_tmp("skill-kaynak");
+        let ev = benzersiz_tmp("skill-ev-2");
+        std::fs::create_dir_all(kaynak.join("dotfiles-skill")).unwrap();
+        std::fs::write(
+            kaynak.join("dotfiles-skill/SKILL.md"),
+            "dotfiles senkronu",
+        )
+        .unwrap();
+        std::fs::create_dir_all(ev.join(".macrocode")).unwrap();
+        symlink(&kaynak, ev.join(".macrocode/skills")).unwrap();
+
+        let out = skills_list_blocking(ev.join(".macrocode/skills")).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].name, "dotfiles-skill");
+        let _ = std::fs::remove_dir_all(&kaynak);
+        let _ = std::fs::remove_dir_all(&ev);
     }
 
     /// M4 — genişletilmiş blok listeleri (tek kaynak `blocks.json`).

@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { renderMarkdown } from '../lib/markdown';
+import { stripSysMarks } from '../lib/sysMarks';
 import type { LineType } from '../types';
 import { useT } from '../lib/i18n';
 import { Icon } from './icons';
@@ -114,10 +115,12 @@ function MessageLineInner({
   const showReasoning = type === 'ai' && showThinking !== false && !!reasoning?.trim();
 
   // sys/err/warn satırları kendi gövde biçimini taşır.
-  // İşaret (/// · ✗ · !) içerikte gelir; gutter'a taşınır (çift işaret olmaz).
+  // İşaret içerikte gelir; gövdeden ayıklanır. Gutter'da `///` yerine sade bir
+  // nokta (sistem) / `✗` (hata) / `!` (uyarı) durur: sistem satırı hâlâ
+  // asistan metninden ayrışır ama ekranda `///` görünmez.
   if (type === 'sys' || type === 'err' || type === 'warn') {
-    const prefix = type === 'err' ? '✗' : type === 'warn' ? '!' : '///';
-    const body = content.replace(/^(\/\/\/|✗|!)\s*/, '');
+    const prefix = type === 'err' ? '✗' : type === 'warn' ? '!' : '·';
+    const body = stripSysMarks(content);
     const inner = (
       <>
         <div className={type === 'sys' ? 'logline' : `log-${type}`}>{body}</div>

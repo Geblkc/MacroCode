@@ -17,8 +17,10 @@ interface Props {
   onClear: () => void;
   onExportJson: () => void;
   onImportFile: (file: File) => void;
-  /** Silme onayı App kökündeki genel ConfirmDialog'dan sorulur. */
+  /** Silme (arşivleme) onayı App kökündeki genel ConfirmDialog'dan sorulur. */
   onRequestDelete: (id: string, name: string) => void;
+  /** Kalıcı silme isteği — boş oturumda App onay sormadan siler. */
+  onRequestPurge: (id: string, name: string) => void;
 }
 
 interface Group {
@@ -113,6 +115,7 @@ function Sidebar({
   onExportJson,
   onImportFile,
   onRequestDelete,
+  onRequestPurge,
 }: Props) {
   const t = useT();
   const sessions = useSessionSummaries();
@@ -410,12 +413,26 @@ function Sidebar({
                     </button>
                     <button
                       type="button"
-                      className="icon-btn danger"
+                      className="icon-btn"
                       title={t('sidebar.archiveSession')}
                       aria-label={t('sidebar.archiveSessionAria', { name: s.name })}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRequestDelete(s.id, s.name);
+                      }}
+                    >
+                      <Icon name="archive" size="sm" />
+                    </button>
+                    {/* Karar 1b: arşiv geri alınabilir (kenara alma), kalıcı silme yıkıcı — iki
+                        aksiyon ayrı düğme. Boş oturumda onay sorulmaz (App karar verir). */}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={t('sidebar.purgeSession')}
+                      aria-label={t('sidebar.purgeSessionAria', { name: s.name })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRequestPurge(s.id, s.name);
                       }}
                     >
                       <Icon name="trash" size="sm" />

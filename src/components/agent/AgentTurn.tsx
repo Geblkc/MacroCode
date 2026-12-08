@@ -28,7 +28,9 @@ interface Props {
  * Konuşma turu — `design/macrocode-desktop.html` `.turn`.
  *
  * Prototip ölçüleri: solda tek karakterlik mono **prefix** (`❯` kullanıcı,
- * `◆` asistan, `///` sistem), sağında gövde. Asistan başlığı model adı + mod
+ * `◆` asistan, `·` sistem), sağında gövde. Sistem işareti bilinçli olarak
+ * `///` değil sade bir nokta: ekranda `///` gürültüsü istenmiyor, ayrışma
+ * renk + tipografi ile sağlanıyor. Asistan başlığı model adı + mod
  * rozeti + saat + kopyala düğmesi taşır; kullanıcı turunda başlık yoktur
  * (kart kendini anlatır, saat sağdadır).
  *
@@ -69,7 +71,7 @@ function AgentTurn({
       }`}
     >
       <span className="turn-prefix" aria-hidden="true">
-        {isUser ? '❯' : isSystem ? '///' : '◆'}
+        {isUser ? '❯' : isSystem ? '·' : '◆'}
       </span>
 
       <div className="turn-body">

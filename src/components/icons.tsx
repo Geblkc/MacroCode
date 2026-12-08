@@ -45,6 +45,7 @@ export type IconName =
   | 'globe'
   | 'refresh'
   | 'clock'
+  | 'archive'
   | 'spark'
   | 'user'
   | 'message'
@@ -170,6 +171,14 @@ const P: Record<IconName, ReactNode> = {
     <>
       <circle cx="8" cy="8" r="6.2" />
       <path d="M8 4.5V8l2.5 1.5" />
+    </>
+  ),
+  // Arşiv kutusu: oturumu "kenara alma" (geri alınabilir) eylemi.
+  archive: (
+    <>
+      <path d="M2 4.5h12V6H2z" />
+      <path d="M3.2 6h9.6l-.7 7.5H3.9z" />
+      <path d="M6.4 8.6h3.2" />
     </>
   ),
   spark: <path d="M8 1.8l1.5 3.7 3.7 1.5-3.7 1.5L8 12.2 6.5 8.5 2.8 7l3.7-1.5z" />,

@@ -44,19 +44,41 @@
   color: var(--text-secondary);
 }
 
-/* Sistem satırı işareti — tur varyantında satır içi rozet. */
+/* Sistem satırı işareti — tur varyantında satır içi rozet.
+   Gövdedeki `///` ayıklanır (MessageLine.stripSysMarks); buradaki işaret onun
+   yerini alan sade nokta. Nokta küçük olduğu için biraz daha geniş boşluk. */
 .turn-line-mark {
   display: inline-block;
-  margin-right: 6px;
+  width: 10px;
+  margin-right: 4px;
   font-family: var(--font-mono);
   font-weight: 700;
   color: var(--col-sys);
+  opacity: 0.75;
 }
 .turn-line-err .turn-line-mark {
   color: var(--col-err);
+  opacity: 1;
 }
 .turn-line-warn .turn-line-mark {
   color: var(--col-warn);
+  opacity: 1;
+}
+
+/* Sistem/hata/uyarı satırı: rozet ile gövde **aynı satırda** dursun.
+   (Eskiden işaret `///` iken blok gövde alt satıra kayabiliyordu; tek
+   karakterlik nokta ile bu daha da göze batardı.) */
+.turn-line-sys,
+.turn-line-err,
+.turn-line-warn {
+  display: flex;
+  align-items: baseline;
+}
+.turn-line-sys > .body-col,
+.turn-line-err > .body-col,
+.turn-line-warn > .body-col {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ── Görev başlığı ── */
@@ -180,7 +202,9 @@
   align-items: flex-start;
 }
 
-/* Prefix (prototip `.prefix`): ❯ kullanıcı · ◆ asistan · /// sistem. */
+/* Prefix (prototip `.prefix`): ❯ kullanıcı · ◆ asistan · · sistem.
+   Sistem işareti eskiden `///` idi; ekranda üç karakterlik gürültü yapıyordu.
+   Artık tek nokta: ayrışma rengiyle (violet) ve küçük boyutuyla sağlanır. */
 .turn-prefix {
   flex: none;
   width: 16px;
@@ -197,10 +221,13 @@
 .ai-turn > .turn-prefix {
   color: var(--accent);
 }
+/* Nokta, harf taban çizgisinde küçük kaldığı için boyut/padding ayrı ayarlanır. */
 .system-turn > .turn-prefix {
   color: var(--col-sys);
-  font-size: var(--fs-2xs);
-  padding-top: 4px;
+  font-size: var(--fs-md);
+  line-height: 1.1;
+  padding-top: 1px;
+  opacity: 0.75;
 }
 
 .turn-body {

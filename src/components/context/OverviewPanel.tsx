@@ -41,7 +41,7 @@ export default function OverviewPanel() {
   const customModels = useSettingsStore((s) => s.customModels);
   const gitBranch = useGitStore((s) => s.info?.branch ?? '');
 
-  /** Görev ilerlemesi — TaskPanel ve TaskHeader ile aynı kaynak. */
+  /** Görev ilerlemesi — TaskHeader ve `TasksSection` ile aynı kaynak. */
   const todo = useMemo(
     () => (session ? deriveTodoState(session.messages) : { items: [] }),
     [session],

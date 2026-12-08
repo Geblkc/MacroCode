@@ -10,8 +10,8 @@ use commands::{
     key_status, list_dir, list_snapshots, list_tree, lsp_definition, lsp_diagnostics, lsp_hover,
     lsp_references, lsp_status, lsp_stop, mcp_kill, mcp_read, mcp_spawn, mcp_write, memory_append,
     memory_read, proxy_abort, proxy_fetch, read_file, read_file_full, read_files_batch,
-    restore_snapshot, set_api_key, store_tool_output, stream_anthropic, undo_patch, update_support,
-    write_file, ExecState, LspState, McpState, ProxyState,
+    restore_snapshot, set_api_key, skills_list, store_tool_output, stream_anthropic, undo_patch,
+    update_support, write_file, ExecState, LspState, McpState, ProxyState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -98,6 +98,7 @@ pub fn run() {
             read_file,
             read_file_full,
             read_files_batch,
+            skills_list,
             store_tool_output,
             grep_files,
             glob_files,

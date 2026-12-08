@@ -121,7 +121,14 @@ for kind in "${REQUESTED[@]}"; do
   case "$kind" in
     deb) files=("$BUNDLE_DIR"/deb/*.deb) ;;
     rpm) files=("$BUNDLE_DIR"/rpm/*.rpm) ;;
-    appimage) files=("$BUNDLE_DIR"/appimage/*) ;;
+    appimage)
+      # Tauri, AppImage yanında `MacroCode.AppDir/` dizinini de bırakır —
+      # yalnızca dosyalar (AppImage + varsa .sig) toplanır.
+      files=()
+      for f in "$BUNDLE_DIR"/appimage/*; do
+        if [ -f "$f" ]; then files+=("$f"); fi
+      done
+      ;;
   esac
   if [[ ${#files[@]} -eq 0 ]]; then
     fail "$kind paketi bulunamadı ($BUNDLE_DIR/$kind)"

@@ -14,6 +14,7 @@ import ChatModelSelector from './ChatModelSelector';
 import { useSessionInsights } from '../hooks/useSessionInsights';
 import { composerMetaParts } from '../lib/composerMeta';
 import { formatCost, formatTokens } from '../lib/pricing';
+import { listSkills } from '../lib/engine/skills';
 import type { AgentMode } from '../types';
 
 interface Props {
@@ -88,6 +89,9 @@ export default function InputBar({
   const [dragOver, setDragOver] = useState(false);
   const [cmdIdx, setCmdIdx] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  // ── @skill mention önerisi (Faz 12) — cmd menüsüyle aynı desen ──
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
   const agentBlocked = agentActivity?.phase === 'awaiting_approval';
   // ── Composer alt bilgi satırı (Faz 3) ──
@@ -136,6 +140,35 @@ export default function InputBar({
     setCmdIdx(0);
     setDismissed(false);
   }, [cmdQuery]);
+
+  /**
+   * Faz 12 — `@<kısmi ad>` önerisi. Değerin SONU bu desene uyuyorsa açılır
+   * (kelime sınırı: satır başı ya da boşluk/`(` sonrası) — `user@example.com`
+   * gibi yazımlarda tetiklenmez. Tamamlama `@isim ` biçiminde boşluk bırakır,
+   * böylece çağrı sözdizimi (`skillTokens`) karşılır.
+   */
+  const mentionQuery = useMemo(() => {
+    const m = /(?:^|[\s(])@([a-z0-9-_]*)$/.exec(value);
+    return m ? m[1].toLowerCase() : null;
+  }, [value]);
+  // Skill'ler `/skill refresh` ile registry'ye gelir; sorgu değiştikçe (yani
+  // yazdıkça) taze okunur — ayrı store yok.
+  const mentionSkills = useMemo(() => {
+    if (mentionQuery === null) return [];
+    return listSkills().filter((s) => s.name.includes(mentionQuery));
+  }, [mentionQuery]);
+  const mentionOpen = mentionQuery !== null && !mentionDismissed;
+  useEffect(() => {
+    setMentionIdx(0);
+    setMentionDismissed(false);
+  }, [mentionQuery]);
+  // Seçili satır görünür kalsın (cmd menüsüyle aynı kaydırma davranışı).
+  useEffect(() => {
+    if (!mentionOpen) return;
+    menuRef.current
+      ?.querySelector(`[data-mention-i="${mentionIdx}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [mentionIdx, mentionOpen]);
 
   // Seçili satır görünür kalsın (klavye gezinmesinde listelerin dışına taşmaz).
   useEffect(() => {
@@ -210,6 +243,27 @@ export default function InputBar({
       setDismissed(true);
     },
     [fillOf, submit],
+  );
+
+  /**
+   * Faz 12 — mention tamamlama: sondaki `@<kısmi ad>` parçasını `@isim `
+   * (boşluklu) ile değiştirir. `@` konumu `lastIndexOf` ile bulunur; menü
+   * yalnızca değer bu desenle bittiğinde açıldığından sondaki `@` daima
+   * mention'ın kendisidir.
+   */
+  const pickMention = useCallback(
+    (name: string) => {
+      const at = value.lastIndexOf('@');
+      if (at < 0) return;
+      const next = `${value.slice(0, at)}@${name} `;
+      setValue(next);
+      setMentionDismissed(true);
+      requestAnimationFrame(() => {
+        const el = areaRef.current;
+        if (el) el.selectionStart = el.selectionEnd = next.length;
+      });
+    },
+    [value],
   );
 
   /**
@@ -344,6 +398,49 @@ export default function InputBar({
             </div>
           </div>
         )}
+        {mentionOpen && (
+          <div
+            className="cmd-menu mention-menu"
+            role="listbox"
+            aria-label={t('input.mentionAria')}
+            ref={menuRef}
+          >
+            <div className="cmd-menu-list">
+              {mentionSkills.length > 0 ? (
+                mentionSkills.map((s, i) => (
+                  <div
+                    key={s.name}
+                    data-mention-i={i}
+                    role="option"
+                    aria-selected={i === mentionIdx}
+                    className={`cmd-item${i === mentionIdx ? ' active' : ''}`}
+                    onMouseDown={(e) => {
+                      // Alan odaklanmayı korunsun (blur → kapanış yarışını engeller).
+                      e.preventDefault();
+                      setMentionIdx(i);
+                      pickMention(s.name);
+                    }}
+                    onMouseEnter={() => setMentionIdx(i)}
+                  >
+                    <span className="cmd-name">@{s.name}</span>
+                    <span className="cmd-desc">{s.description}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="cmd-item">
+                  <span className="cmd-desc">
+                    {mentionQuery ? t('input.mentionNoMatch') : t('input.mentionEmpty')}
+                  </span>
+                </div>
+              )}
+            </div>
+            {mentionSkills.length > 0 && (
+              <div className="cmd-menu-foot" aria-hidden="true">
+                {t('input.mentionHint')}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="composer">
           {pending.length > 0 && (
@@ -426,6 +523,45 @@ export default function InputBar({
                   e.preventDefault();
                   onReject?.();
                   return;
+                }
+                // Faz 12 — mention önerisi: açıkken temel girişin tuşlarını devralır.
+                if (mentionOpen) {
+                  // Eşleşme yoksa yalnız ipucu satırı vardır: gezinme/Seç
+                  // yok, yalnız Esc kapatır (Enter normal gönderir).
+                  if (mentionSkills.length === 0) {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setMentionDismissed(true);
+                      return;
+                    }
+                  } else {
+                    const sel = mentionSkills[Math.min(mentionIdx, mentionSkills.length - 1)];
+                    if (e.key === 'ArrowDown' && !e.shiftKey) {
+                      e.preventDefault();
+                      setMentionIdx((i) => Math.min(i + 1, mentionSkills.length - 1));
+                      return;
+                    }
+                    if (e.key === 'ArrowUp' && !e.shiftKey) {
+                      e.preventDefault();
+                      setMentionIdx((i) => Math.max(i - 1, 0));
+                      return;
+                    }
+                    if (e.key === 'Tab') {
+                      e.preventDefault();
+                      pickMention(sel.name);
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setMentionDismissed(true);
+                      return;
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      pickMention(sel.name);
+                      return;
+                    }
+                  }
                 }
                 // Slash önerisi: açıkken temel girişin tuşlarını devralır.
                 if (cmdOpen) {

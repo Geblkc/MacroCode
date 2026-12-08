@@ -446,6 +446,11 @@ describe('Slash önerileri (COMMAND_SPECS tek kaynağı)', () => {
     expect(filterCommands('/zzz')).toEqual([]);
   });
 
+  it('filtre: "/sk" hem /skill hem /skill refresh önerir (keşfedilebilirlik)', () => {
+    // Önek eşleşmeleri ilk sırada; 'ask' yalnız "sk" içerdiği için sonda.
+    expect(filterCommands('/sk').map((c) => c.name)).toEqual(['skill', 'skill refresh', 'ask']);
+  });
+
   it('/help tablodan üretilir; satır sayısı ve zorunlu alanlar korunur', () => {
     const r = handleSlashCommand('/help', fakeCtx(sampleSession()));
     // başlık + grup başlıkları + approvalModes + git alt komut satırı

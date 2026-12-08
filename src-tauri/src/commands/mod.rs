@@ -32,7 +32,7 @@ pub use db::db_save_sessions;
 pub use exec::{exec_cancel, exec_cmd, exec_cmd_stream, ExecState};
 pub use fs::{
     apply_patch, glob_files, grep_files, list_dir, list_tree, memory_append, memory_read,
-    read_file, read_file_full, read_files_batch, undo_patch, write_file,
+    read_file, read_file_full, read_files_batch, skills_list, undo_patch, write_file,
 };
 pub use git::{
     git_branches, git_commit, git_detect, git_diff, git_discard, git_fetch, git_init, git_log,

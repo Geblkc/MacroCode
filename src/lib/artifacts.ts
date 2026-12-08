@@ -179,7 +179,7 @@ export function countPatches(messages: readonly Message[]): number {
  * Oturum çıktılarının tek giriş noktası.
  *
  * Görev listesi ve dosya listesi `useSessionInsights` ile **aynı** kaynaktan
- * gelir (TaskPanel/Bağlam paneliyle tutarlı). Oturum yoksa boş model döner.
+ * gelir (Özet/Bağlam paneliyle tutarlı). Oturum yoksa boş model döner.
  */
 export function buildSessionArtifacts(
   session: Session | null,

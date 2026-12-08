@@ -60,7 +60,8 @@ Production bundles:
 
 ```bash
 npm run dist:linux   # .deb / .rpm / AppImage
-npm run build        # type-check + web build only
+npm run test:appimage # AppImage üret + çalıştır + doğrula (yayın öncesi test)
+npm run build         # type-check + web build only
 ```
 
 ## First run

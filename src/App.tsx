@@ -13,13 +13,15 @@ import Rail from './components/Rail';
 import type { WorkspaceView } from './components/Rail';
 import AgentManager from './components/AgentManager';
 import ToastHost from './components/Toast';
+import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
 import { getActiveAgentRun, useAgent } from './hooks/useAgent';
 import { resetKeyHistory } from './hooks/useKeyHistory';
 import { cycleAgentMode } from './lib/engine/agentModes';
 import { toast } from './lib/toast';
 import { useWorkspaceStore } from './store/workspace';
-import { listSkills } from './lib/engine/skills';
+import { listSkills, unknownSkillTokens } from './lib/engine/skills';
+import { reloadSkillsFromDisk } from './lib/engine/skillFiles';
 import { applyPendingPatch, listPending, undoLastPatch } from './lib/engine/tools/patch';
 import {
   createSnapshot,
@@ -485,6 +487,8 @@ export default function App() {
         });
         return;
       }
+      // Kapsam geçişi: skill'ler ev dizinde (`~/.macrocode/skills`) yaşadığı için
+      // registry burada temizlenmez — aynı küme tüm projelerde geçerlidir.
       useWorkspaceStore.getState().setWorkspace(check.root, check.label);
       // Kapsam geçişi: o klasörün son aktif oturumuna dönülür (varsa).
       // Oturum oluşturulmaz — kullanıcı isterse "Yeni oturum" açar.
@@ -1301,6 +1305,39 @@ export default function App() {
         }
         return;
       }
+      // Faz 12: `@isim` ile çağrılan skill'lerin ev dizininden yüklenmesi.
+      // Yükleme otomatik değildir — kullanıcı isterse `refresh` çalıştırır.
+      // (Skill'ler globaldir: workspace seçili olmasa da yüklenir.)
+      if (low === '/skill refresh') {
+        try {
+          const res = await reloadSkillsFromDisk();
+          if (res.loaded === 0 && res.skipped === 0) {
+            pushExtra(sessionId, {
+              type: 'sys',
+              content: t('commands.skillRefreshNone'),
+            });
+            return;
+          }
+          const skippedTail =
+            res.skipped > 0 ? t('commands.skillRefreshSkipped', { count: res.skipped }) : '';
+          pushExtra(sessionId, {
+            type: 'sys',
+            content:
+              t('commands.skillRefreshDone', {
+                count: res.loaded,
+                list: res.names.join(', '),
+              }) + skippedTail,
+          });
+        } catch (e) {
+          pushExtra(sessionId, {
+            type: 'err',
+            content: t('commands.skillRefreshFailed', {
+              message: e instanceof Error ? e.message : String(e),
+            }).slice(0, 300),
+          });
+        }
+        return;
+      }
       if (low === '/skill' || low.startsWith('/skill ')) {
         const skills = listSkills();
         pushExtra(sessionId, {
@@ -1309,9 +1346,21 @@ export default function App() {
             skills.length === 0
               ? t('commands.skillNone')
               : t('commands.skillList', {
-                  list: skills.map((s) => `${s.name} — ${s.description}`).join(' · '),
+                  // Faz 12: kaynak etiketi (yerleşik / dosya) — şeffaflık.
+                  list: skills
+                    .map(
+                      (s) =>
+                        `${s.name} — ${s.description} [${
+                          s.source === 'builtin'
+                            ? t('commands.skillSourceBuiltin')
+                            : t('commands.skillSourceFile')
+                        }]`,
+                    )
+                    .join(' · '),
                 }),
         });
+        // Keşfedilebilirlik: yükleme komutu her listelemede hatırlatılır.
+        pushExtra(sessionId, { type: 'sys', content: t('commands.skillHint') });
         return;
       }
 
@@ -1423,6 +1472,18 @@ export default function App() {
       // Workspace seçiliyse agent yolu (Faz 1: duraklatılabilir run).
       const wsRoot = useWorkspaceStore.getState().root;
       if (wsRoot) {
+        // Faz 12: `@isim` çağrılarından kayıtlı olmayanlara ipucu —
+        // skill'ler diskten yüklenir (`/skill refresh`); yüklenmemişse
+        // çağrı sessizce yutulur, kullanıcı nedenini görsün.
+        const unknownSkills = unknownSkillTokens(trimmed);
+        if (unknownSkills.length > 0) {
+          pushExtra(sessionId, {
+            type: 'warn',
+            content: t('commands.skillUnknown', {
+              list: unknownSkills.map((n) => `@${n}`).join(', '),
+            }),
+          });
+        }
         const err = await sendAgent(
           trimmed,
           (line) => pushExtra(sessionId, line),
@@ -1881,10 +1942,47 @@ export default function App() {
     },
     [t],
   );
-  /** Rail → Görevler: sohbet içindeki görev paneline (yoksa onay kartına) git. */
+  /**
+   * Kalıcı silme isteği.
+   *
+   * Dolu oturumda geri alınamaz olduğu için onay sorulur; **boş** oturumda
+   * (hiç mesajı yok) onay penceresi açılmaz — doğrudan silinir. Bir şeyleri
+   * olan sohbetin arşivden kalıcı silinmesi Oturum geçmişi panelinden
+   * yapılır (orada zaten onay vardır).
+   */
+  const requestPurge = useCallback(
+    (id: string, name: string) => {
+      const target = useSessionStore.getState().sessions.find((s) => s.id === id) ?? null;
+      const isEmpty = !target || target.messages.length === 0;
+      if (isEmpty) {
+        // Boş oturumda onay sorulmaz (kullanıcı isteği): sınırsız tek tık.
+        useSessionStore.getState().purgeSession(id);
+        showToast(t('sidebar.purgedToast'), 'ok');
+        return;
+      }
+      setConfirmReq({
+        title: t('sidebar.confirmPurgeTitle'),
+        message: t('sidebar.confirmPurgeMessage', { name }),
+        confirmLabel: t('sidebar.confirmPurgeOk'),
+        cancelLabel: t('common.cancel'),
+        danger: true,
+        // Geri alınamaz işlemde odak güvenli tarafa.
+        initialFocus: 'cancel',
+        onConfirm: () => {
+          useSessionStore.getState().purgeSession(id);
+          showToast(t('sidebar.purgedToast'), 'ok');
+        },
+      });
+    },
+    [t],
+  );
+  /**
+   * Rail → Görevler: sohbet içinde ayrı bir görev paneli yok; görev listesi
+   * sağ dock'un Özet sekmesinde (`OverviewPanel` → `TasksSection`) yaşar.
+   * Düğme o sekmeyi açar (kapalıysa açar, açıksa odağa getirir).
+   */
   const railTasksClick = useCallback(() => {
-    const el = document.querySelector('.tasks') ?? document.querySelector('.approval');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    useDockStore.getState().openAt('overview');
   }, []);
 
   /**
@@ -1975,6 +2073,7 @@ export default function App() {
           onExportJson={exportActiveJson}
           onImportFile={importBackupFile}
           onRequestDelete={requestDelete}
+          onRequestPurge={requestPurge}
         />
         <div className="main-col">
           {view === 'agents' ? (

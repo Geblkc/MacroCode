@@ -1,37 +1,44 @@
-/* Stats / usage ekranı — v0.2.3 */
+/* ══════════════════════════════════════════════════════════════════
+   Kullanım istatistikleri — sade, sütun tabanlı görünüm
+   ─────────────────────────────────────────────────────────────────
+   Grafik yok: aralık seçici + tek satır özet + iki tablo (gün / model).
+   Tablo görsel dili `settings.css` içindeki ortak `.table` sınıfından
+   gelir; burada yalnız istatistiğe özel yerleşimler tanımlıdır.
+   ══════════════════════════════════════════════════════════════════ */
 
 .stats-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 300;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.55);
+  padding: var(--sp-5);
+  background: color-mix(in srgb, var(--bg-base) 70%, transparent);
+  backdrop-filter: blur(8px);
+  animation: modal-fade var(--dur-2) var(--ease-out);
 }
 
 .stats-modal {
-  width: min(1080px, 100%);
-  max-height: 90vh;
-  overflow: auto;
-  background: var(--bg-raised);
+  width: min(760px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
   border: 1px solid var(--border-default);
-  border-radius: 10px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+  overflow: hidden;
+  animation: modal-in var(--dur-3) var(--ease-out);
 }
 
 .stats-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  background: var(--bg-raised);
+  gap: 10px;
+  padding: var(--sp-4) var(--sp-5);
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .stats-header h2 {
@@ -39,127 +46,207 @@
   align-items: center;
   gap: 8px;
   margin: 0;
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
+  font-weight: 600;
   color: var(--text-primary);
 }
 
-.stats-filters {
+.stats-header .head-icon {
+  color: var(--accent);
+}
+
+.stats-header .modal-close {
+  margin-left: auto;
+}
+
+/* ── Araç çubuğu: aralık + filtreler ── */
+
+.stats-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  padding: 14px 18px;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
-.stats-filters label {
+.stats-toolbar .spacer {
+  flex: 1;
+}
+
+.stats-select {
+  height: 28px;
+  max-width: 190px;
+  padding: 0 var(--sp-2);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+
+.stats-select:hover {
+  border-color: var(--border-strong);
+}
+
+/* ── Özet satırı (KPI kartları yerine tek satır) ── */
+
+.stats-summary {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--fs-xs);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-5);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  flex-shrink: 0;
+}
+
+.stats-summary-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-sm);
   color: var(--text-tertiary);
 }
 
-.stats-filters .input {
-  min-width: 120px;
+.stats-summary-item + .stats-summary-item::before {
+  content: '·';
+  margin-right: var(--sp-2);
+  color: var(--border-strong);
 }
+
+.stats-summary-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── İçerik: iki tablo bölümü ── */
 
 .stats-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 18px;
+  gap: var(--sp-5);
 }
 
-.stats-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+.stats-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }
 
-.stats-kpi-card {
-  padding: 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-}
-
-.stats-kpi-label {
-  font-size: var(--fs-xs);
+.stats-section h3 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--text-tertiary);
 }
 
-.stats-kpi-value {
-  margin-top: 4px;
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.stats-chart-section {
-  padding: 12px;
-  background: var(--bg-panel);
+/* Uzun listeler (90 gün) modal içinde kaysın; başlık satırı yapışkan. */
+.stats-table-wrap {
+  max-height: 260px;
+  overflow: auto;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 
-.stats-chart-section h3 {
-  margin: 0 0 10px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-secondary);
+.stats-table {
+  min-width: 420px;
 }
 
-.stats-series-switch {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 10px;
+/* İlk sütun (gün / model) yatay kaydırmada görünür kalsın. */
+.stats-table th:first-child,
+.stats-table td:first-child {
+  padding-left: var(--sp-3);
 }
 
-.stats-series-switch .btn.active {
-  border-color: var(--accent-line);
-  background: var(--accent-subtle);
-  color: var(--accent-text);
+.stats-table th:last-child,
+.stats-table td:last-child {
+  padding-right: var(--sp-3);
 }
 
-.stats-breakdown h3 {
-  margin: 0 0 8px;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
+.stats-table th {
+  background: var(--bg-raised);
 }
 
-.stats-breakdown-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 8px;
-}
-
-.stats-breakdown-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-}
-
-.stats-breakdown-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-}
-
-.stats-breakdown-value {
+.stats-table .cell-main {
+  display: block;
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
+
+.stats-table .cell-sub {
+  display: block;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.stats-table td .cell-main {
+  font-family: var(--font-mono);
+}
+
+.stats-table .col-day .cell-main {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Durumlar ── */
 
 .stats-note {
   margin: 0;
+  padding: var(--sp-4) 0;
   font-size: var(--fs-sm);
   color: var(--text-tertiary);
+}
+
+.stats-error {
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--col-err);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--col-err) 8%, transparent);
+  font-size: var(--fs-sm);
+  color: var(--col-err);
+}
+
+@media (max-width: 720px) {
+  .stats-overlay {
+    padding: 0;
+  }
+
+  .stats-modal {
+    max-height: 100vh;
+    height: 100%;
+    border-radius: 0;
+    border: none;
+  }
+
+  .stats-toolbar {
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .stats-select {
+    flex: 1;
+    max-width: none;
+  }
+
+  .stats-content,
+  .stats-summary {
+    padding-inline: var(--sp-4);
+  }
 }

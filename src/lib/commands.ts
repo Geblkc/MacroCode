@@ -152,6 +152,9 @@ export const COMMAND_SPECS: CommandSpec[] = [
     descKey: 'commands.desc.git',
   },
   { name: 'skill', group: 'agent', descKey: 'commands.desc.skill' },
+  // Alt komutlu komut da düz spec olarak girilir: menüde "/skill refresh"
+  // olarak görünür, seçilince aynı metin gönderilir (App.tsx dalları).
+  { name: 'skill refresh', group: 'agent', descKey: 'commands.desc.skillRefresh' },
   { name: 'approval', group: 'agent', args: '[m]', descKey: 'commands.desc.approval' },
   { name: 'mode', group: 'agent', args: '[m]', descKey: 'commands.desc.mode' },
   { name: 'effort', group: 'agent', descKey: 'commands.desc.effort' },

@@ -1400,6 +1400,11 @@
   color: var(--text-tertiary);
 }
 
+/* ── @skill mention önerisi (Faz 12) ──
+   Cmd menüsüyle **aynı görsel dili** paylaşır: `.cmd-menu`/.cmd-menu-list/
+   .cmd-item/.cmd-name/.cmd-desc/.cmd-menu-foot sınıfları birebir kullanılır.
+   `.mention-menu` yalnız ayrım/test için işaretleyicidir — ek stil gerekmez. */
+
 /* ── Kompozör (tek yüzey) ── */
 
 .composer {

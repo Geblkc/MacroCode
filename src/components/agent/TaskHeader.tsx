@@ -38,7 +38,7 @@ function formatClock(ts: number, fmt: '24h' | '12h'): string {
  * - model: oturum modelinin görünen adı (Ayarlar'dan gelen ad)
  * - dal: `useGitStore.info.branch` (repo yoksa çip gizlenir)
  * - dosya sayısı: `useSessionInsights().insights.files` (yazma araçlarından)
- * - görev ilerlemesi: `deriveTodoState` (TaskPanel ile tek kaynak)
+ * - görev ilerlemesi: `deriveTodoState` (Özet paneliyle tek kaynak)
  * - onay: gerçek bekleyen onay sayısı (uyarı tonu — prototip `.chip-warn`)
  */
 function TaskHeader({ session, pendingCount, clockFormat }: Props) {

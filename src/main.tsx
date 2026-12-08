@@ -27,12 +27,12 @@ import './styles/utilities.css';
 /**
  * Görünüm tercihlerini ilk React render'ından ÖNCE uygular.
  *
- * `index.html` statik olarak `data-contrast="high"` + `data-uifont="inter"`
- * taşır (yeni kurulum varsayılanı, FOUC yok). Persist edilmiş bir tercihi
- * olan kullanıcıda ise React mount'u beklemek açılışta yanlış paletin bir an
- * görünmesine yol açardı — store hidrasyonu senkron olduğu için burada
- * gerçek değerleri hemen yazıyoruz. `App.tsx` efektleri aynı nitelikleri
- * sonraki değişikliklerde güncellemeye devam eder.
+ * `index.html` statik olarak `data-contrast="normal"` + `data-uifont="inter"`
+ * taşır (yeni kurulum varsayılanı: yüksek kontrast kapalı, FOUC yok).
+ * Persist edilmiş bir tercihi olan kullanıcıda ise React mount'u beklemek
+ * açılışta yanlış paletin bir an görünmesine yol açardı — store hidrasasyonu
+ * senkron olduğu için burada gerçek değerleri hemen yazıyoruz. `App.tsx`
+ * efektleri aynı nitelikleri sonraki değişikliklerde güncellemeye devam eder.
  */
 function applyAppearance() {
   const { contrast, uiFont } = useSettingsStore.getState();

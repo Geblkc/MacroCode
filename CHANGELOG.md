@@ -2,6 +2,26 @@
 
 All notable changes to MacroCode are documented here.
 
+## [Unreleased]
+
+### Added
+- Global skills: `~/.macrocode/skills/<name>/SKILL.md` files loaded with
+  `/skill refresh`, invoked by typing `@name` in the composer (suggestion
+  menu with the same keys and visuals as the slash menu). Skills live in the
+  home directory, not the project folder, so one set works across workspaces;
+  Rust `skills_list` resolves the home directory and keeps `SKILL.md` reads
+  inside the skills directory (symlink escape rejected).
+- `/skill refresh` now appears in the slash-command menu next to `/skill`
+  (separate `COMMAND_SPECS` entry), and the `/skill` listing ends with a
+  reload hint line.
+- Only the skills a message invokes are injected into the system prompt;
+  the built-in `repo-guide` skill is now opt-in via `@repo-guide`.
+- Unknown `@name` invocations get a hint line before the turn runs.
+
+### Changed
+- Skill registry is global and no longer cleared when the workspace root
+  changes.
+
 ## [1.3.1] — 2026-12-05
 
 Full notes: [`docs/releases/v1.3.1.md`](docs/releases/v1.3.1.md).

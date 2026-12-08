@@ -128,6 +128,29 @@ describe('yüksek kontrast', () => {
   it('sistem prefers-contrast tercihi de karşılanır', () => {
     expect(css('high-contrast.css')).toMatch(/@media\s*\(prefers-contrast:\s*more\)/);
   });
+
+  it('yeni kurulum varsayılanı kapalı: index.html normal kontrast taşır', () => {
+    // Regresyon koruması: geçmişte statik iskelet `data-contrast="high"`
+    // taşıyordu ve hiç tercih kaydetmemiş kullanıcı da yüksek kontrastla
+    // açılıyordu. Normal palet FOUC'i yaşanmaması için iskeletin de
+    // varsayılanı kapalı olmalı.
+    const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+    expect(html).toMatch(/<html[^>]*data-contrast="normal"/);
+    expect(html).not.toMatch(/data-contrast="high"/);
+  });
+
+  it('store ve ayarlar taslağı da kapalı kontrastla başlar', () => {
+    const settings = readFileSync(new URL('../store/settings.ts', import.meta.url), 'utf8');
+    const modal = readFileSync(
+      new URL('../components/SettingsModal/index.tsx', import.meta.url),
+      'utf8',
+    );
+    // Yeni kurulum: persist edilmiş değer yoksa store varsayılanı kazanır.
+    expect(settings).toMatch(/contrast:\s*'normal'/);
+    // Ayar penceresi taslağı da aynı varsayılana eşit olmalı; aksi halde
+    // kaydetmeden açılan panelde anahtar açık görünür.
+    expect(modal).toMatch(/contrast:\s*'normal'/);
+  });
 });
 
 describe('hareket azaltma', () => {

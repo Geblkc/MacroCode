@@ -27,6 +27,7 @@
     "dist:deb": "bash scripts/build-linux.sh --bundles deb",
     "dist:rpm": "bash scripts/build-linux.sh --bundles rpm",
     "dist:appimage": "bash scripts/build-linux.sh --bundles appimage",
+    "test:appimage": "bash scripts/test-appimage.sh",
     "release": "bash scripts/release.sh"
   },
   "dependencies": {
@@ -39,7 +40,6 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "recharts": "^3.10.1",
     "zustand": "^5.0.2"
   },
   "devDependencies": {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MessageLine from './MessageLine';
 import ApprovalCard from './ApprovalCard';
-import TaskPanel from './TaskPanel';
 import Welcome from './Welcome';
 import AgentTurn from './agent/AgentTurn';
 import TaskHeader from './agent/TaskHeader';
@@ -27,7 +26,6 @@ import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
 import { getModel } from '../lib/providers';
-import { deriveTodoState } from '../lib/engine/tools/todo';
 import { findHits, stepHit } from '../lib/search';
 import { useCopy } from '../hooks/useCopy';
 import { useT } from '../lib/i18n';
@@ -391,12 +389,6 @@ export default function Terminal({
     messageViewCache.clear();
   }, [session?.id, timelineModel, messageViewCache]);
 
-  // Faz 8 L4: görev listesi (todo/plan) mesajların sonunda gösterilir.
-  const todoItems = useMemo(
-    () => deriveTodoState(session?.messages ?? []).items,
-    [session?.messages],
-  );
-
   // ── Konuşma içi arama (Ctrl+F): satır bazlı — lib/search.ts saf fonksiyonları ──
   const copy = useCopy();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -477,8 +469,9 @@ export default function Terminal({
   );
 
   // Boş oturum → karşılama ekranı.
-  const isEmpty =
-    !!session && view.length === 0 && (pending ?? []).length === 0 && todoItems.length === 0;
+  // Görev listesi artık sohbette çizilmez (sağ dock → Özet sekmesinde);
+  // bu yüzden boşluk kararı yalnız satır ve onay kuyruğuna bakar.
+  const isEmpty = !!session && view.length === 0 && (pending ?? []).length === 0;
 
   // ── Faz 3 — turn gruplama (saf motor) ──
   // Görünüm satırları konuşma turlarına bölünür; içerik/memo/arama bozulmaz.
@@ -645,7 +638,7 @@ export default function Terminal({
             {!session && (
               <div className="msg msg-sys">
                 <div className="gutter" aria-hidden="true">
-                  ///
+                  ·
                 </div>
                 <div className="body-col">
                   <div className="logline">{t('terminal.noSession')}</div>
@@ -823,25 +816,6 @@ export default function Terminal({
                   </AgentTurn>
                 );
               })}
-
-              {todoItems.length > 0 && (
-                <div className="msg msg-sys" key="todo-panel">
-                  <div className="gutter" aria-hidden="true">
-                    ☑
-                  </div>
-                  <div className="body-col">
-                    <TaskPanel
-                      items={todoItems.map((t, i) => ({
-                        id: t.id,
-                        text: t.text,
-                        done: t.done,
-                        active: !t.done && todoItems.findIndex((x) => !x.done) === i,
-                      }))}
-                    />
-                  </div>
-                  <div className="meta-col" />
-                </div>
-              )}
 
               {(pending ?? []).length > 1 && (
                 <div className="msg msg-warn" key="pending-bulk-bar">

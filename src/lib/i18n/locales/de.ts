@@ -86,6 +86,13 @@ export const de: Record<TranslationKey, Message> = {
   'sidebar.confirmArchiveMessage':
     'Sitzung {name} wird ins Archiv verschoben. Sie können sie im Sitzungsverlauf wiederherstellen.',
   'sidebar.confirmArchiveOk': 'Ins Archiv verschieben',
+  'sidebar.purgeSession': 'endgültig löschen',
+  'sidebar.purgeSessionAria': 'Sitzung {name} endgültig löschen',
+  'sidebar.confirmPurgeTitle': 'Sitzung endgültig löschen?',
+  'sidebar.confirmPurgeMessage':
+    '{name} und alle zugehörigen Nachrichten werden endgültig gelöscht.',
+  'sidebar.confirmPurgeOk': 'Löschen',
+  'sidebar.purgedToast': 'Sitzung endgültig gelöscht',
 
   /* ── Sitzungsverlauf ── */
   'sessionHistory.title': 'Sitzungsverlauf',
@@ -204,6 +211,10 @@ export const de: Record<TranslationKey, Message> = {
   'input.hint.commands': 'Befehlsvorschläge',
   'input.slashMenuAria': 'Slash-Befehlsvorschläge',
   'input.cmdHint': '↑↓ navigieren · Tab vervollständigt · Enter sendet · Esc schließt',
+  'input.mentionAria': 'Skill-Vorschläge',
+  'input.mentionHint': '↑↓ navigieren · Tab/Enter vervollständigt · Esc schließt',
+  'input.mentionEmpty': 'keine Skills geladen · mit /skill refresh laden',
+  'input.mentionNoMatch': 'kein passender Skill',
   'input.meta': {
     one: '{count} Zeichen · ~{tokens} Token',
     other: '{count} Zeichen · ~{tokens} Token',
@@ -697,6 +708,8 @@ export const de: Record<TranslationKey, Message> = {
   'commands.help.restore': '  /restore <id>  Momentaufnahme wiederherstellen (bestätigt)',
   'commands.help.snapshot-del': '  /snapshot-del <id> Momentaufnahme löschen',
   'commands.help.skill': '  /skill         registrierte Skills auflisten',
+  'commands.help.skill refresh':
+    '  /skill refresh  Skills aus dem Home-Verzeichnis laden (~/.macrocode/skills)',
   'commands.help.approval': '  /approval [m]  Genehmigungsmodus (manual|auto-read|auto-edit)',
   'commands.help.approvalModes':
     '                  manual=Schreiben braucht Freigabe · auto-read=nur lesen · auto-edit=Schreiben ohne Freigabe',
@@ -733,6 +746,7 @@ export const de: Record<TranslationKey, Message> = {
   'commands.desc.restore': 'Momentaufnahme wiederherstellen',
   'commands.desc.snapshotDel': 'Momentaufnahme löschen',
   'commands.desc.skill': 'registrierte Skills auflisten',
+  'commands.desc.skillRefresh': 'Skills aus dem Home-Verzeichnis laden',
   'commands.desc.approval': 'Genehmigungsmodus',
   'commands.desc.mode': 'Agent-Modus (build/plan/ask)',
   'commands.desc.effort': 'Modell-Aufwand wählen',
@@ -888,6 +902,16 @@ export const de: Record<TranslationKey, Message> = {
   'commands.undoFailed': '✗ /undo fehlgeschlagen: {message}',
   'commands.skillNone': '/// keine Skills',
   'commands.skillList': '/// Skills: {list}',
+  'commands.skillRefreshDone': '/// {count} Skills geladen: {list}',
+  'commands.skillRefreshSkipped': ' · {count} übersprungen',
+  'commands.skillRefreshNone':
+    'keine Skills aus dem Home-Verzeichnis geladen · ~/.macrocode/skills/<Name>/SKILL.md',
+  'commands.skillHint':
+    'Skills laden/aktualisieren mit: /skill refresh · ~/.macrocode/skills/<Name>/SKILL.md',
+  'commands.skillRefreshFailed': '✗ Skills konnten nicht geladen werden: {message}',
+  'commands.skillSourceBuiltin': 'integriert',
+  'commands.skillSourceFile': 'Datei',
+  'commands.skillUnknown': '! nicht geladener Skill: {list} · mit /skill refresh laden',
   'commands.imagesIgnored': '! Bilder werden in Befehlen nicht verwendet · ignoriert',
   'commands.importFailed': '✗ Import fehlgeschlagen: {message}',
   'commands.imported': {
@@ -1286,29 +1310,26 @@ export const de: Record<TranslationKey, Message> = {
 
   /* ── Stats ── */
   'stats.screen.title': 'Nutzungsstatistiken',
-  'stats.screen.apply': 'Anwenden',
-  'stats.screen.sessions': { one: '{count} Sitzung', other: '{count} Sitzungen' },
-  'stats.filter.days': 'Zeitraum',
-  'stats.filter.project': 'Projekt',
-  'stats.filter.model': 'Modell',
-  'stats.filter.provider': 'Anbieter',
-  'stats.filter.all': 'alle',
+  'stats.range.label': 'Zeitraum',
   'stats.range.7d': '7 Tage',
   'stats.range.30d': '30 Tage',
   'stats.range.90d': '90 Tage',
-  'stats.kpi.totalCost': 'Gesamtkosten',
-  'stats.kpi.totalTokens': 'Gesamttokens',
-  'stats.kpi.totalSessions': 'Sitzungen',
-  'stats.kpi.totalRequests': 'Anfragen',
-  'stats.kpi.cacheSavings': 'Cache-Ersparnis',
-  'stats.kpi.avgCost': 'Durchschnitt / Sitzung',
-  'stats.chart.title': 'Nutzung im Zeitverlauf',
-  'stats.chart.cost': 'Kosten',
-  'stats.chart.tokens': 'Tokens',
-  'stats.chart.requests': 'Anfragen',
-  'stats.breakdown.model': 'Nach Modell',
+  'stats.filter.provider': 'Anbieter',
+  'stats.filter.model': 'Modell',
+  'stats.filter.all': 'Alle',
+  'stats.summary.requests': 'Anfragen',
+  'stats.summary.tokens': 'Tokens',
+  'stats.summary.sessions': 'Sitzungen',
+  'stats.table.day': 'Tag',
+  'stats.table.model': 'Modell',
+  'stats.table.requests': 'Anfragen',
+  'stats.table.tokens': 'Tokens',
+  'stats.table.cost': 'Kosten',
+  'stats.section.days': 'Tägliche Nutzung',
+  'stats.section.models': 'Nach Modell',
   'stats.empty': 'Im gewählten Zeitraum wurden keine Nutzungsdaten aufgezeichnet.',
   'stats.loading': 'Wird geladen…',
+  'stats.error': 'Nutzungsdaten konnten nicht gelesen werden.',
 
   /* ── Fehlergrenze ── */
   'errorBoundary.title': 'Unerwarteter Fehler',

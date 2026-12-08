@@ -1,93 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useLocale, useT } from '../lib/i18n';
 import { formatCost, formatTokens } from '../lib/pricing';
-import { useStatsStore } from '../store/stats';
-import { useT } from '../lib/i18n';
+import { computeMetrics, filterUsageEvents, formatDayLabel } from '../lib/stats';
+import type { UsageDayRow, UsageModelRow } from '../lib/stats';
+import { STATS_RANGES, useStatsStore } from '../store/stats';
+import type { StatsRange } from '../store/stats';
 import { Icon } from './icons';
+import Segmented from './Segmented';
 
 interface Props {
   open: boolean;
   onClose: () => void;
 }
 
-const CHART_PRESETS = [
-  { labelKey: 'stats.range.7d' as const, days: 7 },
-  { labelKey: 'stats.range.30d' as const, days: 30 },
-  { labelKey: 'stats.range.90d' as const, days: 90 },
-];
+const RANGE_KEYS = {
+  7: 'stats.range.7d',
+  30: 'stats.range.30d',
+  90: 'stats.range.90d',
+} as const;
 
-type SeriesKey = 'cost' | 'tokens' | 'requests';
+/** Aralık etiketleri — Segmented için tek kaynak. */
+const RANGE_ITEMS = STATS_RANGES.map((days) => ({
+  id: String(days),
+  labelKey: RANGE_KEYS[days],
+}));
 
 export default function StatsScreen({ open, onClose }: Props) {
   const t = useT();
-  const metrics = useStatsStore((s) => s.metrics);
-  const rawTimeSeries = useStatsStore((s) => s.timeSeries);
+  const locale = useLocale();
+  const range = useStatsStore((s) => s.range);
+  const setRange = useStatsStore((s) => s.setRange);
+  const provider = useStatsStore((s) => s.provider);
+  const setProvider = useStatsStore((s) => s.setProvider);
+  const model = useStatsStore((s) => s.model);
+  const setModel = useStatsStore((s) => s.setModel);
+  const events = useStatsStore((s) => s.events);
+  const options = useStatsStore((s) => s.options);
   const loading = useStatsStore((s) => s.loading);
-  const setFilters = useStatsStore((s) => s.setFilters);
+  const loaded = useStatsStore((s) => s.loaded);
+  const error = useStatsStore((s) => s.error);
   const loadStats = useStatsStore((s) => s.loadStats);
 
-  const [days, setDays] = useState(30);
-  const [project, setProject] = useState('');
-  const [model, setModel] = useState('');
-  const [provider, setProvider] = useState('');
-  const [seriesKey, setSeriesKey] = useState<SeriesKey>('cost');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const trapFocus = useFocusTrap(dialogRef, open);
 
   useEffect(() => {
     if (open) void loadStats();
   }, [open, loadStats]);
 
-  const chartData = useMemo(() => {
-    const list = rawTimeSeries ?? [];
-    return list.map((p) => ({
-      name: new Date(p.timestamp).toLocaleDateString(),
-      cost: Number(p.cost.toFixed(4)),
-      tokens: Math.round(p.tokens),
-      requests: p.requests,
-    }));
-  }, [rawTimeSeries]);
+  // Escape ile kapatma (diğer modallarla aynı davranış).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
 
-  const byModel = useMemo(
-    () => Object.entries(metrics?.byModel ?? {}).sort((a, b) => b[1].cost - a[1].cost),
-    [metrics],
+  const metrics = useMemo(
+    () => computeMetrics(filterUsageEvents(events, { days: range, provider, model })),
+    [events, range, provider, model],
   );
+
+  // Tablo en yeniden eskiye; özet satırı toplamları değiştirmez.
+  const dayRows = useMemo(() => [...metrics.byDay].reverse(), [metrics.byDay]);
 
   if (!open) return null;
 
-  const applyFilters = () => {
-    const endDate = new Date();
-    const startDate = new Date(Date.now() - days * 86_400_000);
-    setFilters({
-      startDate,
-      endDate,
-      project: project || undefined,
-      model: model || undefined,
-      provider: provider || undefined,
-    });
-    void loadStats();
-  };
-
-  const m = metrics;
-  const hasData = (m?.totalRequests ?? 0) > 0;
-
-  const kpis: Array<{ label: string; value: string }> = [
-    { label: t('stats.kpi.totalCost'), value: formatCost(m?.totalCost ?? 0) },
-    { label: t('stats.kpi.totalTokens'), value: formatTokens(m?.totalTokens ?? 0) },
-    { label: t('stats.kpi.totalSessions'), value: String(m?.totalSessions ?? 0) },
-    { label: t('stats.kpi.totalRequests'), value: String(m?.totalRequests ?? 0) },
-    { label: t('stats.kpi.cacheSavings'), value: formatTokens(m?.cacheSavings ?? 0) },
-    { label: t('stats.kpi.avgCost'), value: formatCost(m?.avgCostPerSession ?? 0) },
-  ];
+  const hasData = metrics.totalRequests > 0;
+  const modelChoices = provider
+    ? options.models.filter((id) => events.some((e) => e.model === id && e.provider === provider))
+    : options.models;
 
   return (
     <div className="stats-overlay" onClick={onClose}>
@@ -96,162 +84,165 @@ export default function StatsScreen({ open, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={t('stats.screen.title')}
+        ref={dialogRef}
+        onKeyDown={trapFocus}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="stats-header">
           <h2>
-            <Icon name="bar-chart" size="sm" /> {t('stats.screen.title')}
+            <Icon name="bar-chart" size="sm" className="head-icon" /> {t('stats.screen.title')}
           </h2>
           <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>
             <Icon name="x" size="sm" />
           </button>
         </div>
 
-        <div className="stats-filters">
-          <label>
-            {t('stats.filter.days')}
-            <select
-              className="input"
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-            >
-              {CHART_PRESETS.map((p) => (
-                <option key={p.days} value={p.days}>
-                  {t(p.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t('stats.filter.project')}
-            <input
-              className="input"
-              value={project}
-              placeholder={t('stats.filter.all')}
-              onChange={(e) => setProject(e.target.value)}
-            />
-          </label>
-          <label>
-            {t('stats.filter.model')}
-            <input
-              className="input"
-              value={model}
-              placeholder={t('stats.filter.all')}
-              onChange={(e) => setModel(e.target.value)}
-            />
-          </label>
-          <label>
-            {t('stats.filter.provider')}
-            <input
-              className="input"
-              value={provider}
-              placeholder={t('stats.filter.all')}
-              onChange={(e) => setProvider(e.target.value)}
-            />
-          </label>
-          <button className="btn" onClick={applyFilters}>
-            {t('stats.screen.apply')}
-          </button>
+        <div className="stats-toolbar">
+          <Segmented
+            items={RANGE_ITEMS.map((r) => ({ id: r.id, label: t(r.labelKey) }))}
+            value={String(range)}
+            onChange={(id) => setRange(Number(id) as StatsRange)}
+            ariaLabel={t('stats.range.label')}
+          />
+          <span className="spacer" />
+          <select
+            className="stats-select"
+            value={provider}
+            aria-label={t('stats.filter.provider')}
+            onChange={(e) => setProvider(e.target.value)}
+          >
+            <option value="">{t('stats.filter.all')}</option>
+            {options.providers.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+          <select
+            className="stats-select"
+            value={model}
+            aria-label={t('stats.filter.model')}
+            onChange={(e) => setModel(e.target.value)}
+          >
+            <option value="">{t('stats.filter.all')}</option>
+            {modelChoices.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="stats-summary">
+          <span className="stats-summary-item">
+            <span className="stats-summary-value">{metrics.totalRequests}</span>
+            {t('stats.summary.requests')}
+          </span>
+          <span className="stats-summary-item">
+            <span className="stats-summary-value">{formatTokens(metrics.totalTokens)}</span>
+            {t('stats.summary.tokens')}
+          </span>
+          <span className="stats-summary-item">
+            <span className="stats-summary-value">{formatCost(metrics.totalCost)}</span>
+            {t('stats.table.cost')}
+          </span>
+          <span className="stats-summary-item">
+            <span className="stats-summary-value">{metrics.totalSessions}</span>
+            {t('stats.summary.sessions')}
+          </span>
         </div>
 
         <div className="stats-content">
-          <div className="stats-kpi-grid">
-            {kpis.map((k) => (
-              <div className="stats-kpi-card" key={k.label}>
-                <div className="stats-kpi-label">{k.label}</div>
-                <div className="stats-kpi-value">{k.value}</div>
-              </div>
-            ))}
-          </div>
-
-          {loading ? <p className="stats-note">{t('stats.loading')}</p> : null}
-          {!loading && !hasData ? <p className="stats-note">{t('stats.empty')}</p> : null}
+          {error ? <p className="stats-error">{t('stats.error')}</p> : null}
+          {loading && !loaded ? <p className="stats-note">{t('stats.loading')}</p> : null}
+          {!loading && !hasData && !error ? <p className="stats-note">{t('stats.empty')}</p> : null}
 
           {hasData ? (
             <>
-              <div className="stats-chart-section">
-                <h3>{t('stats.chart.title')}</h3>
-                <ResponsiveContainer width="100%" height={320}>
-                  <AreaChart data={chartData} margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
-                    <XAxis dataKey="name" stroke="var(--text-tertiary)" fontSize={12} />
-                    <YAxis stroke="var(--text-tertiary)" fontSize={12} />
-                    <Tooltip />
-                    <Legend />
-                    <Area
-                      type="monotone"
-                      dataKey="cost"
-                      stroke="var(--accent)"
-                      fill="var(--accent)"
-                      fillOpacity={0.2}
-                      name={t('stats.chart.cost')}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="tokens"
-                      stroke="#3498db"
-                      fill="#3498db"
-                      fillOpacity={0.15}
-                      name={t('stats.chart.tokens')}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div className="stats-chart-section">
-                <div className="stats-series-switch">
-                  {(['cost', 'tokens', 'requests'] as SeriesKey[]).map((key) => (
-                    <button
-                      key={key}
-                      className={`btn btn-sm${seriesKey === key ? ' active' : ''}`}
-                      onClick={() => setSeriesKey(key)}
-                    >
-                      {t(`stats.chart.${key}` as const)}
-                    </button>
-                  ))}
+              <section className="stats-section">
+                <h3>{t('stats.section.days')}</h3>
+                <div className="stats-table-wrap">
+                  <table className="table stats-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('stats.table.day')}</th>
+                        <th scope="col" className="num">
+                          {t('stats.table.requests')}
+                        </th>
+                        <th scope="col" className="num">
+                          {t('stats.table.tokens')}
+                        </th>
+                        <th scope="col" className="num">
+                          {t('stats.table.cost')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dayRows.map((row) => (
+                        <DayRow key={row.day} row={row} locale={locale} />
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <ResponsiveContainer width="100%" height={260}>
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
-                    <XAxis dataKey="name" stroke="var(--text-tertiary)" fontSize={12} />
-                    <YAxis stroke="var(--text-tertiary)" fontSize={12} />
-                    <Tooltip />
-                    <Line
-                      type="monotone"
-                      dataKey={seriesKey}
-                      stroke="var(--accent)"
-                      strokeWidth={2}
-                      dot={{ r: 2 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              </section>
 
-              {byModel.length > 0 ? (
-                <div className="stats-breakdown">
-                  <h3>{t('stats.breakdown.model')}</h3>
-                  <div className="stats-breakdown-grid">
-                    {byModel.map(([modelId, data]) => (
-                      <div key={modelId} className="stats-breakdown-item">
-                        <div className="stats-breakdown-label" title={modelId}>
-                          {modelId}
-                        </div>
-                        <div className="stats-breakdown-value">
-                          {formatCost(data.cost)} · {formatTokens(data.tokens)} · {data.requests}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+              <section className="stats-section">
+                <h3>{t('stats.section.models')}</h3>
+                <div className="stats-table-wrap">
+                  <table className="table stats-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('stats.table.model')}</th>
+                        <th scope="col" className="num">
+                          {t('stats.table.requests')}
+                        </th>
+                        <th scope="col" className="num">
+                          {t('stats.table.tokens')}
+                        </th>
+                        <th scope="col" className="num">
+                          {t('stats.table.cost')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {metrics.byModel.map((row) => (
+                        <ModelRow key={row.model} row={row} />
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ) : null}
-
-              <p className="stats-note">
-                {t('stats.screen.sessions', { count: m?.totalSessions ?? 0 })}
-              </p>
+              </section>
             </>
           ) : null}
         </div>
       </div>
     </div>
+  );
+}
+
+function DayRow({ row, locale }: { row: UsageDayRow; locale: string }) {
+  return (
+    <tr>
+      <td className="col-day">
+        <span className="cell-main">{formatDayLabel(row.timestamp, locale)}</span>
+      </td>
+      <td className="num">{row.requests}</td>
+      <td className="num">{formatTokens(row.tokens)}</td>
+      <td className="num">{formatCost(row.cost)}</td>
+    </tr>
+  );
+}
+
+function ModelRow({ row }: { row: UsageModelRow }) {
+  return (
+    <tr>
+      <td>
+        <span className="cell-main">{row.model}</span>
+        {row.provider ? <span className="cell-sub">{row.provider}</span> : null}
+      </td>
+      <td className="num">{row.requests}</td>
+      <td className="num">{formatTokens(row.tokens)}</td>
+      <td className="num">{formatCost(row.cost)}</td>
+    </tr>
   );
 }
