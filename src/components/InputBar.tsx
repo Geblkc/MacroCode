@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n';
 import { filterCommands, type CommandSpec } from '../lib/commands';
 import { isEffortCommand } from '../lib/providers/effort';
 import { Icon } from './icons';
-import AgentActivityBar from './AgentActivityBar';
+import AgentPresence from './AgentPresence';
 import { useActiveAgentActivity } from '../hooks/useAgentActivity';
 import { agentActivityLabelKey } from '../lib/agentActivity';
 import ModeSelector from './ModeSelector';
@@ -349,9 +349,7 @@ export default function InputBar({
   const modeChangeAllowed = canChangeAgentMode(pendingCount ?? 0);
   return (
     <div className="inputbar">
-      {agentActivity ? (
-        <AgentActivityBar key={agentActivity.runId} activity={agentActivity} />
-      ) : null}
+      <AgentPresence activity={agentActivity} />
       <div
         className={`inputbar-inner${dragOver ? ' dropping' : ''}`}
         onDragEnter={onDragEnter}

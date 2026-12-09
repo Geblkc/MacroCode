@@ -696,7 +696,9 @@ export const es: Record<TranslationKey, Message> = {
   'commands.help.export': '  /export [md|json] exportar la sesión (md por defecto)',
   'commands.help.backup': '  /backup        descargar la sesión como copia JSON',
   'commands.help.tokens': '  /tokens        mostrar el uso de tokens (exacto + aproximado)',
-  'commands.help.compact': '  /compact        resumir el contexto (automático + manual)',
+  'commands.help.compact': '  /compact [force] resumir el contexto (force = ignorar el umbral)',
+  'commands.help.compactForce':
+    '                  force: resumir aunque el contexto sea pequeño (1 llamada)',
   'commands.help.system': '  /system [text] cambiar el prompt del sistema',
   'commands.help.root':
     '  /root [ruta|off]  elegir/quitar el espacio de trabajo (sin argumento = diálogo de carpeta)',
@@ -737,7 +739,7 @@ export const es: Record<TranslationKey, Message> = {
   'commands.desc.export': 'exportar la sesión',
   'commands.desc.backup': 'descargar la sesión en JSON',
   'commands.desc.tokens': 'mostrar el uso de tokens',
-  'commands.desc.compact': 'resumir el contexto',
+  'commands.desc.compact': 'resumir el contexto (force: ignorar el umbral)',
   'commands.desc.system': 'cambiar el prompt del sistema',
   'commands.desc.root': 'elegir / quitar el espacio de trabajo',
   'commands.desc.files': 'resumen de archivos del espacio de trabajo',
@@ -820,11 +822,20 @@ export const es: Record<TranslationKey, Message> = {
   'commands.auditEmpty': '/// audit: no hay registros',
   'commands.auditFailed': '✗ no se pudo leer el audit',
   'commands.compactNoMessages': '/// compact: no hay mensajes que resumir',
-  'commands.compactNotNeeded': '/// compact: el contexto basta, no se resumió',
+  'commands.compactNotNeeded':
+    '/// compact: contexto al {percent}% ({used} / {window} tokens) · resumen automático al {at}% · por debajo del umbral, no se resumió',
+  'commands.compactForceHint':
+    '  para resumir igualmente: /compact force (ignora el umbral · 1 llamada de resumen)',
+  'commands.compactNothingToDrop':
+    '/// compact: no hay mensajes antiguos que separar (un solo mensaje grande o se conserva todo el historial)',
+  'commands.compactEmptySummary':
+    '✗ compact: el modelo resumidor devolvió un resultado vacío · reintenta o cambia de modelo',
+  'commands.compactBusy': '! compact: hay una respuesta en curso · reintenta al terminar el turno',
+  'commands.compactUnsupportedArg': '✗ compact: argumento desconocido · uso: /compact [force]',
   'commands.compactNoKey': '✗ falta la clave del modelo resumidor · añádela con /key',
   'commands.compactRunning': '/// compact: resumiendo…',
   'commands.compactDone':
-    '/// compact: {dropped} mensajes resumidos · {kept} conservados · resumen añadido al principio',
+    '/// compact: {dropped} mensajes resumidos · {kept} conservados · {before} → {after} tokens (−{saved}%) · resumen añadido al principio',
   'commands.compactFailed': '✗ error de compact: {message}',
   'commands.logEmpty': '/// log: no hay registros',
   'commands.workspaceMissing': '✗ no hay espacio de trabajo seleccionado · /root <ruta>',

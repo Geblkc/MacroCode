@@ -682,7 +682,9 @@ export const tr = {
   'commands.help.export': "  /export [md|json] session'ı dışa aktar (varsayılan md)",
   'commands.help.backup': "  /backup        session'ı JSON yedeği olarak indir",
   'commands.help.tokens': '  /tokens        token kullanımını göster (gerçek + yaklaşık)',
-  'commands.help.compact': '  /compact        bağlamı özetle (otomatik + elle)',
+  'commands.help.compact': '  /compact [force] bağlamı özetle (force = eşiği yok say)',
+  'commands.help.compactForce':
+    '                  force: bağlam küçük olsa da özetle (1 özetleme çağrısı)',
   'commands.help.system': '  /system [text] system prompt değiştir',
   'commands.help.root': '  /root [yol|off] workspace seç/off (argümansız = klasör diyaloğu)',
   'commands.help.files': '  /files         workspace dosya özeti',
@@ -719,7 +721,7 @@ export const tr = {
   'commands.desc.export': "session'ı dışa aktar",
   'commands.desc.backup': "session'ı JSON yedeği indir",
   'commands.desc.tokens': 'token kullanımını göster',
-  'commands.desc.compact': 'bağlamı özetle',
+  'commands.desc.compact': 'bağlamı özetle (force: eşiği yok say)',
   'commands.desc.system': 'system prompt değiştir',
   'commands.desc.root': 'workspace seç / kaldır',
   'commands.desc.files': 'workspace dosya özeti',
@@ -801,11 +803,20 @@ export const tr = {
   'commands.auditEmpty': '/// audit: kayıt yok',
   'commands.auditFailed': '✗ audit okunamadı',
   'commands.compactNoMessages': '/// compact: özetlenecek mesaj yok',
-  'commands.compactNotNeeded': '/// compact: bağlam yeterli, özetlenmedi',
+  'commands.compactNotNeeded':
+    '/// compact: bağlam %{percent} dolu ({used} / {window} token) · otomatik özet %{at}’te · eşik altında, özetlenmedi',
+  'commands.compactForceHint':
+    '  yine de özetlemek için: /compact force (eşiği yok sayar · 1 özetleme çağrısı)',
+  'commands.compactNothingToDrop':
+    '/// compact: bölünecek eski mesaj yok (tek büyük mesaj veya tüm geçmiş korunuyor)',
+  'commands.compactEmptySummary':
+    '✗ compact: özetleyici boş döndü · tekrar dene veya modeli değiştir',
+  'commands.compactBusy': '! compact: yanıt akıyor · tur bitince tekrar dene',
+  'commands.compactUnsupportedArg': '✗ compact: bilinmeyen argüman · kullanım: /compact [force]',
   'commands.compactNoKey': '✗ özetleyici anahtarı eksik · /key ile ekle',
   'commands.compactRunning': '/// compact: özetleniyor…',
   'commands.compactDone':
-    '/// compact: {dropped} mesaj özetlendi · {kept} korundu · özet başa eklendi',
+    '/// compact: {dropped} mesaj özetlendi · {kept} korundu · {before} → {after} token (−%{saved}) · özet başa eklendi',
   'commands.compactFailed': '✗ compact hatası: {message}',
   'commands.logEmpty': '/// log: kayıt yok',
   'commands.workspaceMissing': '✗ workspace seçilmedi · /root <yol>',

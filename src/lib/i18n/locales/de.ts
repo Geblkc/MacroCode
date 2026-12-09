@@ -695,7 +695,10 @@ export const de: Record<TranslationKey, Message> = {
   'commands.help.export': '  /export [md|json] Sitzung exportieren (Standard md)',
   'commands.help.backup': '  /backup        Sitzung als JSON-Sicherung herunterladen',
   'commands.help.tokens': '  /tokens        Tokenverbrauch anzeigen (genau + ungefähr)',
-  'commands.help.compact': '  /compact        Kontext zusammenfassen (automatisch + manuell)',
+  'commands.help.compact':
+    '  /compact [force] Kontext zusammenfassen (force = Schwelle ignorieren)',
+  'commands.help.compactForce':
+    '                  force: auch bei kleinem Kontext zusammenfassen (1 Aufruf)',
   'commands.help.system': '  /system [text] System-Prompt ändern',
   'commands.help.root':
     '  /root [pfad|off]  Arbeitsbereich wählen/entfernen (ohne Argument = Ordner-Dialog)',
@@ -735,7 +738,7 @@ export const de: Record<TranslationKey, Message> = {
   'commands.desc.export': 'Sitzung exportieren',
   'commands.desc.backup': 'Sitzung als JSON herunterladen',
   'commands.desc.tokens': 'Tokenverbrauch anzeigen',
-  'commands.desc.compact': 'Kontext zusammenfassen',
+  'commands.desc.compact': 'Kontext zusammenfassen (force: Schwelle ignorieren)',
   'commands.desc.system': 'System-Prompt ändern',
   'commands.desc.root': 'Arbeitsbereich wählen/entfernen',
   'commands.desc.files': 'Dateiübersicht des Arbeitsbereichs',
@@ -818,11 +821,20 @@ export const de: Record<TranslationKey, Message> = {
   'commands.auditEmpty': '/// audit: keine Einträge',
   'commands.auditFailed': '✗ audit konnte nicht gelesen werden',
   'commands.compactNoMessages': '/// compact: keine Nachrichten zum Zusammenfassen',
-  'commands.compactNotNeeded': '/// compact: der Kontext ist klein genug, nichts zusammengefasst',
+  'commands.compactNotNeeded':
+    '/// compact: Kontext zu {percent}% gefüllt ({used} / {window} Token) · automatische Zusammenfassung bei {at}% · unter der Schwelle, nichts zusammengefasst',
+  'commands.compactForceHint':
+    '  trotzdem zusammenfassen: /compact force (ignoriert die Schwelle · 1 Zusammenfassungsaufruf)',
+  'commands.compactNothingToDrop':
+    '/// compact: keine älteren Nachrichten zum Abtrennen (eine große Nachricht oder gesamter Verlauf bleibt)',
+  'commands.compactEmptySummary':
+    '✗ compact: das Zusammenfassungsmodell lieferte ein leeres Ergebnis · erneut versuchen oder Modell wechseln',
+  'commands.compactBusy': '! compact: eine Antwort läuft · nach dem Turn erneut versuchen',
+  'commands.compactUnsupportedArg': '✗ compact: unbekanntes Argument · Nutzung: /compact [force]',
   'commands.compactNoKey': '✗ Schlüssel für das Zusammenfassungsmodell fehlt · mit /key hinzufügen',
   'commands.compactRunning': '/// compact: wird zusammengefasst…',
   'commands.compactDone':
-    '/// compact: {dropped} Nachrichten zusammengefasst · {kept} behalten · Zusammenfassung oben eingefügt',
+    '/// compact: {dropped} Nachrichten zusammengefasst · {kept} behalten · {before} → {after} Token (−{saved}%) · Zusammenfassung oben eingefügt',
   'commands.compactFailed': '✗ compact fehlgeschlagen: {message}',
   'commands.logEmpty': '/// log: keine Einträge',
   'commands.workspaceMissing': '✗ kein Arbeitsbereich gewählt · /root <pfad>',

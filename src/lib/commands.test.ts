@@ -61,6 +61,9 @@ describe('B — slash komutları', () => {
     expect(r.lines.some((l) => l.content.includes('/model'))).toBe(true);
     expect(r.lines.some((l) => l.content.includes('/backup'))).toBe(true);
     expect(r.lines.some((l) => l.content.includes('/compact'))).toBe(true);
+    // /compact artık argüman ipucunu ve force açıklamasını gösterir.
+    expect(r.lines.some((l) => l.content.includes('/compact [force]'))).toBe(true);
+    expect(r.lines.some((l) => l.content.includes('force:'))).toBe(true);
     // Gruplandırılmış başlıklar (yardım okunabilirliği).
     expect(r.lines.some((l) => l.content.includes('çalışma alanı'))).toBe(true);
     expect(r.lines.some((l) => l.content.includes('tanılama'))).toBe(true);
@@ -453,8 +456,8 @@ describe('Slash önerileri (COMMAND_SPECS tek kaynağı)', () => {
 
   it('/help tablodan üretilir; satır sayısı ve zorunlu alanlar korunur', () => {
     const r = handleSlashCommand('/help', fakeCtx(sampleSession()));
-    // başlık + grup başlıkları + approvalModes + git alt komut satırı
-    expect(r.lines.length).toBe(COMMAND_SPECS.length + COMMAND_GROUPS.length + 3);
+    // başlık + grup başlıkları + approvalModes + git alt komut + compact force satırı
+    expect(r.lines.length).toBe(COMMAND_SPECS.length + COMMAND_GROUPS.length + 4);
     expect(r.lines.some((l) => l.content.includes('manual='))).toBe(true);
     expect(r.lines.some((l) => l.content.includes('anthropic/openai'))).toBe(true);
   });

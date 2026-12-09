@@ -128,7 +128,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   { name: 'backup', group: 'chat', descKey: 'commands.desc.backup' },
   { name: 'copy', group: 'chat', args: '[md|json]', descKey: 'commands.desc.copy' },
   { name: 'tokens', group: 'chat', descKey: 'commands.desc.tokens' },
-  { name: 'compact', group: 'chat', descKey: 'commands.desc.compact' },
+  { name: 'compact', group: 'chat', args: '[force]', descKey: 'commands.desc.compact' },
   { name: 'system', group: 'chat', args: '[text]', descKey: 'commands.desc.system' },
   { name: 'note', group: 'chat', args: '<note>', descKey: 'commands.desc.note', requiresArg: true },
   { name: 'root', group: 'workspace', args: '[yol|off]', descKey: 'commands.desc.root' },
@@ -199,6 +199,9 @@ function helpLines(): CommandLine[] {
       lines.push({ type: 'sys', content: t(helpKey, c.descParams) });
       if (c.name === 'approval') {
         lines.push({ type: 'sys', content: t('commands.help.approvalModes') });
+      }
+      if (c.name === 'compact') {
+        lines.push({ type: 'sys', content: t('commands.help.compactForce') });
       }
       if (c.name === 'git') {
         lines.push({ type: 'sys', content: t('commands.help.gitSubcommands') });

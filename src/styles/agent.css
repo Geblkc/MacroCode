@@ -2,6 +2,59 @@
    Agent arayüzü — araç kartları, onay kartı, görev paneli
    ══════════════════════════════════════════════════════════════════ */
 
+/* ── Maskot iskelesi (composer üstü, kalıcı) ── */
+
+.agent-presence {
+  width: 100%;
+  max-width: var(--measure);
+  min-height: 40px;
+  margin: 0 auto var(--sp-3);
+  padding: 0 18px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.agent-presence-mascot {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
+  display: block;
+  width: 24px;
+  height: 32px;
+  animation: agent-mascot-in var(--dur-3) var(--ease-out) both;
+}
+
+.agent-presence-mascot::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 34px;
+  height: 24px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--accent-subtle), transparent 72%);
+  pointer-events: none;
+}
+
+.pixel-mascot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.agent-presence .agent-activity {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+}
+
 /* ── Agent aktivite şeridi ── */
 
 .agent-activity {
@@ -80,6 +133,17 @@
 @keyframes agent-activity-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes agent-mascot-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

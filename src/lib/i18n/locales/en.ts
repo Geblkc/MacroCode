@@ -677,7 +677,9 @@ export const en: Record<TranslationKey, Message> = {
   'commands.help.export': '  /export [md|json] export session (default md)',
   'commands.help.backup': '  /backup        download the session as a JSON backup',
   'commands.help.tokens': '  /tokens        show token usage (exact + approximate)',
-  'commands.help.compact': '  /compact        summarize context (automatic + manual)',
+  'commands.help.compact': '  /compact [force] summarize context (force = ignore threshold)',
+  'commands.help.compactForce':
+    '                  force: summarize even when the context is small (1 summarizer call)',
   'commands.help.system': '  /system [text] change the system prompt',
   'commands.help.root': '  /root [path|off] select/remove workspace (no arg = folder dialog)',
   'commands.help.files': '  /files         workspace file summary',
@@ -715,7 +717,7 @@ export const en: Record<TranslationKey, Message> = {
   'commands.desc.export': 'export the session',
   'commands.desc.backup': 'download the session as JSON',
   'commands.desc.tokens': 'show token usage',
-  'commands.desc.compact': 'summarize the context',
+  'commands.desc.compact': 'summarize the context (force: ignore threshold)',
   'commands.desc.system': 'change the system prompt',
   'commands.desc.root': 'select / remove workspace',
   'commands.desc.files': 'workspace file summary',
@@ -797,11 +799,20 @@ export const en: Record<TranslationKey, Message> = {
   'commands.auditEmpty': '/// audit: no records',
   'commands.auditFailed': '✗ audit could not be read',
   'commands.compactNoMessages': '/// compact: no messages to summarize',
-  'commands.compactNotNeeded': '/// compact: context is small enough, nothing summarized',
+  'commands.compactNotNeeded':
+    '/// compact: context {percent}% full ({used} / {window} tokens) · automatic summary at {at}% · below threshold, nothing summarized',
+  'commands.compactForceHint':
+    '  to summarize anyway: /compact force (ignores the threshold · 1 summarizer call)',
+  'commands.compactNothingToDrop':
+    '/// compact: no older messages to split off (single large message or all history kept)',
+  'commands.compactEmptySummary':
+    '✗ compact: the summarizer returned an empty result · retry or switch model',
+  'commands.compactBusy': '! compact: a response is streaming · retry when the turn ends',
+  'commands.compactUnsupportedArg': '✗ compact: unknown argument · usage: /compact [force]',
   'commands.compactNoKey': '✗ summarizer key missing · add one with /key',
   'commands.compactRunning': '/// compact: summarizing…',
   'commands.compactDone':
-    '/// compact: {dropped} messages summarized · {kept} kept · summary added to the top',
+    '/// compact: {dropped} messages summarized · {kept} kept · {before} → {after} tokens (−{saved}%) · summary added to the top',
   'commands.compactFailed': '✗ compact failed: {message}',
   'commands.logEmpty': '/// log: no records',
   'commands.workspaceMissing': '✗ no workspace selected · /root <path>',

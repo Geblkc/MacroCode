@@ -34,7 +34,6 @@ import { listApprovals, restoreApprovals, takeApproval } from './lib/engine/appr
 import type { PendingApproval } from './lib/engine/approvals';
 import type { ApprovalMode, ToolCall } from './lib/engine/types';
 import { summarizeWorkspace } from './lib/engine/context';
-import { compactionLimitFor } from './lib/engine/tokens';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
@@ -42,7 +41,18 @@ import { sameScope, scopeSwitchBlock } from './lib/workspaceScope';
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
 import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
-import { compactSessionMessages, shouldCompact } from './lib/engine/compact';
+import { compactSessionMessagesDetailed } from './lib/engine/compact';
+import {
+  compactBusyLine,
+  compactDoneLine,
+  compactEmptySummaryLine,
+  compactForceHintLine,
+  compactMeasure,
+  compactNotNeededLine,
+  compactNothingToDropLine,
+  compactUsageLine,
+  parseCompactArgs,
+} from './lib/compactCommand';
 import { makeSummarizeFn, summarizerConfig } from './lib/summarize';
 import {
   buildExportMarkdown,
@@ -721,8 +731,18 @@ export default function App() {
         }
         return;
       }
-      if (low === '/compact') {
+      if (low === '/compact' || low.startsWith('/compact ')) {
+        const parsed = parseCompactArgs(trimmed.slice('/compact'.length));
+        if (parsed.error) {
+          pushExtra(sessionId, { type: 'err', content: compactUsageLine() });
+          return;
+        }
         const st = useSessionStore.getState();
+        // Tur sürerken geçmiş yarı-akış halindedir; özetlemek bozuk bağlam üretir.
+        if (st.isStreamingFor(sessionId) || getActiveAgentRun(sessionId)) {
+          pushExtra(sessionId, { type: 'warn', content: compactBusyLine() });
+          return;
+        }
         const target = st.sessions.find((s) => s.id === sessionId);
         const msgs = target?.messages ?? [];
         if (msgs.length === 0) {
@@ -731,9 +751,12 @@ export default function App() {
         }
         const settings = useSettingsStore.getState();
         const modelId = target?.model || settings.currentModel;
-        const limit = compactionLimitFor(modelId, settings.customModels);
-        if (!shouldCompact(msgs, limit)) {
-          pushExtra(sessionId, { type: 'sys', content: t('commands.compactNotNeeded') });
+        // Ölçüm göstergeyle aynı kaynaktan: kullanıcı "yeterli" cevabının
+        // yanında gerçek doluluk ve eşiği görür (eskiden hiç sayı yoktu).
+        const measure = compactMeasure(msgs, modelId, settings.customModels);
+        if (!parsed.force && measure.used <= measure.limit) {
+          pushExtra(sessionId, { type: 'sys', content: compactNotNeededLine(measure) });
+          pushExtra(sessionId, { type: 'sys', content: compactForceHintLine() });
           return;
         }
         const cfg = summarizerConfig({
@@ -751,25 +774,46 @@ export default function App() {
         }
         try {
           pushExtra(sessionId, { type: 'sys', content: t('commands.compactRunning') });
-          const {
-            messages: next,
-            dropped,
-            kept,
-          } = await compactSessionMessages(msgs, limit, makeSummarizeFn(cfg));
-          if (dropped === 0) {
-            pushExtra(sessionId, { type: 'sys', content: t('commands.compactNotNeeded') });
+          const outcome = await compactSessionMessagesDetailed(
+            msgs,
+            measure.limit,
+            makeSummarizeFn(cfg),
+            { force: parsed.force },
+          );
+          // Sebep ayrışır: bölünecek mesaj yok (bilgi) ≠ özetleyici boş (hata).
+          if (outcome.reason === 'nothing-to-drop') {
+            pushExtra(sessionId, { type: 'sys', content: compactNothingToDropLine() });
+            return;
+          }
+          if (outcome.reason === 'empty-summary') {
+            pushExtra(sessionId, { type: 'err', content: compactEmptySummaryLine() });
+            return;
+          }
+          if (outcome.reason !== 'ok') {
+            pushExtra(sessionId, { type: 'sys', content: compactNotNeededLine(measure) });
+            pushExtra(sessionId, { type: 'sys', content: compactForceHintLine() });
             return;
           }
           useSessionStore.setState((s) => ({
             usageRevision: s.usageRevision + 1,
             sessions: s.sessions.map((x) =>
-              x.id === sessionId ? { ...x, messages: next, updatedAt: Date.now() } : x,
+              x.id === sessionId ? { ...x, messages: outcome.messages, updatedAt: Date.now() } : x,
             ),
           }));
-          pushExtra(sessionId, {
-            type: 'sys',
-            content: t('commands.compactDone', { dropped, kept }),
-          });
+          /**
+           * Elle `/compact` özeti **transcript'in kendisine** yazılır (özet başa,
+           * korunan kuyruk sona). Bu yüzden kalıcı geçmiş zaten doğrudur:
+           * hafıza (`memo`) ve `Session.compaction` yazılmak yerine
+           * **temizlenir**.
+           *
+           * Neden? Otomatik compaction özeti transcript'e yazılmaz, bu yüzden
+           * `applyMemo` o özeti başa ekler. Elle özetlemede aynı yol kullanılırsa
+           * özet hem `memo.items` hem oturumdan gelip **iki kez** görünür;
+           * ayrıca memo eski `coveredIds`'i taşıdığı için yeni özet elenebilir.
+           */
+          clearMemo(sessionId);
+          useSessionStore.getState().setCompaction(sessionId, null);
+          pushExtra(sessionId, { type: 'sys', content: compactDoneLine(outcome) });
         } catch (e) {
           pushExtra(sessionId, {
             type: 'err',

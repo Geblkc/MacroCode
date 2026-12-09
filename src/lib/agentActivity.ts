@@ -16,6 +16,32 @@ export function agentActivityLabelKey(phase: AgentActivityPhase): TranslationKey
   return AGENT_ACTIVITY_LABEL[phase];
 }
 
+/** Pikselli maskotun çizebileceği durumlar. */
+export type MascotState = 'idle' | 'think' | 'type' | 'tool' | 'ok' | 'err';
+
+/**
+ * Agent aşaması → maskot animasyonu.
+ * Aşama yoksa (agent boşta) maskot sakince bekler.
+ */
+export function mascotStateForPhase(phase: AgentActivityPhase): MascotState {
+  switch (phase) {
+    case 'thinking':
+      return 'think';
+    case 'writing':
+      return 'type';
+    case 'tool':
+      return 'tool';
+    case 'retrying':
+      return 'err';
+    case 'finalizing':
+      return 'ok';
+    case 'preparing':
+    case 'awaiting_approval':
+    default:
+      return 'idle';
+  }
+}
+
 /** Araç adı → kısa, eylem odaklı insan dili etiket. */
 export const AGENT_TOOL_LABEL: Record<string, TranslationKey> = {
   read_file: 'tool.name.readFile',

@@ -3,6 +3,7 @@ import {
   buildTranscript,
   compactHistory,
   compactSessionMessages,
+  compactSessionMessagesDetailed,
   COMPACTION_THRESHOLD,
   splitAtCompactionPoint,
   shouldCompact,
@@ -130,5 +131,96 @@ describe('Faz 2 — compaction', () => {
     expect(next[0].role).toBe('system');
     expect(next[0].content).toContain('[özet');
     expect(next.slice(1).map((m) => m.id)).toEqual(msgs.slice(msgs.length - kept).map((m) => m.id));
+  });
+});
+
+function sessionMessages(count = 20): Message[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `m${i}`,
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    content: `içerik-${i} ` + 'z'.repeat(400),
+    timestamp: i,
+  }));
+}
+
+describe('/compact — sebep kodu ve ölçüm', () => {
+  it('eşik altında "below-threshold" döner ve geçmiş değişmez', async () => {
+    const msgs = sessionMessages(4);
+    const out = await compactSessionMessagesDetailed(msgs, 1_000_000, async () => {
+      throw new Error('çağrılmamalı');
+    });
+    expect(out.reason).toBe('below-threshold');
+    expect(out.messages).toBe(msgs);
+    expect(out.dropped).toBe(0);
+    expect(out.beforeTokens).toBe(out.afterTokens);
+  });
+
+  it('force eşiği atlar ve özetler', async () => {
+    const msgs = sessionMessages(20);
+    const out = await compactSessionMessagesDetailed(msgs, 1_000_000, async () => 'özet', {
+      force: true,
+      nowTs: 1720000000000,
+    });
+    expect(out.reason).toBe('ok');
+    expect(out.dropped).toBeGreaterThan(0);
+    expect(out.messages[0].role).toBe('system');
+  });
+
+  it('force olsa da bölünecek mesaj yoksa "nothing-to-drop"', async () => {
+    const msgs = sessionMessages(1);
+    const out = await compactSessionMessagesDetailed(msgs, 100, async () => 'özet', {
+      force: true,
+    });
+    expect(out.reason).toBe('nothing-to-drop');
+    expect(out.messages).toBe(msgs);
+  });
+
+  it('özetleyici boş dönerse "empty-summary" (hata sebebi ayrışır)', async () => {
+    const msgs = sessionMessages(20);
+    const out = await compactSessionMessagesDetailed(msgs, 800, async () => '   ', {
+      force: true,
+    });
+    expect(out.reason).toBe('empty-summary');
+    expect(out.messages).toBe(msgs);
+  });
+
+  it('başarılı sonuç öncesi/sonrası token ve özet id verir', async () => {
+    const msgs = sessionMessages(20);
+    const out = await compactSessionMessagesDetailed(msgs, 800, async () => 'özet', {
+      nowTs: 1720000000000,
+    });
+    expect(out.reason).toBe('ok');
+    expect(out.beforeTokens).toBeGreaterThan(out.afterTokens);
+    expect(out.summaryId).toBe('summary-1720000000000');
+    expect(out.messages[0].id).toBe(out.summaryId);
+  });
+
+  it('force yolunda tool çifti bütünlüğü korunur', async () => {
+    const msgs: Message[] = [
+      { id: 'u1', role: 'user', content: 'x'.repeat(200), timestamp: 1 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'ok',
+        timestamp: 2,
+        toolCalls: [{ id: 'k1', name: 'read_file', args: {} }],
+      },
+      {
+        id: 't1',
+        role: 'system',
+        content: 'y'.repeat(4000),
+        timestamp: 3,
+        toolCallId: 'k1',
+        toolName: 'read_file',
+      },
+    ];
+    const out = await compactSessionMessagesDetailed(msgs, 100, async () => 'özet', {
+      force: true,
+      keepRatio: 0.9,
+    });
+    const ids = new Set(out.messages.map((m) => m.id));
+    const hasCall = out.messages.some((m) => m.toolCalls?.some((c) => c.id === 'k1'));
+    // Tool sonucu korunuyorsa çağrısı da korunmalı (provider 400 önlenir).
+    if (ids.has('t1')) expect(hasCall).toBe(true);
   });
 });

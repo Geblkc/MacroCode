@@ -13,6 +13,46 @@ import {
 } from './tokens';
 
 /**
+ * Elle özetlemenin neden yapılmadığı (kullanıcıya **sebep** göstermek için).
+ *
+ * `below-threshold` = bağlam eşiğin altında (bilgi), `nothing-to-drop` =
+ * bölünecek eski mesaj yok (tek büyük mesaj), `empty-summary` = özetleyici boş
+ * döndü (hata). Üçü aynı metne düşerse kullanıcı ne olduğunu anlayamıyordu.
+ */
+export type CompactReason = 'ok' | 'below-threshold' | 'nothing-to-drop' | 'empty-summary';
+
+/** Özetleme sonucu: sebep + öncesi/sonrası token ölçümü. */
+export interface CompactOutcome {
+  messages: Message[];
+  dropped: number;
+  kept: number;
+  reason: CompactReason;
+  /** Öncesi yaklaşık bağlam token'ı. */
+  beforeTokens: number;
+  /** Sonrası yaklaşık bağlam token'ı (başarısızsa `beforeTokens`). */
+  afterTokens: number;
+  /**
+   * Başarılıysa üretilen özet mesajının id'si (`reason === 'ok'`).
+   * Çağıran taraf compaction hafızasının `coveredIds` listesine bunu da ekler;
+   * aksi hâlde kalıcı `/compact` sonrası özet mesajı hem hafızadan hem
+   * oturumdan gelip **iki kez** görünür.
+   */
+  summaryId?: string;
+}
+
+export interface CompactOptions {
+  /**
+   * Eşiği yok say (`/compact force`). Kullanıcı bağlam küçük olsa da
+   * özetlemek isteyebilir; bölünecek mesaj yoksa yine özetlenmez.
+   */
+  force?: boolean;
+  /** Korunacak kuyruk oranı (varsayılan 0.5). */
+  keepRatio?: number;
+  /** Testte sabit tarih için. */
+  nowTs?: number;
+}
+
+/**
  * Otomatik compaction'ın pencere doluluğu eşiği.
  * `compactionLimitFor()` bu orandan türetilir; gösterge ve davranış aynı
  * kaynağı kullanır (önceden %60 bütçe × %75 = pencere %45'iydi).
@@ -132,14 +172,9 @@ export async function compactHistory<T extends AgentHistoryItem>(
   return [summaryMsg, ...keep];
 }
 
-/** Kalıcı `/compact`: Message dizisini özetle (özet başa eklenir, yeniler korunur). */
-export async function compactSessionMessages(
-  messages: Message[],
-  budget: number,
-  summarize: (transcript: string) => Promise<string>,
-  nowTs: number = Date.now(),
-): Promise<{ messages: Message[]; dropped: number; kept: number }> {
-  const history: AgentHistoryItem[] = messages.map((m) => ({
+/** `Message` → `AgentHistoryItem` (compaction'a verilecek geçmiş). */
+export function toCompactHistory(messages: Message[]): AgentHistoryItem[] {
+  return messages.map((m) => ({
     role: m.role === 'system' && m.toolCallId ? 'tool' : m.role,
     content: m.content,
     ...(m.images?.length ? { images: [...m.images] } : {}),
@@ -147,13 +182,44 @@ export async function compactSessionMessages(
     ...(m.toolCallId ? { toolCallId: m.toolCallId, toolName: m.toolName } : {}),
     ...(m.isError !== undefined ? { isError: m.isError } : {}),
   }));
-  if (!shouldCompact(history, budget)) {
-    return { messages, dropped: 0, kept: messages.length };
-  }
-  const { keep, drop } = splitAtCompactionPoint(history, Math.floor(budget * 0.5));
-  if (drop.length === 0) return { messages, dropped: 0, kept: messages.length };
+}
+
+/**
+ * Kalıcı `/compact`: Message dizisini özetle (özet başa eklenir, yeniler korunur).
+ *
+ * `reason` sayesinde çağıran taraf **neden** özetlenmediğini ayırt edebilir
+ * (eşik altı mı, bölünecek mesaj yok mu, özetleyici boş mu döndü).
+ */
+export async function compactSessionMessagesDetailed(
+  messages: Message[],
+  budget: number,
+  summarize: (transcript: string) => Promise<string>,
+  opts: CompactOptions = {},
+): Promise<CompactOutcome> {
+  const { force = false, keepRatio = 0.5, nowTs = Date.now() } = opts;
+  const history = toCompactHistory(messages);
+  const beforeTokens = approxHistoryTokens(history);
+  const noop = (reason: CompactReason): CompactOutcome => ({
+    messages,
+    dropped: 0,
+    kept: messages.length,
+    reason,
+    beforeTokens,
+    afterTokens: beforeTokens,
+  });
+
+  // `force` yalnız eşiği atlar; bölünecek mesaj yoksa özetleme yine anlamsızdır.
+  if (!force && !shouldCompact(history, budget)) return noop('below-threshold');
+  /**
+   * Korunacak kuyruk hedefi: bütçe geçmişten büyükse bütçeyi değil **geçmişi**
+   * ölçek alır. Aksi hâlde `/compact force` (eşik altı, bütçe >> geçmiş) her
+   * mesajı "keep" sayardı → hiçbir şey özetlenmezdi.
+   */
+  const keepTarget = Math.floor(Math.min(budget, beforeTokens) * keepRatio);
+  const { keep, drop } = splitAtCompactionPoint(history, keepTarget);
+  if (drop.length === 0) return noop('nothing-to-drop');
   const summary = (await summarize(buildTranscript(drop))).trim();
-  if (!summary) return { messages, dropped: 0, kept: messages.length };
+  if (!summary) return noop('empty-summary');
   const keptCount = keep.length;
   // Orijinal id/timestamp'leri koru: sondan keptCount mesaj aynen alınır.
   // (keep ile tail aynı uzunluktadır; tool çifti düzeltmesi ±1 oynayabilir,
@@ -165,9 +231,29 @@ export async function compactSessionMessages(
     content: buildSummaryContent(summary, nowTs),
     timestamp: nowTs,
   };
+  const next = [summaryMsg, ...tail];
   return {
-    messages: [summaryMsg, ...tail],
+    messages: next,
     dropped: messages.length - tail.length,
     kept: tail.length,
+    reason: 'ok',
+    beforeTokens,
+    afterTokens: approxHistoryTokens(toCompactHistory(next)),
+    summaryId: summaryMsg.id,
   };
+}
+
+/** Geriye dönük uyumlu sarmalayıcı (özet + sayımlar). */
+export async function compactSessionMessages(
+  messages: Message[],
+  budget: number,
+  summarize: (transcript: string) => Promise<string>,
+  nowTs: number = Date.now(),
+): Promise<{ messages: Message[]; dropped: number; kept: number }> {
+  const {
+    messages: next,
+    dropped,
+    kept,
+  } = await compactSessionMessagesDetailed(messages, budget, summarize, { nowTs });
+  return { messages: next, dropped, kept };
 }
