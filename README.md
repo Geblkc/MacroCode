@@ -11,14 +11,13 @@
   <p><strong>English</strong> · <a href="README.tr.md">Türkçe</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a></p>
 </div>
 
-<a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.mp4">
-  <img width="1920" height="1080" alt="MacroCode demo videosu — oynatmak için tıklayın" src="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-poster.png" />
-</a>
+<img width="960" height="540" alt="MacroCode demo — an agent run writing tests and reading files" src="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.gif" />
 
 <p align="center">
-  <strong>Demo video</strong> (21 seconds, 1080p — click the image to play) ·
-  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.mp4">Turkish</a> ·
-  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-en.mp4">English</a>
+  <strong>Demo</strong> (21 seconds) ·
+  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.gif">Turkish</a> ·
+  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-en.gif">English</a> ·
+  <a href="https://github.com/Geblkc/MacroCode/releases">all releases</a>
 </p>
 
 
