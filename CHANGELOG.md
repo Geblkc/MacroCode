@@ -2,9 +2,12 @@
 
 All notable changes to MacroCode are documented here.
 
-## [Unreleased]
+## [1.3.5] — 2026-12-10
+
+Full notes: [`docs/releases/v1.3.5.md`](docs/releases/v1.3.5.md).
 
 ### Added
+- Demo videos attached to the release (Turkish and English, 1080p).
 - Built-in skill set expanded: `repo-guide` (now a full repository
   exploration/change discipline), plus `test-first`, `code-review`, `debug`
   and `commit-msg`. Built-ins live in one source file
@@ -24,6 +27,12 @@ All notable changes to MacroCode are documented here.
   single history is carried over to the first folder you open, once — and
   only if that folder has no history of its own yet. `/reset` now clears just
   the current folder's history instead of everything.
+- `/compact` reports why nothing was summarized (below threshold, nothing to
+  split, empty summary) with the real context numbers, and accepts
+  `/compact force` to bypass the threshold. Compaction is refused while a
+  response is streaming.
+- A pixel mascot in the composer reacts to the agent state (idle, think, type,
+  tool, ok, err) next to the activity strip.
 
 ### Changed
 - Tool and command outputs are now formatted instead of dumped raw: `exec`
