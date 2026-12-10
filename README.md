@@ -11,7 +11,7 @@
   <p><strong>English</strong> · <a href="README.tr.md">Türkçe</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a></p>
 </div>
 
-<img width="960" height="540" alt="MacroCode demo — an agent run writing tests and reading files" src="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.gif" />
+<img width="960" height="540" alt="MacroCode demo — an agent run writing tests and reading files" src="design/macrocode-tr.gif" />
 
 <p align="center">
   <strong>Demo</strong> (21 seconds) ·

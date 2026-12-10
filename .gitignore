@@ -32,8 +32,9 @@ tmp/
 .tmp-*
 .tmp-patch.diff
 
-# tasarım prototipleri: yalnızca referans HTML girer, video/poster büyük ikili
-# varlıklar repoya girmez (sürüm notlarında bağlantı verilir)
+# tasarım prototipleri: kaynak videolar (mp4/webm/mov) repoya girmez; README'de
+# gösterilen demo GIF'leri ve referans HTML izlenir (release asset olarak da
+# duruyorlar — ikisi de aynı içerik).
 design/*.mp4
 design/*.webm
 design/*.mov
