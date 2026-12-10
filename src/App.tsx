@@ -34,6 +34,7 @@ import { listApprovals, restoreApprovals, takeApproval } from './lib/engine/appr
 import type { PendingApproval } from './lib/engine/approvals';
 import type { ApprovalMode, ToolCall } from './lib/engine/types';
 import { summarizeWorkspace } from './lib/engine/context';
+import { migrateLegacyToolOutputs } from './lib/engine/toolOutput';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
@@ -500,6 +501,8 @@ export default function App() {
       // Kapsam geçişi: skill'ler ev dizinde (`~/.macrocode/skills`) yaşadığı için
       // registry burada temizlenmez — aynı küme tüm projelerde geçerlidir.
       useWorkspaceStore.getState().setWorkspace(check.root, check.label);
+      // Eski artifact'ler ilk fırsatta temp konumuna taşınır; geçişi bloklamaz.
+      void migrateLegacyToolOutputs(check.root).catch(() => {});
       // Kapsam geçişi: o klasörün son aktif oturumuna dönülür (varsa).
       // Oturum oluşturulmaz — kullanıcı isterse "Yeni oturum" açar.
       useSessionStore.getState().activateScope(check.root);
@@ -778,7 +781,7 @@ export default function App() {
             msgs,
             measure.limit,
             makeSummarizeFn(cfg),
-            { force: parsed.force },
+            { force: parsed.force, actualTokens: measure.used },
           );
           // Sebep ayrışır: bölünecek mesaj yok (bilgi) ≠ özetleyici boş (hata).
           if (outcome.reason === 'nothing-to-drop') {
@@ -1012,6 +1015,7 @@ export default function App() {
               count: ctx.fileCount,
               files: ctx.keyFiles.length ? ctx.keyFiles.join(', ') : t('common.none'),
             }),
+            t('commands.contextHeads', { count: ctx.heads ?? 0 }),
           ];
           const map = ctx.text
             .split('\n')
@@ -1642,6 +1646,25 @@ export default function App() {
         await saveSessionsToDb(st0.sessions, st0.activeSessionId);
       } catch {
         // Yazma başarısızsa localStorage yedeği devrede.
+      }
+      // Eski `.macrocode/tool-outputs` artifact'lerini temp konumuna taşı.
+      // Oturumlar DB'den yüklendikten sonra bilinen tüm workspace kökleri
+      // taranır; hata boot'u durdurmaz ve okuma tarafında legacy fallback var.
+      if (isTauri()) {
+        try {
+          const ws = useWorkspaceStore.getState();
+          const roots = new Set<string>();
+          if (ws.root) roots.add(ws.root);
+          for (const entry of ws.recent) roots.add(entry.root);
+          for (const session of useSessionStore.getState().sessions) {
+            if (session.workspace) roots.add(session.workspace);
+          }
+          for (const root of roots) {
+            void migrateLegacyToolOutputs(root).catch(() => {});
+          }
+        } catch {
+          // Artifact migration kritik değil.
+        }
       }
       // Faz 1 G3: bekleyen onayları geri yükle (K9 kalıcı).
       try {

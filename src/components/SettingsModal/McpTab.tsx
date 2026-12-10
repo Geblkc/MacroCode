@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../../lib/i18n';
+import { formatTokenCount } from '../../lib/commands';
 import Switch from '../Switch';
 import { Icon } from '../icons';
 import type { Draft, McpDiscovery, McpDraft } from './types';
@@ -171,7 +172,15 @@ export default function McpTab(props: Props) {
                   {info.tools.map((tool) => {
                     const on = allowed.includes(tool.name);
                     return (
-                      <label key={tool.name} className="tool-pick" title={tool.description ?? ''}>
+                      <label
+                        key={tool.name}
+                        className="tool-pick"
+                        title={
+                          tool.tokens
+                            ? `${tool.description ?? ''}\n${t('settings.mcp.toolTokens', { tokens: formatTokenCount(tool.tokens) })}`
+                            : (tool.description ?? '')
+                        }
+                      >
                         <Switch
                           checked={on}
                           onChange={(v) => toggleAllowed(tool.name, v)}
@@ -201,6 +210,15 @@ export default function McpTab(props: Props) {
             {info && !info.busy && (
               <div className={info.error ? 'form-err' : 'field-note'}>
                 {info.error ?? t('settings.mcp.discovered', { count: info.count })}
+                {/* Faz A: şema maliyeti — "her istekte kaç token ödüyorum". */}
+                {!info.error && info.tokens !== undefined && info.tokens > 0 ? (
+                  <>
+                    {' · '}
+                    <span className="tool-token-badge" title={t('settings.mcp.toolTokensHint')}>
+                      {t('settings.mcp.toolTokens', { tokens: formatTokenCount(info.tokens) })}
+                    </span>
+                  </>
+                ) : null}
               </div>
             )}
           </div>

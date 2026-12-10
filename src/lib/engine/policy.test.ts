@@ -125,6 +125,17 @@ describe('Faz C — policy', () => {
       decideTool('read_file', { path: '.macrocode/tool-outputs/../../outside.log' }, 'manual')
         .allowed,
     ).toBe(false);
+    expect(
+      decideTool(
+        'read_file',
+        { path: '/tmp/macrocode-artifacts/proj-abc123/tool-output-abc.log' },
+        'manual',
+      ).allowed,
+    ).toBe(true);
+    expect(decideTool('read_file', { path: '/etc/passwd' }, 'manual').allowed).toBe(false);
+    expect(
+      decideTool('read_file', { path: '/tmp/evil/tool-output-abc.log' }, 'manual').allowed,
+    ).toBe(false);
     expect(decideTool('grep', { path: '.macrocode/tool-outputs' }, 'manual').allowed).toBe(false);
   });
 

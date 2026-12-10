@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+import { scopeKey } from '../lib/workspaceScope';
+import { useWorkspaceStore } from '../store/workspace';
 
 export interface HistoryState {
   items: string[];
@@ -9,8 +11,49 @@ export interface HistoryState {
 
 export const emptyHistory: HistoryState = { items: [], cursor: -1, draft: '' };
 
-/** localStorage anahtarı (geçmişin son `limit` öğesi saklanır). */
-const STORAGE_KEY = 'macrocode-keyhistory';
+/**
+ * Kapsam başına komut geçmişi.
+ *
+ * **Neden kapsamlı:** geçmiş, "bu klasörde daha önce ne çalıştırdım" sorusunun
+ * cevabıdır. Tek ortak liste olsaydı A projesinde yazılan bir komut B
+ * projesinde ↑ ile geri gelir, kullanıcı yanlış projede yanlış komutu
+ * çalıştırabilirdi (`rm -rf build`, `npm run deploy`…). Ayrıca başka bir
+ * müşterinin/projenin komutları keşif yoluyla sızardı.
+ *
+ * Bu yüzden her kapsam kendi `localStorage` anahtarını kullanır:
+ *   `macrocode-keyhistory:<scopeKey>` (`''` = klasörsüz/genel kova)
+ *
+ * `scopeKey` kullanılır → `'/p/a/'` ile `'/p/a'` aynı anahtarı paylaşır ve
+ * Windows sürücü yollarında harf farkı ikinci kayıt açmaz (bkz.
+ * `lib/workspaceScope.ts` — tek doğruluk kaynağı orada).
+ */
+
+/** Kapsamsız (tek listeli) eski kayıt — bir kez devralınıp silinir. */
+export const LEGACY_STORAGE_KEY = 'macrocode-keyhistory';
+
+/** Kapsamlı anahtar öneki. */
+export const STORAGE_KEY_PREFIX = 'macrocode-keyhistory:';
+
+/** Kapsam → localStorage anahtarı (saf). */
+export function storageKeyFor(scope: string): string {
+  return `${STORAGE_KEY_PREFIX}${scopeKey(scope)}`;
+}
+
+/** localStorage'ın kullandığımız alt kümesi (testte fake'lenebilir). */
+export interface HistoryStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Varsa gerçek localStorage, yoksa `null` (SSR/test — sessizce geçilir). */
+export function defaultHistoryStorage(): HistoryStorage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Ham localStorage kaydından geçmiş durumunu ayrıştırır (saf — test edilebilir).
@@ -30,56 +73,142 @@ export function parseStoredHistory(raw: string | null, limit = 50): HistoryState
   }
 }
 
-/** Geçmiş öğelerini kalıcı yazar (localStorage kapalı/engelli ise sessiz geç). */
-export function persistHistory(items: string[]): void {
+/** Geçmiş öğelerini kapsamın anahtarına kalıcı yazar (erişim yoksa sessiz geç). */
+export function persistHistory(
+  items: string[],
+  scope: string,
+  store?: HistoryStorage | null,
+): void {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    }
+    const s = store === undefined ? defaultHistoryStorage() : store;
+    if (s) s.setItem(storageKeyFor(scope), JSON.stringify(items));
   } catch {
-    //ota dolu veya erişim engelli — sessizce geç.
+    // kota dolu veya erişim engelli — sessizce geç.
   }
 }
 
-function loadHistory(limit: number): HistoryState {
+/**
+ * Bir kapsamın geçmişini okur; **eski tek anahtarlı kaydı bir kez devralır**.
+ *
+ * Devralma kuralı: kapsamın kendi kaydı **yoksa** ve eski anahtar doluysa, eski
+ * liste bu kapsama yazılır ve eski anahtar **silinir**. Böylece:
+ *  - mevcut kullanıcı geçmişini kaybetmez (ilk açtığı klasör devralır),
+ *  - aynı liste ikinci bir klasöre de kopyalanmaz (klasöre sızmaz).
+ *
+ * Kapsamın kaydı varsa (boş liste `[]` dahil) devralma YAPILMAZ — kullanıcı
+ * o kapsamda geçmişi bilinçli olarak temizlemiş olabilir.
+ */
+export function loadScopedHistory(
+  scope: string,
+  limit = 50,
+  store?: HistoryStorage | null,
+): HistoryState {
+  const s = store === undefined ? defaultHistoryStorage() : store;
+  if (!s) return emptyHistory;
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-    return parseStoredHistory(raw, limit);
+    const key = storageKeyFor(scope);
+    const own = s.getItem(key);
+    if (own !== null) return parseStoredHistory(own, limit);
+
+    const legacy = s.getItem(LEGACY_STORAGE_KEY);
+    if (legacy === null) return emptyHistory;
+
+    const adopted = parseStoredHistory(legacy, limit);
+    // Yalnız GERÇEKTEN öğe devralındıysa eski anahtara dokunulur. Bozuk
+    // (`{bozuk`) veya boş kayıt `[]` olarak ayrışır; bunu "devralındı" sayıp
+    // silmek, ileride ayrıştırıcı düzelirse kurtarılabilecek veriyi yok eder.
+    if (adopted.items.length === 0) return adopted;
+
+    try {
+      s.setItem(key, JSON.stringify(adopted.items));
+      s.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // Yazma başarısızsa eski anahtar yerinde kalır → sonraki okuma yeniden dener.
+    }
+    return adopted;
   } catch {
     return emptyHistory;
   }
 }
 
 /**
- * Uygulama genelinde tek geçmiş deposu (tek InputBar var; `/reset` komutu
- * buradan `resetKeyHistory()` ile temizler). İlk erişimde localStorage'dan
- * bir kez yüklenir.
+ * Süreç içi önbellek: kapsam anahtarı → geçmiş durumu.
+ *
+ * İlk erişimde localStorage'dan bir kez yüklenir; sonraki ↑↓ gezinmeleri
+ * diskten okumaz. Kapsam değişince yeni anahtar geldiği için o kapsamın
+ * kaydı (varsa) yeniden yüklenir.
  */
-let shared: HistoryState | null = null;
+const shared = new Map<string, HistoryState>();
 
-/** Geçmişi tamamen temizler (persist dahil) — `/reset` komutuna bağlı. */
-export function resetKeyHistory(): void {
-  shared = emptyHistory;
-  persistHistory([]);
+/**
+ * Süreç içi önbelleği boşaltır. Üretimde kapsam değişimi için **gerekmez**
+ * (anahtar değişince kayıt zaten ayrışır); testlerin ve `/reset` sonrası
+ * durumun izole edilmesi için açıktır.
+ */
+export function clearHistoryCache(): void {
+  shared.clear();
 }
 
-/** ↑↓ komut geçmişi (InputBar'da kullanilir). Son 50 öğe localStorage'a yazılır. */
+function historyFor(scope: string, limit: number): HistoryState {
+  const key = storageKeyFor(scope);
+  let state = shared.get(key);
+  if (state === undefined) {
+    state = loadScopedHistory(scope, limit);
+    shared.set(key, state);
+  }
+  return state;
+}
+
+/** Store'daki açık klasörün kapsamı (`''` = genel kova). */
+function activeScope(): string {
+  try {
+    return useWorkspaceStore.getState().root ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * **Yalnız açık kapsamın** geçmişini temizler (`/reset`).
+ *
+ * Diğer klasörlerin geçmişi korunur: `/reset` mevcut sohbeti sıfırlar, başka
+ * bir projenin komut geçmişini silmek kullanıcının beklemediği bir kayıptır.
+ */
+export function resetKeyHistory(): void {
+  const scope = activeScope();
+  shared.set(storageKeyFor(scope), emptyHistory);
+  persistHistory([], scope);
+}
+
+/** ↑↓ komut geçmişi (InputBar'da kullanilir). Son 50 öğe kapsam anahtarına yazılır. */
 export function useKeyHistory(limit = 50) {
-  if (shared === null) shared = loadHistory(limit);
+  // Kapsam değişince anahtar değişir → callback'ler yenilenir ve o kapsamın
+  // geçmişi (yoksa legacy devralınarak) yüklenir.
+  const scope = useWorkspaceStore((s) => s.root ?? '');
+  const key = storageKeyFor(scope);
+
+  // İlk erişimde yükle (mevcut tekil-önbellek deseninin kapsamlı sürümü).
+  historyFor(scope, limit);
 
   const push = useCallback(
     (cmd: string) => {
-      shared = historyPush(shared ?? emptyHistory, cmd, limit);
-      persistHistory(shared.items);
+      const state = historyFor(scope, limit);
+      const next = historyPush(state, cmd, limit);
+      shared.set(key, next);
+      persistHistory(next.items, scope);
     },
-    [limit],
+    [key, limit, scope],
   );
 
-  const move = useCallback((dir: 'up' | 'down', current: string): string => {
-    const result = historyMove(shared ?? emptyHistory, dir, current);
-    shared = result.state;
-    return result.value;
-  }, []);
+  const move = useCallback(
+    (dir: 'up' | 'down', current: string): string => {
+      const state = historyFor(scope, limit);
+      const result = historyMove(state, dir, current);
+      shared.set(key, result.state);
+      return result.value;
+    },
+    [key, limit, scope],
+  );
 
   const reset = useCallback(() => resetKeyHistory(), []);
 

@@ -20,7 +20,11 @@ export const TOOL_OUTPUT_POLICY = policyJson as ToolOutputPolicy;
 export interface ToolArtifact {
   /** Dosya adı (uzantı hariç). */
   id: string;
-  /** Workspace-relative artifact yolu. */
+  /**
+   * Artifact'ın mutlak yolu (`<TMP>/macrocode-artifacts/...`). Eski
+   * oturumlarda `.macrocode/tool-outputs/<ad>` biçiminde workspace-relative
+   * yol da bulunabilir.
+   */
   path: string;
   /** UTF-8 bayt sayısı. */
   bytes: number;
@@ -42,9 +46,11 @@ export interface PreparedToolOutput {
 export type ToolOutputStore = (root: string, content: string) => Promise<ToolArtifact>;
 
 const TOOL_OUTPUT_DIR = '.macrocode/tool-outputs';
+const TOOL_OUTPUT_TMP_DIR = 'macrocode-artifacts';
 const TOOL_OUTPUT_NAME_RE = /^tool-output-[a-zA-Z0-9_-]+\.log$/;
 const TOOL_OUTPUT_PREFIX = 'tool-output-';
 const TOOL_OUTPUT_MAX_STEM_CHARS = 128;
+const TOOL_OUTPUT_KEY_RE = /^[a-zA-Z0-9_-]+$/;
 
 /** Unicode scalar değer sayısı (JS `.length` UTF-16 birim sayar). */
 export function toolOutputCharCount(text: string): number {
@@ -154,18 +160,43 @@ export function createToolOutputName(): string {
   return `tool-output-${id}.log`;
 }
 
+function isManagedArtifactName(name: string): boolean {
+  if (!TOOL_OUTPUT_NAME_RE.test(name)) return false;
+  const stem = name.slice(0, -'.log'.length);
+  return stem.length > TOOL_OUTPUT_PREFIX.length && stem.length <= TOOL_OUTPUT_MAX_STEM_CHARS;
+}
+
 /**
  * Yalnızca MacroCode'un yönettiği artifact yolları `read_file` ile okunabilir.
- * Workspace içindeki diğer `.macrocode` dosyaları kapalı kalır.
+ *
+ * İki biçim kabul edilir:
+ *  - Yeni mutlak yol: `<TMP>/macrocode-artifacts/<workspace-key>/tool-output-*.log`
+ *  - Eski oturumların mantıksal yolu: `.macrocode/tool-outputs/<ad>`
+ *
+ * Asıl yol güvenliği Rust `resolve_tool_output_path` içindedir; burada yalnızca
+ * biçim kontrol edilir. Workspace içindeki diğer `.macrocode` dosyaları kapalı
+ * kalır.
  */
 export function isToolOutputPath(path: string): boolean {
   const normalized = path.trim().replace(/\\/g, '/');
   const prefix = `${TOOL_OUTPUT_DIR}/`;
-  if (!normalized.startsWith(prefix)) return false;
-  const name = normalized.slice(prefix.length);
-  if (!TOOL_OUTPUT_NAME_RE.test(name)) return false;
-  const stem = name.slice(0, -'.log'.length);
-  return stem.length > TOOL_OUTPUT_PREFIX.length && stem.length <= TOOL_OUTPUT_MAX_STEM_CHARS;
+  if (normalized.startsWith(prefix)) {
+    return isManagedArtifactName(normalized.slice(prefix.length));
+  }
+
+  // Mutlak yol mu? Unix `/...`, Windows `C:/...` (ayraçlar normalize edildi).
+  if (!normalized.startsWith('/') && !/^[a-zA-Z]:\//.test(normalized)) return false;
+  const parts = normalized.split('/');
+  let index = -1;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (parts[i] === TOOL_OUTPUT_TMP_DIR) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 1 || index + 3 !== parts.length) return false;
+  const key = parts[index + 1];
+  return TOOL_OUTPUT_KEY_RE.test(key) && isManagedArtifactName(parts[index + 2]);
 }
 
 export function toolOutputArtifactPath(name: string): string {
@@ -183,6 +214,16 @@ export async function storeToolOutput(root: string, content: string): Promise<To
     name: createToolOutputName(),
     content,
   });
+}
+
+/**
+ * Eski `.macrocode/tool-outputs` artifact'lerini temp konumuna taşır.
+ * Tauri dışında (tarayıcı-dev) sessizce 0 döner.
+ */
+export async function migrateLegacyToolOutputs(root: string): Promise<number> {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return 0;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<number>('migrate_tool_outputs', { root });
 }
 
 function mediumText(raw: string, artifact: ToolArtifact): string {

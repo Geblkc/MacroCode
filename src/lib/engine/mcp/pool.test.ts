@@ -1,5 +1,70 @@
 import { describe, expect, it } from 'vitest';
-import { closeMcpPool, configureMcp, mcpToolsForAgent, runMcpTool } from './pool';
+import {
+  closeMcpPool,
+  configureMcp,
+  mcpToolBudget,
+  mcpToolsForAgent,
+  peekMcpToolTokens,
+  runMcpTool,
+} from './pool';
+import type { McpTransport } from './client';
+import type { McpServerConfig } from '../../../types';
+
+/**
+ * Faz A test transport'u: `initialize` + `tools/list` sabit yanıt verir.
+ * Bilinmeyen method hata fırlatır (beklenmeyen çağrı sessizce geçmesin).
+ */
+function scriptedTransport(tools: Array<{ name: string; description?: string }>): McpTransport {
+  const outbox: string[] = [];
+  return {
+    async send(text: string): Promise<void> {
+      outbox.push(text);
+    },
+    async read(): Promise<string> {
+      const req = JSON.parse(outbox[outbox.length - 1]) as { id: number | string; method: string };
+      if (req.method === 'initialize') {
+        return JSON.stringify({
+          jsonrpc: '2.0',
+          id: req.id,
+          result: { protocolVersion: '2024-11-05', serverInfo: { name: 'test' } },
+        });
+      }
+      if (req.method === 'tools/list') {
+        return JSON.stringify({
+          jsonrpc: '2.0',
+          id: req.id,
+          result: {
+            tools: tools.map((t, i) => ({
+              name: t.name,
+              description: t.description ?? `araç ${i}`,
+              inputSchema: {
+                type: 'object',
+                properties: {
+                  q: { type: 'string', description: 'sorgu' },
+                  limit: { type: 'number' },
+                },
+              },
+            })),
+          },
+        });
+      }
+      throw new Error(`beklenmeyen method: ${req.method}`);
+    },
+    async close(): Promise<void> {},
+  };
+}
+
+function server(over: Partial<McpServerConfig> = {}): McpServerConfig {
+  return {
+    id: 'mcp_buyuk',
+    name: 'büyük',
+    transport: 'http',
+    url: 'http://127.0.0.1:9/mcp',
+    enabled: true,
+    allowedTools: null,
+    ...over,
+  };
+}
 
 describe('Faz 5 — MCP havuzu', () => {
   it('sunucu yoksa boş liste, bilinmeyen çağrı hata verir', async () => {
@@ -53,6 +118,70 @@ describe('Faz 5 — MCP havuzu', () => {
     await expect(runMcpTool({ id: 'c', name: 'mcp:mcp_olu:oku', args: {} })).rejects.toThrow(
       /bağlanamadı/,
     );
+    await closeMcpPool();
+  });
+});
+
+describe('Faz A — MCP tool şeması token bütçesi', () => {
+  it('sunucu yokken rapor boş, peek 0', async () => {
+    configureMcp({ servers: [], secrets: {} });
+    const report = await mcpToolBudget();
+    expect(report).toMatchObject({ total: 0, toolCount: 0, servers: [] });
+    expect(peekMcpToolTokens()).toBe(0);
+    await closeMcpPool();
+  });
+
+  it('kapalı/ölü sunucular rapora girmez (agent setiyle aynı)', async () => {
+    configureMcp({
+      servers: [
+        server({ id: 'mcp_kapali', name: 'kapalı', enabled: false }),
+        server({ id: 'mcp_olu', name: 'ölü' }),
+      ],
+      secrets: {},
+    });
+    const report = await mcpToolBudget();
+    expect(report.servers).toEqual([]);
+    expect(report.total).toBe(0);
+    await closeMcpPool();
+  });
+
+  it('sunucu bazında ölçer: tool sayısı + token, maliyete göre sıralar', async () => {
+    configureMcp({
+      servers: [
+        server({ id: 'mcp_kucuk', name: 'küçük' }),
+        server({ id: 'mcp_buyuk', name: 'büyük' }),
+      ],
+      secrets: {},
+      transportFactory: (srv) =>
+        srv.id === 'mcp_buyuk'
+          ? scriptedTransport([{ name: 'ara' }, { name: 'yaz' }, { name: 'sil' }])
+          : scriptedTransport([{ name: 'oku' }]),
+    });
+    const report = await mcpToolBudget();
+    expect(report.toolCount).toBe(4);
+    expect(report.total).toBeGreaterThan(0);
+    expect(report.servers.map((s) => s.name)).toEqual(['büyük', 'küçük']);
+    expect(report.servers[0]).toMatchObject({ id: 'mcp_buyuk', toolCount: 3 });
+    expect(report.servers[0].tokens).toBeGreaterThan(report.servers[1].tokens);
+    // Önek kırılımı sunucu bazında ayrışır.
+    expect(report.budget.byPrefix.map((p) => p.prefix)).toEqual([
+      'mcp:mcp_buyuk:',
+      'mcp:mcp_kucuk:',
+    ]);
+    // peek, ölçülen ölçümü yansıtır (cache'li).
+    expect(peekMcpToolTokens()).toBe(report.total);
+    await closeMcpPool();
+  });
+
+  it('izin filtresi ölçüme de uygulanır (kullanılmayan araç ödenmez)', async () => {
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's', allowedTools: ['oku'] })],
+      secrets: {},
+      transportFactory: () => scriptedTransport([{ name: 'oku' }, { name: 'yaz' }]),
+    });
+    const report = await mcpToolBudget();
+    expect(report.toolCount).toBe(1);
+    expect(report.servers[0].toolCount).toBe(1);
     await closeMcpPool();
   });
 });

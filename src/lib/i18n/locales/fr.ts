@@ -211,6 +211,7 @@ export const fr: Record<TranslationKey, Message> = {
   'input.mentionHint': '↑↓ naviguer · Tab/Entrée complète · Esc ferme',
   'input.mentionEmpty': 'aucune skill chargée · chargez-les avec /skill refresh',
   'input.mentionNoMatch': 'aucune skill correspondante',
+  'input.mentionBuiltin': 'par défaut',
   'input.meta': {
     one: '{count} caractère · ~{tokens} tokens',
     other: '{count} caractères · ~{tokens} tokens',
@@ -265,6 +266,15 @@ export const fr: Record<TranslationKey, Message> = {
   'tool.name.subagent': 'Exécuter un sous-agent',
   'tool.name.snapshot': 'Créer un instantané',
   'tool.lineCount': { one: '{count} ligne', other: '{count} lignes' },
+  'tool.exitCode': 'sortie {code}',
+  'tool.stderrLabel': 'stderr',
+  'tool.copyOutput': 'Copier la sortie',
+  'tool.waitingOutput': 'En attente de sortie…',
+  'tool.showAllLines': {
+    one: 'Tout afficher ({count} ligne)',
+    other: 'Tout afficher ({count} lignes)',
+  },
+  'tool.showLess': 'Réduire',
 
   /* ── Carte d’approbation ── */
   'approval.pending': 'Approbation en attente',
@@ -624,6 +634,9 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.mcp.discoverTitle': 'découvrir les outils (essaie avant l’enregistrement)',
   'settings.mcp.discovered': { one: '{count} outil trouvé', other: '{count} outils trouvés' },
   'settings.mcp.noTools': 'aucun outil trouvé',
+  'settings.mcp.toolTokens': '~{tokens} jetons de schéma',
+  'settings.mcp.toolTokensHint':
+    'Les schémas d’outils de ce serveur occupent environ ce nombre de jetons de contexte à chaque requête (estimation).',
   'settings.mcp.url': 'URL',
   'settings.mcp.urlPlaceholder': 'https://…/mcp',
   'settings.mcp.command': 'Commande',
@@ -844,6 +857,10 @@ export const fr: Record<TranslationKey, Message> = {
     other: '/// contexte du dépôt : {count} fichiers · fichiers clés : {files}',
   },
   'commands.contextMap': '/// carte (les 25 premiers) :',
+  'commands.contextHeads': {
+    one: '/// résumé d’en-tête de fichier : {count}',
+    other: '/// résumés d’en-tête de fichier : {count}',
+  },
   'commands.contextNotes': {
     one: '/// note persistante ({count}) :',
     other: '/// notes persistantes ({count}) :',
@@ -1073,6 +1090,7 @@ export const fr: Record<TranslationKey, Message> = {
   'tool.planSteps': 'plan exige des étapes',
   'tool.subagentTask': 'subagent exige une tâche',
   'tool.subagentEmpty': '(le sous-agent n’a rien renvoyé)',
+  'tool.subagentTruncated': '/// rapport du sous-agent tronqué pour économiser le contexte',
   'tool.forbiddenPath': 'chemin interdit',
   'tool.forbiddenCommand': 'commande interdite',
   'tool.cwdUnsafe': 'cwd non sûr (chemin absolu, ../ ou répertoire bloqué) : {cwd}',
@@ -1083,6 +1101,9 @@ export const fr: Record<TranslationKey, Message> = {
   'markdown.copyCode': 'copier le code {lang}',
   'agent.mcpUnreachable':
     '! mcp : les serveurs actifs sont injoignables · poursuite avec les outils intégrés',
+  'agent.mcpToolBudget':
+    '! mcp : les schémas d’outils occupent ~{tokens} jetons ({servers}) · payés à chaque requête · réduisez la liste d’outils dans Réglages → MCP',
+  'agent.mcpToolBudgetDetail': '{name} : {tools} outils / ~{tokens}',
   'agent.repoContextFailed': '! le contexte du dépôt n’a pas pu être lu : {message}',
   'agent.cannotRestart': '/// la tâche en attente n’a pas pu être relancée · demandez à nouveau',
   'agent.approved': '[✓] approuvé : {id}',

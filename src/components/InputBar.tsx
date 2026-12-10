@@ -421,6 +421,9 @@ export default function InputBar({
                     onMouseEnter={() => setMentionIdx(i)}
                   >
                     <span className="cmd-name">@{s.name}</span>
+                    {s.source === 'builtin' && (
+                      <span className="cmd-badge">{t('input.mentionBuiltin')}</span>
+                    )}
                     <span className="cmd-desc">{s.description}</span>
                   </div>
                 ))

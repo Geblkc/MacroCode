@@ -2,9 +2,9 @@
  * Faz 12 — Skill registry + dosya ayrıştırma + `@isim` çağrı sözdizimi.
  *
  * Skill'ler iki kaynaktan gelir:
- *  - `builtin`: kod içinde kayıtlı örnek skill (`repo-guide`) — opt-in'dir,
- *    eskiden her zaman system prompt'a yazılıyordu; artık `@repo-guide`
- *    yazıldığında eklenir (diğer tüm skill'lerle aynı kural).
+ *  - `builtin`: kod içinde kayıtlı hazır skill'ler (`builtinSkills.ts`:
+ *    repo-guide, test-first, code-review, debug, commit-msg) — opt-in'dir,
+ *    `@isim` yazıldığında system prompt'a eklenir (diğer skill'lerle aynı kural).
  *  - `file`: `.macrocode/skills/<isim>/SKILL.md` — `/skill refresh` ile
  *    diskten yüklenir (okuma Rust `skills_list` üzerinden, jail'li).
  *
@@ -12,6 +12,8 @@
  * ayrıştırır, `useAgent` sadece seçilen skill'lerin talimatını system
  * prompt'a ekler (önceden tümü eklenirdi — token maliyeti + kontrolsüzlük).
  */
+import { BUILTIN_SKILLS } from './builtinSkills';
+
 export interface Skill {
   name: string;
   description: string;
@@ -37,14 +39,9 @@ export function registerSkill(skill: Omit<Skill, 'source'> & { source?: Skill['s
 
 /** Yerleşik skill'leri (yeniden) kaydeder — `clearSkills` sonrası toparlanma. */
 export function registerBuiltinSkills(): void {
-  // Yerleşik örnek skill (dosya okuma disiplini).
-  registerSkill({
-    name: 'repo-guide',
-    description: 'Projeyi değiştirmeden önce ilgili dosyaları oku',
-    prompt:
-      'Kod değiştirmeden önce read_file/list_dir/grep ile ilgili dosyaları oku. Varsayım yapma.',
-    source: 'builtin',
-  });
+  for (const skill of BUILTIN_SKILLS) {
+    registerSkill({ ...skill, source: 'builtin' });
+  }
 }
 
 // Modül yüklendiğinde yerleşik skill'ler hazır olur (kullanım opt-in: @repo-guide).

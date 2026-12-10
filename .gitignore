@@ -28,6 +28,15 @@ tmp/
 .tmp/
 *.tmp
 *.bak
+# yerel tek seferlik yardımcılar (.tmp-hunks.cjs gibi) — depoya girmez
+.tmp-*
+.tmp-patch.diff
+
+# tasarım prototipleri: yalnızca referans HTML girer, video/poster büyük ikili
+# varlıklar repoya girmez (sürüm notlarında bağlantı verilir)
+design/*.mp4
+design/*.webm
+design/*.mov
 # ajan çalışma artefaktları (yedekler, snapshot'lar, araç çıktıları)
 .macrocode/
 # dokümanlar: yalnızca sürüm notları depoya girer, diğer .md yerelde kalır

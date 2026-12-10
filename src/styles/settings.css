@@ -590,6 +590,17 @@ select.input option {
   color: var(--text-secondary);
 }
 
+/* Faz A: keşfedilen sunucunun şema token maliyeti (ölçüm rozeti). */
+.tool-token-badge {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary, var(--text-secondary));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  padding: 0 var(--sp-1);
+  white-space: nowrap;
+}
+
 .endpoint-card {
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);

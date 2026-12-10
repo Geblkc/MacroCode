@@ -358,6 +358,10 @@ async function defaultRunTool(
  * Faz 8 L1 — alt-agent aracı: salt-okunur keşif görevi.
  * Alt-agent kendi bütçesiyle çalışır, yazma araçları kapalıdır ve koordinatöre
  * tek bir metin döner. `disallowTools` sayesinde özyineleme yoktur.
+ *
+ * Faz F: geçmiş kırpma (`subagentContext`) ve sonuç sınırlama alt-agent
+ * içinde yapılır; burada yalnızca kullanıcıya görünür bir not eklenir ki
+ * "rapor kesildi" sessiz kalmasın.
  */
 async function runSubagentTool(
   deps: AgentDeps,
@@ -366,9 +370,10 @@ async function runSubagentTool(
 ): Promise<string> {
   const task = strArg(call.args, 'task', '');
   if (!task.trim()) throw new Error(t('tool.subagentTask'));
-  const summarize = deps.summarize ?? (async (t: string) => t.slice(0, 800));
-  const res = await runSubagent(task, msgs, { ...deps, summarize });
-  return res.text.length > 0 ? res.text : t('tool.subagentEmpty');
+  const res = await runSubagent(task, msgs, deps);
+  const text = res.text.length > 0 ? res.text : t('tool.subagentEmpty');
+  if (!res.truncated) return text;
+  return `${text}\n${t('tool.subagentTruncated')}`;
 }
 
 /**

@@ -215,6 +215,7 @@ export const de: Record<TranslationKey, Message> = {
   'input.mentionHint': '↑↓ navigieren · Tab/Enter vervollständigt · Esc schließt',
   'input.mentionEmpty': 'keine Skills geladen · mit /skill refresh laden',
   'input.mentionNoMatch': 'kein passender Skill',
+  'input.mentionBuiltin': 'Standard',
   'input.meta': {
     one: '{count} Zeichen · ~{tokens} Token',
     other: '{count} Zeichen · ~{tokens} Token',
@@ -269,6 +270,15 @@ export const de: Record<TranslationKey, Message> = {
   'tool.name.subagent': 'Unteragent ausführen',
   'tool.name.snapshot': 'Schnappschuss erstellen',
   'tool.lineCount': { one: '{count} Zeile', other: '{count} Zeilen' },
+  'tool.exitCode': 'Exit {code}',
+  'tool.stderrLabel': 'stderr',
+  'tool.copyOutput': 'Ausgabe kopieren',
+  'tool.waitingOutput': 'Warte auf Ausgabe…',
+  'tool.showAllLines': {
+    one: 'Alle anzeigen ({count} Zeile)',
+    other: 'Alle anzeigen ({count} Zeilen)',
+  },
+  'tool.showLess': 'Weniger anzeigen',
 
   /* ── Genehmigungskarte ── */
   'approval.pending': 'Genehmigung ausstehend',
@@ -629,6 +639,9 @@ export const de: Record<TranslationKey, Message> = {
     other: '{count} Werkzeuge gefunden',
   },
   'settings.mcp.noTools': 'keine Werkzeuge gefunden',
+  'settings.mcp.toolTokens': '~{tokens} Token Schema',
+  'settings.mcp.toolTokensHint':
+    'Die Werkzeug-Schemata dieses Servers belegen bei jeder Anfrage etwa so viele Kontext-Token (Schätzung).',
   'settings.mcp.url': 'URL',
   'settings.mcp.urlPlaceholder': 'https://…/mcp',
   'settings.mcp.command': 'Befehl',
@@ -848,6 +861,10 @@ export const de: Record<TranslationKey, Message> = {
     other: '/// Projektkontext: {count} Dateien · Schlüsseldateien: {files}',
   },
   'commands.contextMap': '/// Karte (die ersten 25):',
+  'commands.contextHeads': {
+    one: '/// Dateikopf-Zusammenfassung: {count}',
+    other: '/// Dateikopf-Zusammenfassungen: {count}',
+  },
   'commands.contextNotes': {
     one: '/// dauerhafte Notiz ({count}):',
     other: '/// dauerhafte Notizen ({count}):',
@@ -1073,6 +1090,7 @@ export const de: Record<TranslationKey, Message> = {
   'tool.planSteps': 'plan benötigt Schritte',
   'tool.subagentTask': 'subagent benötigt eine Aufgabe',
   'tool.subagentEmpty': '(der Subagent hat nichts zurückgegeben)',
+  'tool.subagentTruncated': '/// Subagent-Bericht zur Kontextersparnis gekürzt',
   'tool.forbiddenPath': 'verbotener Pfad',
   'tool.forbiddenCommand': 'verbotener Befehl',
   'tool.cwdUnsafe': 'unsicheres cwd (absoluter Pfad, ../ oder gesperrtes Verzeichnis): {cwd}',
@@ -1083,6 +1101,9 @@ export const de: Record<TranslationKey, Message> = {
   'markdown.copyCode': '{lang}-Code kopieren',
   'agent.mcpUnreachable':
     '! mcp: die aktiven Server sind nicht erreichbar · es wird mit den integrierten Werkzeugen fortgefahren',
+  'agent.mcpToolBudget':
+    '! mcp: Werkzeug-Schemata belegen ~{tokens} Token ({servers}) · bei jeder Anfrage · schränke die Werkzeugliste unter Einstellungen → MCP ein',
+  'agent.mcpToolBudgetDetail': '{name}: {tools} Werkzeuge / ~{tokens}',
   'agent.repoContextFailed': '! der Projektkontext konnte nicht gelesen werden: {message}',
   'agent.cannotRestart':
     '/// der wartende Auftrag konnte nicht neu gestartet werden · bitte erneut anfordern',

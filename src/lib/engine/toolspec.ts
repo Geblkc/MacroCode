@@ -13,11 +13,15 @@ export const CORE_TOOLS: ToolDefinition[] = [
   {
     name: 'read_file',
     description:
-      'Read a file inside the project. Cannot leave the workspace root. Pages are limited to 2000 lines and 64 KiB; use offset+limit for large files. Returns next_offset/next_column for continuation (next_column continues a single very long line). Managed tool-output artifacts at .macrocode/tool-outputs/<file>.log may also be read and paginated; other .macrocode files remain inaccessible.',
+      'Read a file inside the project. Cannot leave the workspace root. Pages are limited to 2000 lines and 64 KiB; use offset+limit for large files. Returns next_offset/next_column for continuation (next_column continues a single very long line). Managed tool-output artifacts may also be read and paginated by their absolute path (<TEMP>/macrocode-artifacts/<workspace-key>/tool-output-*.log) or the legacy .macrocode/tool-outputs/<file>.log handle; other .macrocode files remain inaccessible.',
     parameters: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Workspace-relative file path' },
+        path: {
+          type: 'string',
+          description:
+            'Workspace-relative file path, or an absolute managed tool-output artifact path',
+        },
         limit: { type: 'number', description: 'Max lines per page (default 2000, max 2000)' },
         offset: { type: 'number', description: 'Start line, 1-based (paginate for large files)' },
         column: {

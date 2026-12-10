@@ -47,5 +47,5 @@ pub use paths::get_app_paths;
 pub use proxy::{proxy_abort, proxy_fetch, ProxyState};
 pub use snapshots::{create_snapshot, delete_snapshot, list_snapshots, restore_snapshot};
 pub use stream::stream_anthropic;
-pub use tool_output::store_tool_output;
+pub use tool_output::{migrate_tool_outputs, store_tool_output};
 pub use updater::update_support;

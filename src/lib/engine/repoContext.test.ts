@@ -7,6 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { buildMapText, composeProjectBlock, readFilesBatch, type TreeEntry } from './repoContext';
+import { budgetHeads, headsBudgetFor } from './fileHeads';
 
 describe('Faz 9 — repo bağlamı (harita + anahtar dosyalar + hafıza)', () => {
   it('harita dosyaları öncelik sırasına göre listeler', () => {
@@ -69,6 +70,58 @@ describe('Faz 9 — repo bağlamı (harita + anahtar dosyalar + hafıza)', () =>
   it('TreeEntry tipi beklenen alanları taşır', () => {
     const e: TreeEntry = { path: 'src/a.ts', size: 12 };
     expect(e.path).toBe('src/a.ts');
+  });
+});
+
+describe('Faz C — haritada dosya başı özetleri', () => {
+  it('özet verilirse satıra eklenir, yol korunur', () => {
+    const heads = new Map([['src/a.ts', 'foo, bar']]);
+    const { text } = buildMapText(['src/a.ts', 'src/b.ts'], 4000, heads);
+    expect(text).toContain('- src/a.ts · foo, bar');
+    // Özeti olmayan dosya eski biçimde kalır.
+    expect(text).toContain('- src/b.ts');
+  });
+
+  it('özetler harita bütçesini aşarsa liste kırpılır (sessiz taşma yok)', () => {
+    const heads = new Map([['src/a.ts', 'x'.repeat(80)]]);
+    const { text, truncated } = buildMapText(['src/a.ts', 'src/b.ts'], 60, heads);
+    expect(truncated).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(90);
+  });
+
+  it('özet verilmezse davranış eskisiyle aynı', () => {
+    const a = buildMapText(['package.json', 'src/a.ts'], 4000);
+    const b = buildMapText(['package.json', 'src/a.ts'], 4000, undefined);
+    expect(a.text).toBe(b.text);
+  });
+
+  it('uçtan uca: özetler + yol listesi toplamı bütçeyi aşmaz', () => {
+    // 60 dosya, her biri ~40 karakterlik özet adayı; bütçe 800 karakter.
+    const paths = Array.from({ length: 60 }, (_, i) => `src/lib/dosya-${i}.ts`);
+    const maxChars = 800;
+    const entries = paths.map((p) => ({ path: p, summary: `sym${p.length}, diger, ucuncu` }));
+    // Özet bütçesi harita bütçesinin yarısını geçemez.
+    const { heads, usedChars } = budgetHeads(entries, headsBudgetFor(maxChars));
+    expect(usedChars).toBeLessThanOrEqual(headsBudgetFor(maxChars));
+    const { text } = buildMapText(paths, maxChars, heads);
+    // Yol listesi bütçeye göre kırpılır; "… +N dosya daha" satırı en fazla bir kez.
+    const body = text.split('\n').filter((l) => l.startsWith('- '));
+    expect(body.filter((l) => l.includes('dosya daha')).length).toBeLessThanOrEqual(1);
+    const bodyChars = body.filter((l) => !l.includes('dosya daha')).join('\n').length;
+    expect(bodyChars).toBeLessThanOrEqual(maxChars);
+  });
+
+  it('özet bütçesi dolsa da tüm dosya yolları haritada görünür', () => {
+    const paths = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
+    // Sıfır özet bütçesi → hiçbir özet eklenmez, yollar korunur.
+    const { heads } = budgetHeads(
+      paths.map((p) => ({ path: p, summary: 'x'.repeat(50) })),
+      10,
+    );
+    const { text, fileCount } = buildMapText(paths, 4000, heads);
+    expect(heads.size).toBe(0);
+    expect(fileCount).toBe(3);
+    for (const p of paths) expect(text).toContain(`- ${p}`);
   });
 });
 

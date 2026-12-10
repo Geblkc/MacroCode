@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { ToolEvent } from '../../types';
 import { useT } from '../../lib/i18n';
 import { AGENT_TOOL_LABEL } from '../../lib/agentActivity';
+import { compactToolTarget } from '../../lib/toolOutputDisplay';
 import ToolCallCard from '../ToolCallCard';
 import { Icon } from '../icons';
 
@@ -21,12 +22,12 @@ function formatMs(ms: number): string {
 }
 
 /** Araç çıktısının tek satırlık özeti (gerçek çıktıdan türetilir). */
-function metaOf(tool: ToolEvent): string {
+function metaOf(tool: ToolEvent, t: ReturnType<typeof useT>): string {
   if (tool.status === 'run') return '…';
   if (tool.ms !== undefined) return formatMs(tool.ms);
   if (tool.output) {
     const lines = tool.output.split('\n').filter((l) => l.trim() !== '').length;
-    return `${lines}`;
+    return lines > 0 ? t('tool.lineCount', { count: lines }) : '';
   }
   return '';
 }
@@ -57,7 +58,11 @@ function ToolStream({ tools, expandedId, onToggle }: Props) {
             <div className="tool-stream-expanded" key={tool.id}>
               <div className="tool-stream-expanded-head">
                 <span className="tool-name">{label}</span>
-                {target ? <span className="tool-arg">{target}</span> : null}
+                {target ? (
+                  <span className="tool-arg" title={target}>
+                    {compactToolTarget(tool.name, target)}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   className="mini-icon"
@@ -96,8 +101,14 @@ function ToolStream({ tools, expandedId, onToggle }: Props) {
               )}
             </span>
             <span className="tool-name">{label}</span>
-            {target ? <span className="tool-arg">{target}</span> : <span className="tool-arg" />}
-            <span className="tool-meta">{metaOf(tool)}</span>
+            {target ? (
+              <span className="tool-arg" title={target}>
+                {compactToolTarget(tool.name, target)}
+              </span>
+            ) : (
+              <span className="tool-arg" />
+            )}
+            <span className="tool-meta">{metaOf(tool, t)}</span>
           </button>
         );
       })}

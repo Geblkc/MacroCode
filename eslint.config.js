@@ -22,6 +22,10 @@ export default tseslint.config(
       'coverage/',
       '.macrocode/',
       '**/.macrocode/**',
+      // Tasarım prototipleri (elle biçimlendirilmiş HTML/asset'ler)
+      'design/',
+      // Yerel geçici yardımcılar (git diff hunk bölücüler) — depoya girmez
+      '.tmp-*',
     ],
   },
   js.configs.recommended,

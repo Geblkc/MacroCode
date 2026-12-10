@@ -39,12 +39,13 @@ describe('Faz 5b — alt-agent', () => {
     expect(results[1].k === 'tool_result' && results[1].ok).toBe(true);
   });
 
-  it('bütçe aşımında compaction ile küçülür', async () => {
+  it('bütçe aşımında geçmiş kırpılır (özetleyici ÇAĞRILMAZ)', async () => {
     const big = Array.from({ length: 60 }, (_, i) => ({
       role: i % 2 === 0 ? 'user' : 'assistant',
       content: `eski-${i} ` + 'z'.repeat(4000),
     }));
     let summarized = false;
+    let sentMessages: Array<{ role: string; content: string }> = [];
     const r = await runSubagent('devam', big, {
       provider: 'openai',
       apiKey: 'k',
@@ -65,15 +66,37 @@ describe('Faz 5b — alt-agent', () => {
         return 'eski özet';
       },
       streamImpl: async ({ messages, onChunk }) => {
-        // 60 mesaj değil, özet + kuyruk gitmeli
+        sentMessages = messages;
+        // 60 mesaj değil, not + kuyruk gitmeli.
         expect(messages.length).toBeLessThan(60);
         onChunk({ text: 'tamam', done: false });
         onChunk({ text: '', done: true });
       },
     });
-    expect(summarized).toBe(true);
+    // Faz F: alt-agent için ekstra LLM çağrısı yok.
+    expect(summarized).toBe(false);
     expect(r.compacted).toBe(true);
+    expect(r.droppedContext).toBeGreaterThan(0);
     expect(r.text).toBe('tamam');
+    // Kırpma notu modele ulaşır.
+    expect(sentMessages[0].content).toContain('omitted');
+  });
+
+  it('uzun rapor sınırlanır (koordinatörde compaction tetiklemez)', async () => {
+    const r = await runSubagent('araştır', [], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      workspaceRoot: '/tmp',
+      onEvent: () => {},
+      summarize: async () => 'özet',
+      streamImpl: async ({ onChunk }) => {
+        onChunk({ text: 'uzun '.repeat(4000), done: false });
+        onChunk({ text: '', done: true });
+      },
+    });
+    expect(r.truncated).toBe(true);
+    expect(r.text.length).toBeLessThanOrEqual(4100);
   });
 
   it('bloklu liste yazma araçlarını kapsar', () => {

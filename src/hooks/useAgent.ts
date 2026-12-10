@@ -20,15 +20,17 @@ import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
 import { apiKeyFor, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
-import { compactionLimitFor } from '../lib/engine/tokens';
+import { compactionLimitFor, windowFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
+import { lastRequestTokens } from '../lib/engine/contextUsage';
 import { applyMemo, memoToPersisted, resolveMemo, setMemo } from '../lib/engine/compactionMemo';
 import { buildRepoContext } from '../lib/engine/repoContext';
 import { logError, logInfo, redact } from '../lib/logger';
 import { promptCacheKey } from '../lib/providers/promptCache';
 import { deriveTodoState } from '../lib/engine/tools/todo';
 import { skillTokens, skillsPrompt } from '../lib/engine/skills';
-import { configureMcp, mcpToolsForAgent } from '../lib/engine/mcp/pool';
+import { configureMcp, mcpToolBudget, mcpToolsForAgent } from '../lib/engine/mcp/pool';
+import { mcpBudgetNotice } from '../lib/mcpToolNotice';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { useT } from '../lib/i18n';
 import { t } from '../lib/i18n/core';
@@ -36,6 +38,7 @@ import type { AgentMode, Provider, ToolEvent } from '../types';
 import { isBlankAssistantMessage } from '../lib/message';
 import { getModePrompt, normalizeAgentMode, resolveRestoreMode } from '../lib/engine/agentModes';
 import { previewArgs, toolTarget } from '../lib/engine/toolPreview';
+import { normalizeOutput, stripAnsi } from '../lib/toolOutputDisplay';
 import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
 
@@ -84,7 +87,6 @@ function releaseRunHandler(sessionId: string, handler: RunEventHandler): void {
 export function getActiveAgentRun(sessionId: string): AgentRun | undefined {
   return activeRuns.get(sessionId)?.run;
 }
-
 /** Eski turun geç temizliği daha yeni bir run kaydını silmez. */
 function clearActiveRun(sessionId: string, activityRunId: string): void {
   if (activeRuns.get(sessionId)?.activityRunId === activityRunId) {
@@ -92,9 +94,31 @@ function clearActiveRun(sessionId: string, activityRunId: string): void {
   }
 }
 
+/**
+ * Faz A — MCP bütçe uyarısının oturum başına tekrarını engeller.
+ *
+ * Aynı tur içinde birden çok kez (tool döngüsü, onay sonrası devam) ölçüm
+ * yapılıyor; uyarı her seferinde terminale düşerse gürültü olur. Anahtar
+ * `oturum + toplam token + eşik` — ölçüm **belirgin biçimde** değişirse
+ * (sunucu eklendi/izin daraltıldı) uyarı yeniden gösterilir.
+ */
+const mcpBudgetNotified = new Map<string, string>();
+
+function shouldNotifyMcpBudget(sessionId: string, noticeKey: string): boolean {
+  if (mcpBudgetNotified.get(sessionId) === noticeKey) return false;
+  mcpBudgetNotified.set(sessionId, noticeKey);
+  return true;
+}
+
+/** Oturum kapanırken/sıfırlanırken uyarı hafızasını bırak (test + bellek). */
+export function resetMcpBudgetNotice(sessionId?: string): void {
+  if (sessionId) mcpBudgetNotified.delete(sessionId);
+  else mcpBudgetNotified.clear();
+}
+
 /** Araç çıktısı önizlemesi (tek satır, uzun çıktı kırpılır). */
 function previewOutput(out: string, limit = 220): string {
-  const flat = out.replace(/\s+/g, ' ').trim();
+  const flat = stripAnsi(out).replace(/\s+/g, ' ').trim();
   if (flat.length === 0) return t('agent.previewEmpty');
   return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
 }
@@ -399,7 +423,7 @@ export function makeRunEventHandler(opts: {
       } else if (e.k === 'tool_preview') {
         emit({
           type: 'sys',
-          content: `/// ${t('tool.output')} (${e.id.slice(0, 8)}):\n${e.output.slice(0, 800)}`,
+          content: `/// ${t('tool.output')} (${e.id.slice(0, 8)}):\n${normalizeOutput(e.output).slice(0, 800)}`,
         });
       } else if (e.k === 'tool_result') {
         updateActivity?.({ phase: 'finalizing', tool: null });
@@ -424,7 +448,9 @@ export function makeRunEventHandler(opts: {
             type: e.ok ? 'sys' : 'err',
             content: e.ok
               ? `▸ ${toolName}: ${previewOutput(e.output)}`
-              : t('agent.toolFailed', { tool: `${e.id.slice(0, 8)}: ${e.output.slice(0, 300)}` }),
+              : t('agent.toolFailed', {
+                  tool: `${e.id.slice(0, 8)}: ${normalizeOutput(e.output).slice(0, 300)}`,
+                }),
             tool: {
               id: String(e.id),
               name: toolName,
@@ -437,7 +463,7 @@ export function makeRunEventHandler(opts: {
           emit({
             type: 'err',
             content: t('agent.toolFailed', {
-              tool: `${e.id.slice(0, 8)}: ${e.output.slice(0, 300)}`,
+              tool: `${e.id.slice(0, 8)}: ${normalizeOutput(e.output).slice(0, 300)}`,
             }),
           });
         }
@@ -658,6 +684,18 @@ export function useAgent() {
           extraTools = await mcpToolsForAgent();
           if (settings.mcpServers.some((s) => s.enabled) && extraTools.length === 0) {
             emit({ type: 'warn', content: t('agent.mcpUnreachable') });
+          } else if (extraTools.length > 0) {
+            // Faz A: tool şemaları bağlamın görünmez parçası — kaç token
+            // yediğini ölçüp eşik aşılırsa kullanıcıya söyle (kesme yok).
+            try {
+              const budget = await mcpToolBudget();
+              const notice = mcpBudgetNotice(budget, windowFor(model, settings.customModels));
+              if (notice && shouldNotifyMcpBudget(sessionId, notice)) {
+                emit({ type: 'warn', content: notice });
+              }
+            } catch {
+              // Ölçüm başarısızsa agent yine çalışır.
+            }
           }
         } catch {
           extraTools = [];
@@ -666,7 +704,11 @@ export function useAgent() {
         let effHistory = history;
         try {
           const limit = compactionLimitFor(model, settings.customModels);
-          if (shouldCompact(history, limit)) {
+          // Faz D: son isteğin gerçek bağlam boyutu (varsa) kararı da etkiler.
+          // `approxHistoryTokens` chars/4 tahminidir; gerçek usage ile
+          // çelişirse göstergeyle aynı kaynak (max) kullanılır.
+          const actualTokens = lastRequestTokens(sessionMessages);
+          if (shouldCompact(history, limit, actualTokens)) {
             const cfg = summarizerConfig({
               currentProvider: providerName,
               currentModel: model,
@@ -680,6 +722,7 @@ export function useAgent() {
               const compacted = await compactHistory({
                 history,
                 budget: limit,
+                actualTokens,
                 summarize: makeSummarizeFn(cfg),
               });
               if (compacted !== history) {
@@ -1172,6 +1215,20 @@ export function useAgent() {
             timeoutMs: settings.mcpTimeoutMs,
           });
           extraTools = await mcpToolsForAgent();
+          if (extraTools.length > 0) {
+            // Faz A: şema maliyeti restore yolunda da ölçülür (uyarı tek kez).
+            try {
+              const notice = mcpBudgetNotice(
+                await mcpToolBudget(),
+                windowFor(model, settings.customModels),
+              );
+              if (notice && shouldNotifyMcpBudget(a.sessionId, notice)) {
+                onNoticeFor?.(a.sessionId, notice);
+              }
+            } catch {
+              // Ölçüm başarısızsa restore sürer.
+            }
+          }
         } catch {
           extraTools = [];
         }

@@ -980,7 +980,9 @@ fn read_file_blocking(
     offset: Option<usize>,
     column: Option<usize>,
 ) -> Result<ReadOut, String> {
-    if super::tool_output::is_tool_output_rel(&path) {
+    if super::tool_output::is_tool_output_rel(&path)
+        || super::tool_output::is_tool_output_abs(&path)
+    {
         return read_tool_output_page(&root, &path, limit, offset, column);
     }
     let full = resolve_rooted(&root, &path)?;
@@ -1908,6 +1910,23 @@ mod tests {
         assert_eq!(last.next_column, None);
         assert_eq!(last.total_lines, Some(3));
         assert_eq!(last.content, "line-3");
+
+        // Yeni mutlak temp yolu da read_file ile sayfalanır.
+        let stored = crate::commands::tool_output::store_tool_output_bytes(
+            &root,
+            "tool-output-abs-test.log",
+            b"abs-1\nabs-2\n",
+            "abs".to_string(),
+        )
+        .unwrap();
+        let abs_page = read_file(root.clone(), stored.path.clone(), Some(1), None, None)
+            .await
+            .unwrap();
+        assert!(abs_page.artifact);
+        assert!(abs_page.truncated);
+        assert_eq!(abs_page.content, "abs-1");
+        let abs_dir = std::path::Path::new(&stored.path).parent().unwrap();
+        let _ = std::fs::remove_dir_all(abs_dir);
 
         // Normal .macrocode dosyaları kapalı kalır.
         assert!(

@@ -9,7 +9,7 @@ import {
   type ToolArtifact,
 } from './toolOutput';
 
-function artifact(path = '.macrocode/tool-outputs/tool-output-test.log'): ToolArtifact {
+function artifact(path = '/tmp/macrocode-artifacts/test-key/tool-output-test.log'): ToolArtifact {
   return {
     id: 'tool-output-test',
     path,
@@ -65,7 +65,7 @@ describe('tool output policy', () => {
     const raw = 'Q'.repeat(TOOL_OUTPUT_POLICY.hardMaxBytes + 1);
     const out = await prepareToolOutput('/tmp', raw, async () => artifact());
     expect(out.mode).toBe('hard');
-    expect(out.text).toContain('path=.macrocode/tool-outputs/tool-output-test.log');
+    expect(out.text).toContain('path=/tmp/macrocode-artifacts/test-key/tool-output-test.log');
     expect(out.text).toContain('bytes=20000');
     expect(out.text).toContain('lines=300');
     expect(out.text).toContain('summary=');
@@ -138,6 +138,18 @@ describe('tool output policy', () => {
 
   it('yalnızca yönetilen artifact yollarını read_file için kabul eder', () => {
     expect(isToolOutputPath('.macrocode/tool-outputs/tool-output-abc.log')).toBe(true);
+    expect(isToolOutputPath('/tmp/macrocode-artifacts/proj-abc123/tool-output-abc.log')).toBe(true);
+    expect(
+      isToolOutputPath(
+        'C:\\Users\\dev\\AppData\\Local\\Temp\\macrocode-artifacts\\proj-abc123\\tool-output-abc.log',
+      ),
+    ).toBe(true);
+    expect(isToolOutputPath('/tmp/macrocode-artifacts/proj-abc123/other.log')).toBe(false);
+    expect(isToolOutputPath('/tmp/macrocode-artifacts/proj-abc123/sub/tool-output-abc.log')).toBe(
+      false,
+    );
+    expect(isToolOutputPath('/tmp/evil/tool-output-abc.log')).toBe(false);
+    expect(isToolOutputPath('/etc/passwd')).toBe(false);
     expect(isToolOutputPath('.macrocode/context.md')).toBe(false);
     expect(isToolOutputPath('.macrocode/tool-outputs/other.log')).toBe(false);
     expect(isToolOutputPath('.macrocode/tool-outputs/tool-output-.log')).toBe(false);

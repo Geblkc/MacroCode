@@ -25,6 +25,17 @@ export const CONTEXT_COMPACT_RATIO = 0.75;
  */
 const COMPACT_OUTPUT_RESERVE = 16_384;
 
+/**
+ * Düz metin için token tahmini (chars/4) — **tek kaynak**.
+ *
+ * Tool şemaları, özet bloklar ve benzeri "mesaj olmayan" metinler de aynı
+ * yaklaşımı kullanır; böylece bütçe ölçümleri birbirinden sapmaz.
+ * Gerçek tokenizer yok; bu bir tahmindir ve öyle işaretlenir.
+ */
+export function approxTextTokens(text: string): number {
+  return Math.ceil((text ?? '').length / 4);
+}
+
 export function approxMessageTokens(m: TokenCountable): number {
   let n = MESSAGE_OVERHEAD_TOKENS + Math.ceil((m.content ?? '').length / 4);
   if (m.images?.length) n += m.images.length * IMAGE_TOKENS;

@@ -211,6 +211,7 @@ export const es: Record<TranslationKey, Message> = {
   'input.mentionHint': '↑↓ navegar · Tab/Enter completa · Esc cierra',
   'input.mentionEmpty': 'no hay skills cargadas · cárgalas con /skill refresh',
   'input.mentionNoMatch': 'ninguna skill coincide',
+  'input.mentionBuiltin': 'predeterminada',
   'input.meta': {
     one: '{count} carácter · ~{tokens} tokens',
     other: '{count} caracteres · ~{tokens} tokens',
@@ -265,6 +266,15 @@ export const es: Record<TranslationKey, Message> = {
   'tool.name.subagent': 'Ejecutar subagente',
   'tool.name.snapshot': 'Crear instantánea',
   'tool.lineCount': { one: '{count} línea', other: '{count} líneas' },
+  'tool.exitCode': 'salida {code}',
+  'tool.stderrLabel': 'stderr',
+  'tool.copyOutput': 'Copiar salida',
+  'tool.waitingOutput': 'Esperando salida…',
+  'tool.showAllLines': {
+    one: 'Mostrar todo ({count} línea)',
+    other: 'Mostrar todo ({count} líneas)',
+  },
+  'tool.showLess': 'Mostrar menos',
 
   /* ── Tarjeta de aprobación ── */
   'approval.pending': 'Se espera aprobación',
@@ -630,6 +640,9 @@ export const es: Record<TranslationKey, Message> = {
     other: '{count} herramientas encontradas',
   },
   'settings.mcp.noTools': 'no se encontraron herramientas',
+  'settings.mcp.toolTokens': '~{tokens} tokens de esquema',
+  'settings.mcp.toolTokensHint':
+    'Los esquemas de herramientas de este servidor ocupan aproximadamente esta cantidad de tokens de contexto en cada petición (estimación).',
   'settings.mcp.url': 'URL',
   'settings.mcp.urlPlaceholder': 'https://…/mcp',
   'settings.mcp.command': 'Comando',
@@ -850,6 +863,10 @@ export const es: Record<TranslationKey, Message> = {
     other: '/// contexto del repositorio: {count} archivos · archivos clave: {files}',
   },
   'commands.contextMap': '/// mapa (los primeros 25):',
+  'commands.contextHeads': {
+    one: '/// resumen de cabecera de archivo: {count}',
+    other: '/// resúmenes de cabecera de archivo: {count}',
+  },
   'commands.contextNotes': {
     one: '/// nota persistente ({count}):',
     other: '/// notas persistentes ({count}):',
@@ -1077,6 +1094,7 @@ export const es: Record<TranslationKey, Message> = {
   'tool.planSteps': 'plan necesita pasos',
   'tool.subagentTask': 'subagent necesita una tarea',
   'tool.subagentEmpty': '(el subagente no devolvió nada)',
+  'tool.subagentTruncated': '/// informe del subagente truncado para ahorrar contexto',
   'tool.forbiddenPath': 'ruta prohibida',
   'tool.forbiddenCommand': 'comando prohibido',
   'tool.cwdUnsafe': 'cwd inseguro (ruta absoluta, ../ o directorio bloqueado): {cwd}',
@@ -1087,6 +1105,9 @@ export const es: Record<TranslationKey, Message> = {
   'markdown.copyCode': 'copiar el código {lang}',
   'agent.mcpUnreachable':
     '! mcp: no se pudo acceder a los servidores activos · se continúa con las herramientas integradas',
+  'agent.mcpToolBudget':
+    '! mcp: los esquemas de herramientas ocupan ~{tokens} tokens ({servers}) · se pagan en cada petición · restringe la lista de herramientas en Ajustes → MCP',
+  'agent.mcpToolBudgetDetail': '{name}: {tools} herramientas / ~{tokens}',
   'agent.repoContextFailed': '! no se pudo leer el contexto del repositorio: {message}',
   'agent.cannotRestart': '/// el trabajo pendiente no se pudo reiniciar · pídelo de nuevo',
   'agent.approved': '[✓] aprobado: {id}',

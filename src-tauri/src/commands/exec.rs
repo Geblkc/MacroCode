@@ -1595,6 +1595,7 @@ fn write_exec_artifact(
 
     Ok(artifact_metadata(
         &name,
+        &artifact_path,
         bytes,
         lines,
         summarize_exec_stats(code, stdout, stderr),
@@ -2554,7 +2555,12 @@ mod tests {
             &stderr_stats,
         )
         .expect("artifact yazılmalı");
-        let artifact_bytes = std::fs::read(base.join(&artifact.path)).unwrap();
+        let artifact_file = crate::commands::tool_output::resolve_tool_output_path(
+            &base.to_string_lossy(),
+            &artifact.path,
+        )
+        .expect("artifact yolu çözülmeli");
+        let artifact_bytes = std::fs::read(artifact_file).unwrap();
         assert_eq!(artifact.bytes, artifact_bytes.len() as u64);
         assert_eq!(artifact.lines, line_count(&artifact_bytes));
         assert_eq!(

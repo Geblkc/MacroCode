@@ -528,9 +528,10 @@ export function decideTool(
   ) {
     const p = typeof args.path === 'string' ? args.path : '';
     const artifactRead = name === 'read_file' && isToolOutputPath(p);
-    // Managed artifact istisnası, normal `.macrocode` erişim kapısından
-    // bağımsızdır; yalnızca yönetilen ad/biçim doğrulamasından geçen dosya
-    // bu yoldan okunabilir.
+    // Managed artifact istisnası (mutlak temp yolu veya legacy `.macrocode`
+    // handle'ı), normal `.macrocode`/mutlak yol kapısından bağımsızdır; yalnızca
+    // yönetilen ad/biçim doğrulamasından geçen dosya bu yoldan okunabilir.
+    // Asıl dosya sistemi doğrulaması Rust `resolve_tool_output_path` içindedir.
     if (p && !artifactRead && isBlockedFile(p)) {
       return { allowed: false, reason: t('policy.forbiddenFile', { path: p }) };
     }

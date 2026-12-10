@@ -213,6 +213,7 @@ export const tr = {
   'input.mentionHint': '↑↓ gezin · Tab/Enter tamamlar · Esc kapatır',
   'input.mentionEmpty': 'skill yüklenmedi · /skill refresh ile yükle',
   'input.mentionNoMatch': 'eşleşen skill yok',
+  'input.mentionBuiltin': 'varsayılan',
   'input.meta': {
     one: '{count} karakter · ~{tokens} token',
     other: '{count} karakter · ~{tokens} token',
@@ -268,6 +269,15 @@ export const tr = {
   'tool.name.subagent': 'Alt agent çalıştır',
   'tool.name.snapshot': 'Anlık görüntü oluştur',
   'tool.lineCount': { one: '{count} satır', other: '{count} satır' },
+  'tool.exitCode': 'çıkış {code}',
+  'tool.stderrLabel': 'stderr',
+  'tool.copyOutput': 'Çıktıyı kopyala',
+  'tool.waitingOutput': 'Çıktı bekleniyor…',
+  'tool.showAllLines': {
+    one: 'Tümünü göster ({count} satır)',
+    other: 'Tümünü göster ({count} satır)',
+  },
+  'tool.showLess': 'Daralt',
 
   /* ── Onay kartı ── */
   'approval.pending': 'Onay bekleniyor',
@@ -617,6 +627,9 @@ export const tr = {
   'settings.mcp.discover': 'keşfet',
   'settings.mcp.discoverTitle': 'araçları keşfet (kaydetmeden dener)',
   'settings.mcp.discovered': { one: '{count} araç bulundu', other: '{count} araç bulundu' },
+  'settings.mcp.toolTokens': '~{tokens} token şema',
+  'settings.mcp.toolTokensHint':
+    'Bu sunucunun araç şemaları her istekte bağlamdan yaklaşık bu kadar token yer (tahmin).',
   'settings.mcp.noTools': 'araç bulunamadı',
   'settings.mcp.url': 'URL',
   'settings.mcp.urlPlaceholder': 'https://…/mcp',
@@ -830,6 +843,10 @@ export const tr = {
     other: '/// repo bağlamı: {count} dosya · anahtar dosyalar: {files}',
   },
   'commands.contextMap': '/// harita (ilk 25):',
+  'commands.contextHeads': {
+    one: '/// dosya başı özeti: {count}',
+    other: '/// dosya başı özetleri: {count}',
+  },
   'commands.contextNotes': {
     one: '/// kalıcı notlar ({count}):',
     other: '/// kalıcı notlar ({count}):',
@@ -1045,6 +1062,7 @@ export const tr = {
   'tool.planSteps': 'plan için steps gerekli',
   'tool.subagentTask': 'subagent için task gerekli',
   'tool.subagentEmpty': '(alt ajan boş döndü)',
+  'tool.subagentTruncated': '/// alt ajan raporu bağlam tasarrufu için kısaltıldı',
   'tool.forbiddenPath': 'yasaklı yol',
   'tool.forbiddenCommand': 'yasaklı komut',
   'tool.cwdUnsafe': 'cwd güvenli değil (mutlak yol, ../ veya yasaklı dizin): {cwd}',
@@ -1054,6 +1072,9 @@ export const tr = {
   'markdown.copyBtn': 'kopyala',
   'markdown.copyCode': '{lang} kodunu kopyala',
   'agent.mcpUnreachable': '! mcp: etkin sunuculara ulaşılamadı · yerleşik araçlarla devam',
+  'agent.mcpToolBudget':
+    '! mcp: araç şemaları ~{tokens} token ({servers}) · her istekte ödeniyor · Ayarlar → MCP’de araç izinlerini daralt',
+  'agent.mcpToolBudgetDetail': '{name}: {tools} araç / ~{tokens}',
   'agent.repoContextFailed': '! repo bağlamı okunamadı: {message}',
   'agent.cannotRestart': '/// onay bekleyen iş yeniden başlatılamadı · yeniden iste',
   'agent.approved': '[✓] onaylandı: {id}',

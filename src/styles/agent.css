@@ -322,12 +322,84 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 5px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  letter-spacing: 0.02em;
   color: var(--text-tertiary);
+}
+
+.tool-out-label {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.tool-out-facts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Çıkış kodu rozeti: başarı yeşil, hata kırmızı (tema token'ları). */
+.tool-exit {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+}
+.tool-exit.ok {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-subtle);
+}
+.tool-exit.err {
+  color: var(--col-err);
+  border-color: rgb(var(--col-err-rgb) / 0.3);
+  background: rgb(var(--col-err-rgb) / 0.08);
+}
+
+.tool-copy {
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+.tool-copy:hover {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+.tool-copy.copied {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+.tool-copy:focus-visible,
+.tool-out-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tool-out-body {
+  position: relative;
 }
 
 .tool-out {
@@ -336,11 +408,97 @@
   padding: 9px 12px;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 320px;
+  white-space: normal;
+  word-break: normal;
+  max-height: 360px;
   overflow: auto;
   font-family: var(--font-mono);
+  counter-reset: tool-line;
+}
+
+/* Her satır kendi numarasını taşır; numara seçime girmez (::before). */
+.tool-line {
+  display: block;
+  position: relative;
+  padding-left: 3.1em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  counter-increment: tool-line;
+}
+.tool-line::before {
+  content: counter(tool-line);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2.1em;
+  text-align: right;
+  color: var(--text-disabled);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Diff çıktısı: ekle/sil satırları mevcut diff kartıyla aynı tonlarda. */
+.tool-out-body.is-diff .tool-line.add {
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+}
+.tool-out-body.is-diff .tool-line.del {
+  background: rgb(var(--col-err-rgb) / 0.08);
+  color: var(--text-secondary);
+}
+.tool-out-body.is-diff .tool-line.hunk {
+  color: var(--col-sys);
+}
+
+.tool-out-more {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.tool-out-more:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+
+.tool-out-waiting {
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+}
+
+/* stderr ayrı blok: hata tonu, aynı satır numarası düzeni. */
+.tool-out-err {
+  border-top: 1px solid rgb(var(--col-err-rgb) / 0.22);
+  background: rgb(var(--col-err-rgb) / 0.04);
+}
+.tool-out-err-head {
+  padding: 5px 12px 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--col-err);
+}
+.tool-out-err .tool-out {
+  max-height: 240px;
+}
+.tool-line.err {
+  color: var(--col-err);
 }
 
 /* ── Onay kartı ── */

@@ -58,6 +58,8 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { McpClient } from '../../lib/engine/mcp/client';
 import { createHttpTransport } from '../../lib/engine/mcp/transports/http';
 import { createStdioTransport } from '../../lib/engine/mcp/transports/stdio';
+import { toolSchemaBudget, toolSchemaTokens } from '../../lib/engine/toolBudget';
+import { toToolDefinitions } from '../../lib/engine/mcp/registry';
 import { makeMcpServerId } from '../../lib/engine/mcp/registry';
 import { toast } from '../../lib/toast';
 
@@ -494,15 +496,22 @@ export default function SettingsModal({ open, onClose }: Props) {
         try {
           await client.initialize();
           const tools = await client.listTools();
+          // Faz A: şema maliyeti de raporlanır — kullanıcı "bu sunucu her
+          // istekte ne kadar bağlam yiyor" bilgisini kaydetmeden görsün.
+          const defs = toToolDefinitions(card.id || 'kesif', tools);
+          const perTool = new Map(defs.map((d, i) => [i, toolSchemaTokens(d)]));
+          const total = toolSchemaBudget(defs).total;
           setMcpFound((m) => ({
             ...m,
             [key]: {
               count: tools.length,
               error: null,
               busy: false,
-              tools: tools.map((tool) => ({
+              tokens: total,
+              tools: tools.map((tool, i) => ({
                 name: tool.name,
                 ...(tool.description ? { description: tool.description } : {}),
+                tokens: perTool.get(i) ?? 0,
               })),
             },
           }));

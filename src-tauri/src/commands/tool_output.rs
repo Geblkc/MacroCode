@@ -13,7 +13,10 @@ use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 const POLICY_JSON: &str = include_str!("../../../src/lib/engine/toolOutputPolicy.json");
+/// Eski oturumların mantıksal yolu ve migration kaynağı.
 const OUTPUT_DIR_NAME: &str = "tool-outputs";
+/// OS geçici dizini altındaki uygulama artifact kökü.
+const ARTIFACT_TMP_DIR: &str = "macrocode-artifacts";
 const ARTIFACT_PREFIX: &str = "tool-output-";
 const ARTIFACT_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -56,7 +59,7 @@ pub fn output_policy() -> &'static ToolOutputPolicy {
 pub struct ToolArtifact {
     /// Artifact adı (`.log` uzantısı hariç).
     pub id: String,
-    /// Workspace-relative yol.
+    /// Temp konumundaki mutlak yol.
     pub path: String,
     pub bytes: u64,
     pub lines: u64,
@@ -189,10 +192,6 @@ fn artifact_id(name: &str) -> String {
     name.strip_suffix(".log").unwrap_or(name).to_string()
 }
 
-pub fn artifact_rel_path(name: &str) -> String {
-    format!(".macrocode/{OUTPUT_DIR_NAME}/{name}")
-}
-
 fn valid_artifact_name(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".log") else {
         return false;
@@ -205,6 +204,76 @@ fn valid_artifact_name(name: &str) -> bool {
     }
     stem.chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Kanonik workspace kökünden kararlı ve dosya sistemi dostu bir klasör adı.
+///
+/// FNV-1a kullanılır: `DefaultHasher`'ın aksine sürümler arasında ve süreçler
+/// arasında aynı girdi için aynı değeri üretir. Böylece uygulama yeniden
+/// başladığında aynı workspace aynı temp klasörünü bulur.
+fn workspace_key(canonical: &Path) -> String {
+    let mut text = canonical.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        text = text.to_lowercase();
+    }
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let label = canonical
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("workspace");
+    let label: String = label
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(32)
+        .collect();
+    let label = label.trim_matches('-');
+    if label.is_empty() {
+        format!("{hash:016x}")
+    } else {
+        format!("{label}-{hash:016x}")
+    }
+}
+
+/// Görünen/yazılan temp kökü. Kanonikleştirilmez; Windows'ta `\\?\` öneki
+/// veya macOS `/var` symlink'i modele gösterilen yolu çirkinleştirmesin.
+fn artifact_tmp_root() -> PathBuf {
+    std::env::temp_dir().join(ARTIFACT_TMP_DIR)
+}
+
+/// Güvenlik karşılaştırması için kanonik temp kökü.
+fn canonical_temp_root() -> Result<PathBuf, String> {
+    std::env::temp_dir()
+        .canonicalize()
+        .map_err(|e| err(format!("geçici dizin bulunamadı: {e}")))
+}
+
+/// Dizini yalnızca sahibi tarafından erişilebilir olacak şekilde oluşturur.
+/// Symlink ile dışarı yönlendirme reddedilir.
+fn ensure_private_dir(dir: &Path, temp_root: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| err(format!("artifact dizini oluşturulamadı: {e}")))?;
+    if std::fs::symlink_metadata(dir)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err(err("artifact dizini symlink olamaz"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let canon = dir
+        .canonicalize()
+        .map_err(|e| err(format!("artifact dizini okunamadı: {e}")))?;
+    if !canon.starts_with(temp_root) {
+        return Err(err("artifact dizini geçici dizin dışında"));
+    }
+    Ok(canon)
 }
 
 fn cleanup_old_artifacts(dir: &Path) {
@@ -232,22 +301,17 @@ fn cleanup_old_artifacts(dir: &Path) {
     }
 }
 
+/// Workspace'e ait temp artifact dizinini döndürür.
+///
+/// Fiziksel konum `<TMP>/macrocode-artifacts/<workspace-key>/` biçimindedir.
+/// Workspace başına ayrı klasör, bir projenin artifact'inin başka bir projeden
+/// okunmasını engeller.
 fn artifact_dir(root: &str) -> Result<PathBuf, String> {
     let base = super::fs::canonical_root(root)?;
-    let dir = super::fs::jailed_macrocode_subdir(&base, OUTPUT_DIR_NAME)?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| err(format!("artifact dizini oluşturulamadı: {e}")))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    }
-    let canon = dir
-        .canonicalize()
-        .map_err(|e| err(format!("artifact dizini okunamadı: {e}")))?;
-    if !canon.starts_with(&base) {
-        return Err(err("artifact dizini workspace dışında"));
-    }
+    let temp_base = canonical_temp_root()?;
+    let root_dir = ensure_private_dir(&artifact_tmp_root(), &temp_base)?;
+    let dir = root_dir.join(workspace_key(&base));
+    let canon = ensure_private_dir(&dir, &root_dir)?;
     cleanup_old_artifacts(&canon);
     Ok(canon)
 }
@@ -277,20 +341,21 @@ pub(crate) fn create_artifact_file(root: &str, name: &str) -> Result<(PathBuf, F
 
 pub(crate) fn artifact_metadata(
     name: &str,
+    path: &Path,
     bytes: u64,
     lines: u64,
     summary: String,
 ) -> ToolArtifact {
     ToolArtifact {
         id: artifact_id(name),
-        path: artifact_rel_path(name),
+        path: path.to_string_lossy().into_owned(),
         bytes,
         lines,
         summary,
     }
 }
 
-/// Ham tool çıktısını workspace içindeki güvenli artifact klasörüne yazar.
+/// Ham tool çıktısını workspace'e ait güvenli temp artifact klasörüne yazar.
 /// Faz 4: sync Tauri komutları ana thread'de çalışır; disk yazısı ve özetleme
 /// bloklayıcı işçiye alınır (frontend sözleşmesi değişmez).
 #[tauri::command]
@@ -304,6 +369,14 @@ pub async fn store_tool_output(
     })
     .await
     .map_err(|e| format!("artifact görevi başarısız: {e}"))?
+}
+
+/// Eski `.macrocode/tool-outputs` artifact'lerini temp konumuna taşır.
+#[tauri::command]
+pub async fn migrate_tool_outputs(root: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || migrate_legacy_artifacts(&root))
+        .await
+        .map_err(|e| format!("artifact migration görevi başarısız: {e}"))?
 }
 
 /// Exec de aynı artifact yazıcısını kullanır; ham baytları korur.
@@ -324,6 +397,7 @@ pub fn store_tool_output_bytes(
     }
     Ok(artifact_metadata(
         name,
+        &path,
         bytes.len() as u64,
         line_count_bytes(bytes),
         summary,
@@ -357,7 +431,7 @@ pub fn shape_hard(artifact: &ToolArtifact) -> String {
     )
 }
 
-/// `read_file` için yalnızca yönetilen artifact alt yolunu tanır.
+/// `read_file` için eski (workspace-relative) artifact yolunu tanır.
 pub fn is_tool_output_rel(path: &str) -> bool {
     let normalized = path.trim().replace('\\', "/");
     let mut parts = normalized.split('/');
@@ -367,18 +441,36 @@ pub fn is_tool_output_rel(path: &str) -> bool {
         && parts.next().is_none()
 }
 
-/// Artifact dosyasını workspace içinde, symlink dışı ve düzenli dosya olarak çözer.
-pub fn resolve_tool_output_path(root: &str, rel: &str) -> Result<PathBuf, String> {
-    if !is_tool_output_rel(rel) {
-        return Err(err("geçersiz tool output artifact yolu"));
+/// `read_file` için yeni mutlak artifact yolunu tanır.
+///
+/// Biçim: `<...>/macrocode-artifacts/<workspace-key>/tool-output-*.log`.
+/// Asıl güvenlik doğrulaması `resolve_tool_output_path` içinde yapılır; burada
+/// yalnızca doğru okuma yoluna yönlendirmek için biçim kontrol edilir.
+pub fn is_tool_output_abs(path: &str) -> bool {
+    let trimmed = path.trim();
+    if !Path::new(trimmed).is_absolute() {
+        return false;
     }
-    let normalized = rel.trim().replace('\\', "/");
-    let name = normalized.rsplit('/').next().unwrap_or_default();
-    let base = super::fs::canonical_root(root)?;
-    let dir = artifact_dir(root)?;
-    if !dir.starts_with(&base) {
-        return Err(err("artifact dizini workspace dışında"));
+    let normalized = trimmed.replace('\\', "/");
+    let parts: Vec<&str> = normalized.split('/').collect();
+    let Some(index) = parts.iter().rposition(|part| *part == ARTIFACT_TMP_DIR) else {
+        return false;
+    };
+    if index + 3 != parts.len() {
+        return false;
     }
+    let key = parts[index + 1];
+    right_key_shape(key) && valid_artifact_name(parts[index + 2])
+}
+
+fn right_key_shape(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn artifact_file_at(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let path = dir.join(name);
     let meta =
         std::fs::symlink_metadata(&path).map_err(|e| err(format!("artifact bulunamadı: {e}")))?;
@@ -388,15 +480,146 @@ pub fn resolve_tool_output_path(root: &str, rel: &str) -> Result<PathBuf, String
     let canon = path
         .canonicalize()
         .map_err(|e| err(format!("artifact okunamadı: {e}")))?;
-    if !canon.starts_with(&dir) {
-        return Err(err("artifact workspace dışında"));
+    if canon.parent() != Some(dir) {
+        return Err(err("artifact dizin dışında"));
     }
     Ok(canon)
+}
+
+fn resolve_absolute_artifact(dir: &Path, path: &str) -> Result<PathBuf, String> {
+    let candidate = PathBuf::from(path);
+    let meta = std::fs::symlink_metadata(&candidate)
+        .map_err(|e| err(format!("artifact bulunamadı: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(err("artifact düzenli dosya değil"));
+    }
+    let canon = candidate
+        .canonicalize()
+        .map_err(|e| err(format!("artifact okunamadı: {e}")))?;
+    if canon.parent() != Some(dir) {
+        return Err(err("artifact bu workspace'e ait değil"));
+    }
+    Ok(canon)
+}
+
+/// Artifact dosyasını güvenli biçimde çözer.
+///
+/// - Mutlak yol: yalnızca bu workspace'in temp artifact dizinindeki dosya.
+/// - Eski `.macrocode/tool-outputs/<ad>` yolu: önce yeni temp konumu, yoksa
+///   migration öncesi eski workspace konumu.
+pub fn resolve_tool_output_path(root: &str, path: &str) -> Result<PathBuf, String> {
+    let normalized = path.trim().replace('\\', "/");
+    let name = normalized.rsplit('/').next().unwrap_or_default();
+    if !valid_artifact_name(name) {
+        return Err(err("geçersiz tool output artifact yolu"));
+    }
+
+    let dir = artifact_dir(root)?;
+    if Path::new(path.trim()).is_absolute() {
+        if !is_tool_output_abs(path) {
+            return Err(err("geçersiz tool output artifact yolu"));
+        }
+        return resolve_absolute_artifact(&dir, path.trim());
+    }
+
+    if !is_tool_output_rel(path) {
+        return Err(err("geçersiz tool output artifact yolu"));
+    }
+    if let Ok(found) = artifact_file_at(&dir, name) {
+        return Ok(found);
+    }
+
+    let base = super::fs::canonical_root(root)?;
+    let legacy_dir = base.join(".macrocode").join(OUTPUT_DIR_NAME);
+    let legacy = legacy_dir
+        .canonicalize()
+        .map_err(|e| err(format!("artifact bulunamadı: {e}")))?;
+    if !legacy.starts_with(&base) {
+        return Err(err("artifact workspace dışında"));
+    }
+    artifact_file_at(&legacy, name)
+}
+
+/// Migration öncesi `.macrocode/tool-outputs` dosyalarını temp konumuna taşır.
+///
+/// İdempotenttir: hedefte aynı ad varsa dokunmaz. `rename` farklı dosya
+/// sistemlerinde başarısız olursa kopyala + sil'e düşer. Tek dosya hatası
+/// diğerlerini durdurmaz; taşınan sayısı döner.
+pub fn migrate_legacy_artifacts(root: &str) -> Result<usize, String> {
+    let base = super::fs::canonical_root(root)?;
+    let legacy_dir = base.join(".macrocode").join(OUTPUT_DIR_NAME);
+    if !legacy_dir.exists() {
+        return Ok(0);
+    }
+    let legacy = legacy_dir
+        .canonicalize()
+        .map_err(|e| err(format!("artifact dizini okunamadı: {e}")))?;
+    if !legacy.starts_with(&base) {
+        return Err(err("artifact dizini workspace dışında"));
+    }
+    let entries =
+        std::fs::read_dir(&legacy).map_err(|e| err(format!("artifact dizini okunamadı: {e}")))?;
+
+    let mut sources = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !valid_artifact_name(&name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        sources.push((name, entry.path()));
+    }
+
+    let dest = if sources.is_empty() {
+        None
+    } else {
+        Some(artifact_dir(root)?)
+    };
+    let mut moved = 0usize;
+    if let Some(dest) = dest.as_deref() {
+        for (name, source) in sources {
+            let target = dest.join(&name);
+            if target.exists() {
+                continue;
+            }
+            if std::fs::rename(&source, &target).is_err() {
+                if std::fs::copy(&source, &target).is_err() {
+                    let _ = std::fs::remove_file(&target);
+                    continue;
+                }
+                if std::fs::remove_file(&source).is_err() {
+                    let _ = std::fs::remove_file(&target);
+                    continue;
+                }
+            }
+            moved += 1;
+        }
+    }
+
+    // Yalnızca boşsa silinir; kalan dosyalar legacy fallback ile okunur.
+    let _ = std::fs::remove_dir(&legacy);
+    Ok(moved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_dir(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "macrocode-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
 
     #[test]
     fn policy_values_are_shared() {
@@ -424,18 +647,20 @@ mod tests {
         assert!(!is_tool_output_rel(
             ".macrocode/tool-outputs/tool-output-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.log"
         ));
+        let abs = std::env::temp_dir()
+            .join(ARTIFACT_TMP_DIR)
+            .join("proj-abc123")
+            .join("tool-output-550e8400-e29b-41d4-a716-446655440000.log");
+        assert!(is_tool_output_abs(&abs.to_string_lossy()));
+        assert!(!is_tool_output_abs("/etc/tool-output-abc.log"));
+        assert!(!is_tool_output_abs(
+            ".macrocode/tool-outputs/tool-output-abc.log"
+        ));
     }
 
     #[tokio::test]
     async fn store_tool_output_writes_exact_content_with_safe_permissions() {
-        let base = std::env::temp_dir().join(format!(
-            "macrocode-artifact-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
+        let base = test_dir("artifact-test");
         std::fs::create_dir_all(&base).unwrap();
         let root = base.to_string_lossy().to_string();
         let content = "ilk satır\n😀 son satır\n";
@@ -447,26 +672,25 @@ mod tests {
         .await
         .expect("artifact yazılmalı");
 
-        assert_eq!(
-            artifact.path,
-            ".macrocode/tool-outputs/tool-output-store-test.log"
-        );
+        assert!(Path::new(&artifact.path).is_absolute());
+        assert!(artifact.path.contains(ARTIFACT_TMP_DIR));
         assert_eq!(artifact.bytes, content.as_bytes().len() as u64);
         assert_eq!(artifact.lines, 2);
         assert!(artifact.summary.contains("ilk satır"));
         assert!(artifact.summary.contains("son satır"));
-        let written = std::fs::read_to_string(base.join(&artifact.path)).unwrap();
+        let artifact_file = resolve_tool_output_path(&root, &artifact.path).unwrap();
+        let written = std::fs::read_to_string(&artifact_file).unwrap();
         assert_eq!(written, content);
 
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let file_mode = std::fs::metadata(base.join(&artifact.path))
+            let file_mode = std::fs::metadata(&artifact_file)
                 .unwrap()
                 .permissions()
                 .mode()
                 & 0o777;
-            let dir_mode = std::fs::metadata(base.join(".macrocode/tool-outputs"))
+            let dir_mode = std::fs::metadata(artifact_file.parent().unwrap())
                 .unwrap()
                 .permissions()
                 .mode()
@@ -476,10 +700,55 @@ mod tests {
         }
 
         assert!(
-            store_tool_output(root, "../outside.log".to_string(), "x".to_string(),)
+            store_tool_output(root.clone(), "../outside.log".to_string(), "x".to_string(),)
                 .await
                 .is_err()
         );
+        let _ = std::fs::remove_dir_all(artifact_dir(&root).unwrap());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn absolute_artifact_outside_workspace_dir_is_rejected() {
+        let base = test_dir("artifact-abs-outside-root");
+        let outside = test_dir("artifact-abs-outside");
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let foreign = outside.join("tool-output-foreign.log");
+        std::fs::write(&foreign, "gizli\n").unwrap();
+
+        let root = base.to_string_lossy().to_string();
+        assert!(resolve_tool_output_path(&root, &foreign.to_string_lossy()).is_err());
+
+        let _ = std::fs::remove_dir_all(artifact_dir(&root).unwrap());
+        let _ = std::fs::remove_dir_all(base);
+        let _ = std::fs::remove_dir_all(outside);
+    }
+
+    #[test]
+    fn legacy_artifacts_migrate_to_temp() {
+        let base = test_dir("artifact-migrate");
+        let legacy = base.join(".macrocode").join(OUTPUT_DIR_NAME);
+        std::fs::create_dir_all(&legacy).unwrap();
+        let name = "tool-output-legacy-test.log";
+        std::fs::write(legacy.join(name), "eski içerik\n").unwrap();
+        let root = base.to_string_lossy().to_string();
+
+        assert_eq!(migrate_legacy_artifacts(&root).unwrap(), 1);
+        assert!(!legacy.join(name).exists());
+        assert_eq!(migrate_legacy_artifacts(&root).unwrap(), 0);
+
+        let resolved =
+            resolve_tool_output_path(&root, &format!(".macrocode/tool-outputs/{name}")).unwrap();
+        assert_eq!(std::fs::read_to_string(&resolved).unwrap(), "eski içerik\n");
+        assert!(resolved.starts_with(
+            std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
+                .join(ARTIFACT_TMP_DIR)
+        ));
+
+        let _ = std::fs::remove_dir_all(artifact_dir(&root).unwrap());
         let _ = std::fs::remove_dir_all(base);
     }
 

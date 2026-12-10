@@ -61,4 +61,5 @@ A change is complete only when:
 - A `Message`/`Session` schema change requires a `normalizeSession` round-trip test.
 - A new invoke command requires `mod.rs` + `lib.rs` registration and a Rust test.
 - Never write agent artifacts into tracked source paths. `.macrocode/` is
-  ignored by git, ESLint, Prettier and Vitest.
+  ignored by git, ESLint, Prettier and Vitest. Large tool-output artifacts live
+  in the OS temp directory (`macrocode-artifacts/`), not in the repository.

@@ -40,6 +40,26 @@ describe('Faz 2 — compaction', () => {
     expect(shouldCompact(h, 2000)).toBe(true);
   });
 
+  it('Faz D: gerçek usage tahminden büyükse erken tetikler', () => {
+    // Tahmin ~2016 token; gerçek istek 3000 token (JSON/araç şemaları
+    // chars/4 tahmininden pahalı). Limit 2500 → yalnız gerçek veriyle aşılır.
+    const h = [item('user', 4000), item('assistant', 4000)];
+    expect(shouldCompact(h, 2500)).toBe(false);
+    expect(shouldCompact(h, 2500, 3000)).toBe(true);
+  });
+
+  it('Faz D: gerçek usage küçükse tahmin kazanır (erken özetleme yok)', () => {
+    const h = [item('user', 4000), item('assistant', 4000)];
+    // Gerçek 500 token ama geçmiş ~2016 → yine aşar (tahmin üst sınır).
+    expect(shouldCompact(h, 1500, 500)).toBe(true);
+  });
+
+  it('Faz D: gerçek veri yoksa/sıfırsa eski davranış', () => {
+    const h = [item('user', 4000), item('assistant', 4000)];
+    expect(shouldCompact(h, 2000, null)).toBe(true);
+    expect(shouldCompact(h, 2000, 0)).toBe(true);
+    expect(shouldCompact(h, 2200, undefined)).toBe(false);
+  });
   it('split: son mesaj korunur, keep bütçe içinde', () => {
     const h = [
       item('user', 4000),
@@ -222,5 +242,46 @@ describe('/compact — sebep kodu ve ölçüm', () => {
     const hasCall = out.messages.some((m) => m.toolCalls?.some((c) => c.id === 'k1'));
     // Tool sonucu korunuyorsa çağrısı da korunmalı (provider 400 önlenir).
     if (ids.has('t1')) expect(hasCall).toBe(true);
+  });
+
+  it('Faz D: gerçek usage eşiği aşarsa özetler (below-threshold yerine)', async () => {
+    const msgs = sessionMessages(4);
+    // Yalnız tahminle eşik altında…
+    const silent = await compactSessionMessagesDetailed(msgs, 1_000_000, async () => {
+      throw new Error('çağrılmamalı');
+    });
+    expect(silent.reason).toBe('below-threshold');
+    // …ama son isteğin gerçek bağlamı limitin üstünde → özetlenir.
+    const out = await compactSessionMessagesDetailed(msgs, 1000, async () => 'özet', {
+      actualTokens: 5000,
+      nowTs: 1720000000000,
+    });
+    expect(out.reason).toBe('ok');
+    expect(out.messages[0].role).toBe('system');
+  });
+
+  it('Faz D: compactHistory gerçek usage ile erken özetler', async () => {
+    // ~2160 token tahmin (20×400 karakter). Bütçe 3000 → tahmin eşiğin
+    // ALTINDA, ama son isteğin gerçek bağlamı (9000) üstünde.
+    const h = Array.from({ length: 20 }, (_, i) => item(i % 2 === 0 ? 'user' : 'assistant', 400));
+    const budget = 3000;
+    const estimated = await compactHistory({
+      history: h,
+      budget,
+      summarize: async () => 'özet metni',
+    });
+    // Tahminle eşik altı → dokunulmaz (aynı dizi döner).
+    expect(estimated).toBe(h);
+    const out = await compactHistory({
+      history: h,
+      budget,
+      actualTokens: 9000,
+      summarize: async () => 'özet metni',
+      nowTs: 1720000000000,
+    });
+    expect(out[0].role).toBe('system');
+    // Özet başa eklenir, kuyruk korunur → toplam token düşer.
+    expect(out.length).toBeGreaterThan(1);
+    expect(approxHistoryTokens(out)).toBeLessThan(approxHistoryTokens(h));
   });
 });

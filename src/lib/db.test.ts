@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { appendAudit, parseSession, readAuditLog, saveSessionsToDb, type SqlDatabase } from './db';
+import {
+  appendAudit,
+  loadSessionsFromDb,
+  parseSession,
+  readAuditLog,
+  saveSessionsToDb,
+  type SqlDatabase,
+} from './db';
 import type { Session } from '../types';
 
 function fakeDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
@@ -201,5 +208,126 @@ describe('Workspace kapsamı — parseSession normalizasyonu', () => {
     expect(s).not.toBeNull();
     expect(s?.workspace).toBeUndefined();
     expect(s && 'workspace' in s).toBe(false);
+  });
+});
+
+// ── Adım 10: kalıcılık değişmezleri — kapsam filtresi sızma testi ───────────
+//
+// Risk 1 (WORKSPACE-SCOPE-PLAN.md): oturum snapshot'ı **tam** yazımdır; Snapshot
+// `sessions` tablosundaki, listede olmayan satırları siler
+// (`DELETE FROM sessions WHERE id != '__meta__' AND id != …`). Bu yüzden kapsam
+// filtrelenmiş bir liste (`filterByScope`) kalıcılığa verilirse diğer
+// klasörlerin sohbetleri sessizce SİLİNİR. Değişmez: kalıcılığa her zaman
+// store'un tamamı gider.
+//
+// Aşağıdaki fake, silme semantiğini birebir taklit eder; taklit etmezse test
+// gerçek regresyonu yakalayamaz (iddiayı değil kodu kilitler).
+
+/** Snapshot yazımını gerçek SQL semantiğiyle taklit eden fake DB. */
+function snapshotDb(): SqlDatabase & { rows: Map<string, string> } {
+  const rows = new Map<string, string>();
+  return {
+    rows,
+    async execute(query: string, bind: unknown[] = []) {
+      const q = query.trim();
+      const upper = q.toUpperCase();
+      if (upper.startsWith('CREATE TABLE')) return null;
+      if (upper.startsWith('DELETE FROM SESSIONS')) {
+        // Hem `id != $1` hem `id != $1 AND id NOT IN ($2…)` biçimi: bağlanan
+        // tüm kimlikler korunur, kalan her satır silinir.
+        const keep = new Set((bind as string[]).map(String));
+        for (const id of [...rows.keys()]) {
+          if (!keep.has(id)) rows.delete(id);
+        }
+        return null;
+      }
+      if (upper.startsWith('INSERT OR REPLACE INTO SESSIONS')) {
+        const [id, data] = bind as [string, string];
+        rows.set(String(id), String(data));
+        return null;
+      }
+      return null;
+    },
+    async select<T>() {
+      return [...rows.entries()].map(([id, data]) => ({ id, data })) as unknown as T;
+    },
+  };
+}
+
+function sessionAt(over: Partial<Session> & { id: string }): Session {
+  return {
+    name: over.id,
+    createdAt: 1,
+    updatedAt: 1,
+    messages: [],
+    provider: 'anthropic',
+    model: 'claude-test',
+    systemPrompt: '',
+    ...over,
+  };
+}
+
+describe('Adım 10 — kalıcılık: kapsam filtresi DB yazımına sızmaz', () => {
+  it('iki farklı kapsamdaki oturum → İKİSİ DE satır olarak yazılır', async () => {
+    const db = snapshotDb();
+    const a = sessionAt({ id: 'a', workspace: '/p/a' });
+    const b = sessionAt({ id: 'b', workspace: '/p/b' });
+
+    await expect(saveSessionsToDb([a, b], 'a', db)).resolves.toBe(true);
+
+    expect([...db.rows.keys()].sort()).toEqual(['__meta__', 'a', 'b']);
+    expect(JSON.parse(db.rows.get('a')!).workspace).toBe('/p/a');
+    expect(JSON.parse(db.rows.get('b')!).workspace).toBe('/p/b');
+  });
+
+  it('filtrelenmiş liste yazılırsa diğer kapsam SİLİNİR (değişmezin nedeni)', async () => {
+    // Bu, kasıtlı olarak yanlış kullanımı gösterir: `filterByScope` sonucu
+    // doğrudan kalıcılığa verilirse B kapsamındaki sohbet geri dönüşsüz gider.
+    // Test, "tam snapshot" sözleşmesinin neden zorunlu olduğunu kilitler.
+    const db = snapshotDb();
+    const a = sessionAt({ id: 'a', workspace: '/p/a' });
+    const b = sessionAt({ id: 'b', workspace: '/p/b' });
+    await saveSessionsToDb([a, b], 'a', db);
+    expect([...db.rows.keys()].sort()).toEqual(['__meta__', 'a', 'b']);
+
+    // Yalnız A kapsamındaki liste → B silinir.
+    await saveSessionsToDb([a], 'a', db);
+    expect([...db.rows.keys()].sort()).toEqual(['__meta__', 'a']);
+    expect(db.rows.has('b')).toBe(false);
+  });
+
+  it('klasörsüz (eski) oturum kapsamlı oturumlarla birlikte korunur', async () => {
+    const db = snapshotDb();
+    const legacy = sessionAt({ id: 'old' }); // `workspace` alanı YOK
+    const scoped = sessionAt({ id: 'new', workspace: '/p/a' });
+    await saveSessionsToDb([legacy, scoped], 'new', db);
+
+    expect([...db.rows.keys()].sort()).toEqual(['__meta__', 'new', 'old']);
+    expect('workspace' in JSON.parse(db.rows.get('old')!)).toBe(false);
+  });
+
+  it('roundtrip: iki kapsam da DB’den geri okunur (uçtan uca sızma yok)', async () => {
+    const db = snapshotDb();
+    await saveSessionsToDb(
+      [sessionAt({ id: 'a', workspace: '/p/a' }), sessionAt({ id: 'b', workspace: '/p/b' })],
+      'b',
+      db,
+    );
+
+    const loaded = await loadSessionsFromDb(db);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.sessions.map((s) => s.id).sort()).toEqual(['a', 'b']);
+    expect(loaded!.sessions.map((s) => s.workspace).sort()).toEqual(['/p/a', '/p/b']);
+    expect(loaded!.activeSessionId).toBe('b');
+  });
+
+  it('kapsam dışı oturum arşivli olsa da yazılır (arşiv görünümü süzmez, kalıcılık süzmez)', async () => {
+    const db = snapshotDb();
+    const archived = sessionAt({ id: 'arch', workspace: '/p/b', deletedAt: 123 });
+    const active = sessionAt({ id: 'cur', workspace: '/p/a' });
+    await saveSessionsToDb([active, archived], 'cur', db);
+
+    expect(db.rows.has('arch')).toBe(true);
+    expect(JSON.parse(db.rows.get('arch')!).deletedAt).toBe(123);
   });
 });

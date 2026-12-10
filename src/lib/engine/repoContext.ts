@@ -16,6 +16,15 @@
  */
 import { prioritizeFiles, isIgnoredPath } from './context';
 import { windowFor } from './tokens';
+import {
+  budgetHeads,
+  extractHeadSummary,
+  formatHeadLine,
+  headReadLimit,
+  headsBudgetFor,
+  selectHeadCandidates,
+} from './fileHeads';
+import { logInfo } from '../logger';
 
 export interface TreeEntry {
   path: string;
@@ -34,6 +43,8 @@ export interface RepoContext {
   keyFiles: string[];
   /** Kalıcı hafıza içeriği (yoksa boş). */
   memory: string;
+  /** Faz C: haritaya eklenen dosya başı özeti sayısı. */
+  heads?: number;
   /** Harita/okuma sırasında oluşan hata (yoksa null). */
   error: string | null;
 }
@@ -125,10 +136,16 @@ export async function readMemory(root: string): Promise<string> {
 /**
  * Harita metnini üretir (saf — test edilebilir).
  * `maxChars` sınırı aşılırsa dosya listesi kırpılır ve sayı belirtilir.
+ *
+ * **Faz C:** `heads` verilirse her satıra dosya başı özeti eklenir
+ * (`- src/a.ts · foo, bar`). Özetler harita satırını **kısaltmaz**: yol her
+ * zaman görünür, yalnızca aynı satıra açıklama eklenir; bütçe dolduğunda
+ * yeni özet eklenmez (yol listesi korunur).
  */
 export function buildMapText(
   paths: string[],
   maxChars: number,
+  heads?: Map<string, string>,
 ): { text: string; fileCount: number; truncated: boolean } {
   const visible = paths.filter((p) => !isIgnoredPath(p));
   const ordered = prioritizeFiles(visible);
@@ -136,7 +153,8 @@ export function buildMapText(
   let used = 0;
   let truncated = false;
   for (const p of ordered) {
-    const line = `- ${p}`;
+    const summary = heads?.get(p);
+    const line = summary ? formatHeadLine(p, summary) : `- ${p}`;
     if (used + line.length + 1 > maxChars) {
       truncated = true;
       break;
@@ -237,26 +255,47 @@ export async function buildRepoContext(
   // (Not: `window` global'ı gölgelenmesin diye `ctxWindow` adı kullanıldı.)
   const ctxWindow = opts.model ? windowFor(opts.model, opts.customModels ?? []) : 200_000;
   const maxChars = opts.maxChars ?? Math.min(8000, Math.floor(ctxWindow * 0.02));
-  const map = buildMapText(paths, maxChars);
 
-  // Faz 1 — anahtar dosyalar tek `read_files_batch` IPC'siyle okunur; kalıcı
-  // notlarla paralel yürür. Batch desteklenmezse (eski backend) boş geçilir.
-  const wanted = KEY_FILES.filter((name) => paths.includes(name));
-  const keyBatch: Promise<BatchReadResult[]> =
-    wanted.length === 0
-      ? Promise.resolve([])
-      : readFilesBatch(
-          root,
-          wanted.map((name) => ({
-            path: name,
-            limit: name === 'README.md' ? 80 : 150,
-          })),
-        ).catch(() => []);
-  const [memoryRaw, batch] = await Promise.all([readMemory(root), keyBatch]);
+  // Faz C — dosya başı özetleri: haritadaki dosyaların **ne içerdiğini** tek
+  // satırda gösterir. Model yanlış dosyayı okumadan önce konumlanır.
+  // Maliyet: aday başına ~60 satır, TEK batch IPC'si. Anahtar dosyalar zaten
+  // okunacağı için özet adayı yapılmaz (çift okuma olmaz).
+  const wantedKey = KEY_FILES.filter((name) => paths.includes(name));
+  const headCandidates = selectHeadCandidates(
+    prioritizeFiles(paths.filter((p) => !wantedKey.includes(p as (typeof KEY_FILES)[number]))),
+  );
+
+  // Tek IPC: anahtar dosyalar + baş özetleri birlikte okunur (Faz 1 deseni).
+  const requests: BatchReadRequest[] = [
+    ...wantedKey.map((name) => ({ path: name, limit: name === 'README.md' ? 80 : 150 })),
+    ...headCandidates.map((path) => ({ path, limit: headReadLimit() })),
+  ];
+  const batchPromise: Promise<BatchReadResult[]> =
+    requests.length === 0 ? Promise.resolve([]) : readFilesBatch(root, requests).catch(() => []);
+  const [memoryRaw, batch] = await Promise.all([readMemory(root), batchPromise]);
+
   const keyFiles: Array<{ path: string; content: string }> = [];
+  const rawHeads: Array<{ path: string; summary: string }> = [];
   for (const r of batch) {
-    if (r.error || !r.page || !r.page.content.trim()) continue;
-    keyFiles.push({ path: r.path, content: r.page.content.slice(0, KEY_FILE_MAX_CHARS) });
+    if (r.error || !r.page) continue;
+    const content = r.page.content;
+    if (!content.trim()) continue;
+    if (wantedKey.includes(r.path as (typeof KEY_FILES)[number])) {
+      keyFiles.push({ path: r.path, content: content.slice(0, KEY_FILE_MAX_CHARS) });
+      continue;
+    }
+    const summary = extractHeadSummary(r.path, content);
+    if (summary) rawHeads.push({ path: r.path, summary });
+  }
+  const budget = budgetHeads(rawHeads, headsBudgetFor(maxChars));
+  const map = buildMapText(paths, maxChars, budget.heads);
+  if (rawHeads.length > 0) {
+    logInfo('repoContext.heads', {
+      candidates: headCandidates.length,
+      summarized: budget.heads.size,
+      skipped: budget.skipped,
+      chars: budget.usedChars,
+    });
   }
 
   // Kalıcı notlar: yalnızca **son** kayıtlar (eski notlar bağlamdan düşer).
@@ -276,6 +315,7 @@ export async function buildRepoContext(
     fileCount: map.fileCount,
     keyFiles: keyFiles.map((f) => f.path),
     memory,
+    heads: budget.heads.size,
     error: null,
   };
   cache.set(root, { sig, value });

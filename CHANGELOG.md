@@ -2,6 +2,61 @@
 
 All notable changes to MacroCode are documented here.
 
+## [Unreleased]
+
+### Added
+- Built-in skill set expanded: `repo-guide` (now a full repository
+  exploration/change discipline), plus `test-first`, `code-review`, `debug`
+  and `commit-msg`. Built-ins live in one source file
+  (`src/lib/engine/builtinSkills.ts`) and stay opt-in via `@name`.
+- The `@` skill suggestion menu marks built-in skills with a localized
+  "default" badge so users can tell them apart from files in
+  `~/.macrocode/skills`.
+- MCP tool schemas are now measured instead of paid for invisibly. Settings →
+  MCP shows the token cost of each server's tool definitions (and per tool in
+  a tooltip) right in the discovery result, and a one-line warning appears in
+  the conversation when the enabled schemas exceed their share of the context
+  window (2% of the window, 500–4000 tokens). Tools filtered out by your
+  allowlist are not counted, and the same numbers go to the diagnostics log.
+- Command history (↑/↓) is now kept **per folder**. A command typed in one
+  project no longer shows up in another, so `rm -rf build` or
+  `npm run deploy` cannot surface in the wrong repository. Your existing
+  single history is carried over to the first folder you open, once — and
+  only if that folder has no history of its own yet. `/reset` now clears just
+  the current folder's history instead of everything.
+
+### Changed
+- Tool and command outputs are now formatted instead of dumped raw: `exec`
+  shows a green/red exit-code chip, stdout and a separately tinted `stderr`
+  block, line numbers, line/byte counts, copy, and a "show all" expansion for
+  long logs; ANSI escapes are stripped and JSON is pretty-printed. Tool rows
+  show compact paths (full path on hover) and readable line counts, and
+  system/error/warning lines share one aligned, monospace layout.
+- Tool-output artifacts now live in the OS temp directory
+  (`<TEMP>/macrocode-artifacts/<workspace-key>/`) instead of the repository's
+  `.macrocode/tool-outputs` folder, keeping large command outputs out of the
+  project tree. Existing legacy artifacts are migrated on startup, and
+  `read_file` accepts both the new absolute paths and old
+  `.macrocode/tool-outputs/<file>.log` handles.
+- Built-in skill instructions are now written in English (model-facing,
+  consistent with tool schemas and agent-mode prompts).
+- The `[project]` map now lists what each file contains, not just its path
+  (`- src/lib/engine/tokens.ts · approxTokens, contextWindowFor`). Summaries
+  come from the head of each file (exported symbols, `pub` items, headings,
+  or the leading comment) for the most relevant files, and use at most half of
+  the map's character budget — the path list itself is never cut for them.
+  `/context` reports how many summaries were used.
+- Sub-agents no longer spend a summarizing model call just to shrink the
+  coordinator's history. If the history does not fit the sub-agent budget
+  (5% of the context window, 2k–12k tokens) the oldest messages are dropped
+  with an explicit "N messages omitted" note, and tool call/result pairs are
+  kept together. The sub-agent's report is capped too, so it cannot trigger
+  compaction in the coordinator; a truncated report says so.
+- Compaction is decided with the provider's real token usage instead of a
+  `chars/4` estimate, matching what the context indicator and `/compact`
+  already reported. This avoids both premature summarization (lost detail)
+  and late summarization (context limit errors).
+
 ## [1.3.4] — 2026-12-08
 
 Full notes: [`docs/releases/v1.3.4.md`](docs/releases/v1.3.4.md).

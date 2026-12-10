@@ -208,6 +208,7 @@ export const en: Record<TranslationKey, Message> = {
   'input.mentionHint': '↑↓ navigate · Tab/Enter completes · Esc closes',
   'input.mentionEmpty': 'no skills loaded · load them with /skill refresh',
   'input.mentionNoMatch': 'no matching skill',
+  'input.mentionBuiltin': 'default',
   'input.meta': {
     one: '{count} character · ~{tokens} tokens',
     other: '{count} characters · ~{tokens} tokens',
@@ -263,6 +264,15 @@ export const en: Record<TranslationKey, Message> = {
   'tool.name.subagent': 'Run subagent',
   'tool.name.snapshot': 'Create snapshot',
   'tool.lineCount': { one: '{count} line', other: '{count} lines' },
+  'tool.exitCode': 'exit {code}',
+  'tool.stderrLabel': 'stderr',
+  'tool.copyOutput': 'Copy output',
+  'tool.waitingOutput': 'Waiting for output…',
+  'tool.showAllLines': {
+    one: 'Show all ({count} line)',
+    other: 'Show all ({count} lines)',
+  },
+  'tool.showLess': 'Show less',
 
   /* ── Approval card ── */
   'approval.pending': 'Waiting for approval',
@@ -611,6 +621,9 @@ export const en: Record<TranslationKey, Message> = {
   'settings.mcp.discover': 'discover',
   'settings.mcp.discoverTitle': 'discover tools (tries before saving)',
   'settings.mcp.discovered': { one: '{count} tool found', other: '{count} tools found' },
+  'settings.mcp.toolTokens': '~{tokens} tokens of schema',
+  'settings.mcp.toolTokensHint':
+    'This server’s tool schemas take roughly this many tokens of context on every request (estimate).',
   'settings.mcp.noTools': 'no tools found',
   'settings.mcp.url': 'URL',
   'settings.mcp.urlPlaceholder': 'https://…/mcp',
@@ -826,6 +839,10 @@ export const en: Record<TranslationKey, Message> = {
     other: '/// repo context: {count} files · key files: {files}',
   },
   'commands.contextMap': '/// map (first 25):',
+  'commands.contextHeads': {
+    one: '/// file head summary: {count}',
+    other: '/// file head summaries: {count}',
+  },
   'commands.contextNotes': {
     one: '/// persistent note ({count}):',
     other: '/// persistent notes ({count}):',
@@ -1047,6 +1064,7 @@ export const en: Record<TranslationKey, Message> = {
   'tool.planSteps': 'plan requires steps',
   'tool.subagentTask': 'subagent requires a task',
   'tool.subagentEmpty': '(the subagent returned nothing)',
+  'tool.subagentTruncated': '/// subagent report truncated to save context',
   'tool.forbiddenPath': 'forbidden path',
   'tool.forbiddenCommand': 'forbidden command',
   'tool.cwdUnsafe': 'unsafe cwd (absolute path, ../ or blocked directory): {cwd}',
@@ -1057,6 +1075,9 @@ export const en: Record<TranslationKey, Message> = {
   'markdown.copyCode': 'copy {lang} code',
   'agent.mcpUnreachable':
     '! mcp: the active servers could not be reached · continuing with the built-in tools',
+  'agent.mcpToolBudget':
+    '! mcp: tool schemas take ~{tokens} tokens ({servers}) · paid on every request · narrow the tool allowlist in Settings → MCP',
+  'agent.mcpToolBudgetDetail': '{name}: {tools} tools / ~{tokens}',
   'agent.repoContextFailed': '! the repo context could not be read: {message}',
   'agent.cannotRestart': '/// the pending job could not be restarted · ask again',
   'agent.approved': '[✓] approved: {id}',

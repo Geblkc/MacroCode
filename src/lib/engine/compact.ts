@@ -48,6 +48,12 @@ export interface CompactOptions {
   force?: boolean;
   /** Korunacak kuyruk oranı (varsayılan 0.5). */
   keepRatio?: number;
+  /**
+   * Faz D: son API isteğinin gerçek bağlam token'ı. Verilirse eşik kararı
+   * tahmin ile gerçeğin büyüğüne göre verilir (gösterge ve `/compact`
+   * ölçümüyle aynı kaynak).
+   */
+  actualTokens?: number | null;
   /** Testte sabit tarih için. */
   nowTs?: number;
 }
@@ -70,6 +76,11 @@ export interface CompactInput<T extends AgentHistoryItem = AgentHistoryItem> {
   /** `compactionLimitFor()` çıktısı (aşılınca özet başlar). */
   budget: number;
   summarize: (transcript: string) => Promise<string>;
+  /**
+   * Faz D: son API isteğinin gerçek bağlam token'ı (`lastRequestTokens`).
+   * Verilirse `shouldCompact` tahminle **gerçeğin büyüğünü** kullanır.
+   */
+  actualTokens?: number | null;
   /** Testte sabit tarih için. */
   nowTs?: number;
 }
@@ -78,10 +89,26 @@ export interface CompactInput<T extends AgentHistoryItem = AgentHistoryItem> {
  * Geçmiş, verilen compaction limitini aşıyor mu?
  * Limit zaten `compactionLimitFor()` tarafından pencere yüzdesinden
  * hesaplanır; burada ikinci kez eşikle çarpılmaz.
+ *
+ * **`actualTokens` (Faz D):** son API isteğinin GERÇEK bağlam boyutu
+ * (`Message.lastRequest` → `contextUsage.lastRequestTokens`). chars/4 tahmini
+ * gerçek tokenizer'dan sapabildiği için yalnız tahmine dayanan karar ya
+ * gereksiz erken (bilgi kaybı) ya da gereksiz geç (400/limit hatası)
+ * compaction yapıyordu. Gösterge (`contextUsage`) ve `/compact` ölçümü
+ * (`compactMeasure`) zaten `max(gerçek, yaklaşık)` kullanıyor; compaction
+ * kararı da aynı kaynağı kullanır → üç yol çelişmez.
+ *
+ * `null`/`undefined`/0 → gerçek veri yok, eski davranış (yalnız tahmin).
  */
-export function shouldCompact(history: TokenCountable[], limit: number): boolean {
+export function shouldCompact(
+  history: TokenCountable[],
+  limit: number,
+  actualTokens?: number | null,
+): boolean {
   if (history.length === 0 || limit <= 0) return false;
-  return approxHistoryTokens(history) > limit;
+  const approx = approxHistoryTokens(history);
+  const used = actualTokens && actualTokens > 0 ? Math.max(actualTokens, approx) : approx;
+  return used > limit;
 }
 
 /**
@@ -158,8 +185,8 @@ export function buildSummaryContent(summary: string, nowTs: number): string {
 export async function compactHistory<T extends AgentHistoryItem>(
   input: CompactInput<T>,
 ): Promise<T[]> {
-  const { history, budget, summarize, nowTs = Date.now() } = input;
-  if (!shouldCompact(history, budget)) return history;
+  const { history, budget, summarize, actualTokens, nowTs = Date.now() } = input;
+  if (!shouldCompact(history, budget, actualTokens)) return history;
   // keep: bütçenin ~%50'si (özet + yanıt payı korunur).
   const { keep, drop } = splitAtCompactionPoint(history, Math.floor(budget * 0.5));
   if (drop.length === 0) return history;
@@ -196,7 +223,7 @@ export async function compactSessionMessagesDetailed(
   summarize: (transcript: string) => Promise<string>,
   opts: CompactOptions = {},
 ): Promise<CompactOutcome> {
-  const { force = false, keepRatio = 0.5, nowTs = Date.now() } = opts;
+  const { force = false, keepRatio = 0.5, actualTokens = null, nowTs = Date.now() } = opts;
   const history = toCompactHistory(messages);
   const beforeTokens = approxHistoryTokens(history);
   const noop = (reason: CompactReason): CompactOutcome => ({
@@ -209,7 +236,7 @@ export async function compactSessionMessagesDetailed(
   });
 
   // `force` yalnız eşiği atlar; bölünecek mesaj yoksa özetleme yine anlamsızdır.
-  if (!force && !shouldCompact(history, budget)) return noop('below-threshold');
+  if (!force && !shouldCompact(history, budget, actualTokens)) return noop('below-threshold');
   /**
    * Korunacak kuyruk hedefi: bütçe geçmişten büyükse bütçeyi değil **geçmişi**
    * ölçek alır. Aksi hâlde `/compact force` (eşik altı, bütçe >> geçmiş) her

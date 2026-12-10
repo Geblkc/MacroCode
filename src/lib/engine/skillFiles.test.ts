@@ -48,11 +48,17 @@ describe('Faz 12 — skill dosyaları', () => {
     expect(getSkill('repo-guide')?.source).toBe('builtin');
   });
 
-  it('refresh: boş disk → sadece yerleşik kalır', async () => {
+  it('refresh: boş disk → sadece yerleşikler kalır', async () => {
     invokeMock.mockResolvedValue([]);
     const res = await reloadSkillsFromDisk();
     expect(res.loaded).toBe(0);
-    expect(listSkills().map((s) => s.name)).toEqual(['repo-guide']);
+    expect(listSkills().map((s) => s.name)).toEqual([
+      'code-review',
+      'commit-msg',
+      'debug',
+      'repo-guide',
+      'test-first',
+    ]);
   });
 
   it('refresh: invoke hatası fırlatılır (App hata satırı gösterir)', async () => {

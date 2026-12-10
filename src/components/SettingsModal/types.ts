@@ -108,6 +108,8 @@ export interface Draft {
 export interface McpToolInfo {
   name: string;
   description?: string;
+  /** Faz A: aracın şemasının tahmini token maliyeti (chars/4). */
+  tokens?: number;
 }
 
 /** MCP keşif sonucu (ayar ekranı). */
@@ -117,6 +119,11 @@ export interface McpDiscovery {
   busy: boolean;
   /** Keşfedilen araçlar (listeden izin seçimi için). */
   tools: McpToolInfo[];
+  /**
+   * Faz A: sunucunun araç şemalarının toplam tahmini token maliyeti.
+   * "Bu sunucu her istekte ne kadar bağlam yiyor" sorusunun cevabı.
+   */
+  tokens?: number;
 }
 
 /** `ANAHTAR=değer` metnini kayda çevirir (boş/geçersiz satırlar atlanır). */

@@ -1,12 +1,17 @@
 /**
  * Faz 5b — Salt-okunur alt-agent: aynı tool setinin okuma alt kümesiyle çalışır,
- * kendi context bütçesiyle özetlenir, koordinatöre tek özet döner.
+ * kendi context bütçesiyle kırpılır, koordinatöre tek özet döner.
  * Yazma araçları (exec/write_file/edit_file/propose_patch) yasaktır.
+ *
+ * **Faz F:** geçmiş artık **özetleyici modelle** küçültülmüyor (alt-agent
+ * başlatmak için ikinci bir LLM çağrısı ödenmiyordu); eski mesajlar kırpılır
+ * (`buildSubagentContext`) ve dönen rapor karakter sınırına çekilir
+ * (`capSubagentResult`) — böylece sonuç koordinatörde compaction tetiklemez.
  */
-import { compactHistory } from './compact';
-import { compactionLimitFor } from './tokens';
 import { getSubagentPrompt, stripModePrompt } from './agentModes';
 import { createAgentRun, type AgentDeps, type AgentHistoryItem } from './agent';
+import { buildSubagentContext, capSubagentResult, subagentContextBudget } from './subagentContext';
+import { logInfo } from '../logger';
 
 export const SUBAGENT_BLOCKED_TOOLS = [
   'exec',
@@ -46,32 +51,44 @@ export interface SubagentResult {
   text: string;
   steps: number;
   compacted: boolean;
+  /** Faz F: atılan üst-geçmiş mesaj sayısı (0 = kırpma yok). */
+  droppedContext?: number;
+  /** Faz F: rapor karakter sınırına çekildi mi. */
+  truncated?: boolean;
 }
 
 export interface SubagentDeps extends AgentDeps {
-  summarize: (transcript: string) => Promise<string>;
+  /**
+   * @deprecated Faz F: alt-agent geçmişi artık **özetleyici modelle**
+   * küçültülmüyor; `buildSubagentContext` kırpıyor. Alan geriye dönük
+   * uyumluluk için isteğe bağlı tutuldu (eski çağıranlar kırılmasın).
+   */
+  summarize?: (transcript: string) => Promise<string>;
 }
 
 /**
- * Alt-görev çalıştırır. Geçmiş bütçeyi aşarsa Faz 2 compaction ile küçültülür
- * (özetleyici enjeksiyonu). Yazma denemeleri hata sonucu alır, döngü sürer.
+ * Alt-görev çalıştırır. Geçmiş alt-agent bütçesini aşarsa **kırpılır**
+ * (Faz F: özetleyici çağrısı yok — gecikme ve ek token maliyeti yok).
+ * Yazma denemeleri hata sonucu alır, döngü sürer.
  */
 export async function runSubagent(
   task: string,
   history: AgentHistoryItem[],
   deps: SubagentDeps,
 ): Promise<SubagentResult> {
-  const budget = compactionLimitFor(deps.model, deps.customModels ?? []);
-  let effHistory = history;
-  let compacted = false;
-  try {
-    const out = await compactHistory({ history, budget, summarize: deps.summarize });
-    if (out !== history) {
-      effHistory = out;
-      compacted = true;
-    }
-  } catch {
-    effHistory = history;
+  const budget = subagentContextBudget(deps.model, deps.customModels ?? []);
+  const ctx = buildSubagentContext(history, budget);
+  const effHistory = ctx.history;
+  const compacted = ctx.dropped > 0;
+  if (compacted) {
+    // Teşhis: alt-agent ne kadar bağlamı görmediğini loglar (gizli bilgi yok).
+    logInfo('subagent.context.trimmed', {
+      budget,
+      dropped: ctx.dropped,
+      kept: ctx.history.length,
+      keptTokens: ctx.tokens,
+      originalMessages: history.length,
+    });
   }
   // Faz 8 L1/L8: alt-agent `createAgentRun` üzerinden çalışır (tek döngü
   // uygulaması kaldı — eski `runAgent` kopyası silindi).
@@ -98,7 +115,29 @@ export async function runSubagent(
   const result = await run.step();
   if (result.kind === 'needs-approval') {
     // Salt-okunur alt-agent onay isteyemez; yine de güvenli davranış.
-    return { text: '(alt ajan onay bekleyen bir araç istedi — atlandı)', steps: 0, compacted };
+    return {
+      text: '(alt ajan onay bekleyen bir araç istedi — atlandı)',
+      steps: 0,
+      compacted,
+      droppedContext: ctx.dropped,
+      truncated: false,
+    };
   }
-  return { text: result.text, steps: result.steps, compacted };
+  // Faz F: rapor sınırsız dönerse koordinatörün geçmişinde compaction
+  // tetikleyebilir. Sınır uygulanır ve kesildiği açıkça yazılır.
+  const capped = capSubagentResult(result.text);
+  if (capped.truncated) {
+    logInfo('subagent.result.truncated', {
+      originalChars: result.text.length,
+      keptChars: capped.text.length,
+      steps: result.steps,
+    });
+  }
+  return {
+    text: capped.text,
+    steps: result.steps,
+    compacted,
+    droppedContext: ctx.dropped,
+    truncated: capped.truncated,
+  };
 }

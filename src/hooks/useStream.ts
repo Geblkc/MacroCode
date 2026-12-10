@@ -21,6 +21,7 @@ import { useWorkspaceStore } from '../store/workspace';
 import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
 import { compactionLimitFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
+import { lastRequestTokens } from '../lib/engine/contextUsage';
 import { applyMemo, memoToPersisted, resolveMemo, setMemo } from '../lib/engine/compactionMemo';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { logError, logInfo } from '../lib/logger';
@@ -253,7 +254,10 @@ export function useStream() {
       let effHistory = history;
       try {
         const limit = compactionLimitFor(model, settings.customModels);
-        if (shouldCompact(history, limit)) {
+        // Faz D: son isteğin GERÇEK bağlamı varsa karar onu da görür
+        // (bellek içi geçmişten türetilen tahmin sapabilir).
+        const actualTokens = lastRequestTokens(sessionMessages);
+        if (shouldCompact(history, limit, actualTokens)) {
           const cfg = summarizerConfig({
             currentProvider: providerName,
             currentModel: model,
@@ -267,6 +271,7 @@ export function useStream() {
             effHistory = await compactHistory({
               history,
               budget: limit,
+              actualTokens,
               summarize: makeSummarizeFn(cfg),
             });
             if (effHistory !== history) {

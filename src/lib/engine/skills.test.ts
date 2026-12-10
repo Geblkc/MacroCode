@@ -39,7 +39,15 @@ describe('Faz 12 — skill registry', () => {
   it('listSkills ada göre sıralı', () => {
     registerSkill({ name: 'zeta', description: 'z', prompt: 'p' });
     registerSkill({ name: 'alpha', description: 'a', prompt: 'p' });
-    expect(listSkills().map((s) => s.name)).toEqual(['alpha', 'repo-guide', 'zeta']);
+    expect(listSkills().map((s) => s.name)).toEqual([
+      'alpha',
+      'code-review',
+      'commit-msg',
+      'debug',
+      'repo-guide',
+      'test-first',
+      'zeta',
+    ]);
   });
 });
 
@@ -111,9 +119,26 @@ describe('Faz 12 — @isim çağrı sözdizimi', () => {
 
   it("skillsPrompt sadece seçilen skill'leri yazar", () => {
     registerSkill({ name: 'deploy-checklist', description: '', prompt: 'deploy disiplini' });
-    expect(skillsPrompt(['deploy-checklist', 'repo-guide', 'yok'])).toBe(
-      '[skill:deploy-checklist] deploy disiplini\n[skill:repo-guide] Kod değiştirmeden önce read_file/list_dir/grep ile ilgili dosyaları oku. Varsayım yapma.',
-    );
+    const out = skillsPrompt(['deploy-checklist', 'repo-guide', 'yok']);
+    expect(out).toContain('[skill:deploy-checklist] deploy disiplini');
+    expect(out).toContain('[skill:repo-guide] ');
+    expect(out.match(/\[skill:/g)).toHaveLength(2);
     expect(skillsPrompt([])).toBe('');
+  });
+
+  it("tüm yerleşik skill'ler geçerli, tekil ve dolu", () => {
+    const builtins = listSkills().filter((s) => s.source === 'builtin');
+    expect(builtins.map((s) => s.name)).toEqual([
+      'code-review',
+      'commit-msg',
+      'debug',
+      'repo-guide',
+      'test-first',
+    ]);
+    for (const s of builtins) {
+      expect(s.prompt.trim().length).toBeGreaterThan(20);
+      expect(s.description.trim().length).toBeGreaterThan(0);
+      expect(s.description.length).toBeLessThanOrEqual(200);
+    }
   });
 });

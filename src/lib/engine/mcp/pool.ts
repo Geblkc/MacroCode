@@ -8,6 +8,8 @@ import { createHttpTransport } from './transports/http';
 import { createStdioTransport } from './transports/stdio';
 import { parseMcpName, toToolDefinitions } from './registry';
 import { MCP_DEFAULT_IDLE_TIMEOUT_MS, mcpTotalTimeoutMs } from './timeouts';
+import { toolSchemaBudget, type ToolBudget } from '../toolBudget';
+import { logInfo } from '../../logger';
 import type { McpServerConfig } from '../../../types';
 import type { ToolCall, ToolDefinition } from '../types';
 
@@ -17,11 +19,18 @@ export interface McpContext {
   root?: string;
   /** Boşta kalma zaman aşımı (ms); ayarlardan gelir, progress ile sıfırlanır. */
   timeoutMs?: number;
+  /**
+   * Test enjeksiyonu: gerçek transport yerine kullanılır. Üretimde tanımsızdır
+   * (HTTP/stdio transport'ları `transportFor` kurar).
+   */
+  transportFactory?: (srv: McpServerConfig) => McpTransport;
 }
 
 interface PooledEntry {
   client: McpClient;
   tools: ToolDefinition[];
+  /** Araç şemalarının tahmini token maliyeti (ölçüm; kesme kararı değil). */
+  tokens: number;
   listedAt: number;
   fingerprint: string;
 }
@@ -64,6 +73,7 @@ function mcpLimits(): { idleMs: number; totalMs: number } {
 }
 
 function transportFor(srv: McpServerConfig): McpTransport {
+  if (context.transportFactory) return context.transportFactory(srv);
   const { idleMs, totalMs } = mcpLimits();
   if (srv.transport === 'stdio') {
     return createStdioTransport({
@@ -102,7 +112,13 @@ async function ensureListed(srv: McpServerConfig): Promise<PooledEntry> {
   try {
     await client.initialize();
     const tools = filterAllowed(srv, toToolDefinitions(srv.id, await client.listTools()));
-    const entry: PooledEntry = { client, tools, listedAt: Date.now(), fingerprint: fp };
+    const entry: PooledEntry = {
+      client,
+      tools,
+      tokens: toolSchemaBudget(tools).total,
+      listedAt: Date.now(),
+      fingerprint: fp,
+    };
     pool.set(srv.id, entry);
     return entry;
   } catch (e) {
@@ -126,6 +142,80 @@ export async function mcpToolsForAgent(): Promise<ToolDefinition[]> {
     }
   }
   return out;
+}
+
+export interface McpServerBudget {
+  /** Sunucu id'si (`mcp_<slug>`). */
+  id: string;
+  /** Görünen ad (rapor/uyarı metni için). */
+  name: string;
+  /** Sunucunun sunduğu araç sayısı. */
+  toolCount: number;
+  /** Araç şemalarının tahmini token maliyeti. */
+  tokens: number;
+}
+
+export interface McpToolBudgetReport {
+  /** Tüm etkin sunucuların toplam tahmini şema token'ı. */
+  total: number;
+  toolCount: number;
+  /** Maliyete göre azalan sırada sunucu kırılımı. */
+  servers: McpServerBudget[];
+  /** Tek tek araç maliyeti (ad → token); teşhis ve test için. */
+  budget: ToolBudget;
+}
+
+/**
+ * Faz A — "MCP tool şemaları kaç token yiyor?" sorusunun cevabı.
+ *
+ * `mcpToolsForAgent()` her istekte tüm etkin sunucuların araç tanımlarını
+ * gönderiyor; bu tanımlar bağlamın görünmez bir parçası. Burada aynı yolu
+ * (cache'li `ensureListed`) izleyip yalnızca **ölçüm** döneriz — hiçbir şeyi
+ * kesmeyiz. Düşen sunucu raporda görünmez (agent'ın gördüğü set ile aynı).
+ */
+export async function mcpToolBudget(): Promise<McpToolBudgetReport> {
+  const servers: McpServerBudget[] = [];
+  const allTools: ToolDefinition[] = [];
+  for (const srv of context.servers) {
+    if (!srv.enabled) continue;
+    try {
+      const entry = await ensureListed(srv);
+      allTools.push(...entry.tools);
+      servers.push({
+        id: srv.id,
+        name: srv.name,
+        toolCount: entry.tools.length,
+        tokens: entry.tokens,
+      });
+    } catch {
+      // Sunucu düşerse sessiz geç (mcpToolsForAgent ile aynı davranış).
+    }
+  }
+  servers.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  const budget = toolSchemaBudget(allTools);
+  const report: McpToolBudgetReport = {
+    total: budget.total,
+    toolCount: budget.count,
+    servers,
+    budget,
+  };
+  // Teşhis: maliyet ölçümü log'a düşer (kullanıcıya giden uyarıdan bağımsız).
+  logInfo('mcp.tools.budget', {
+    total: report.total,
+    tools: report.toolCount,
+    servers: servers.map((s) => `${s.name}:${s.toolCount}/${s.tokens}`).join(','),
+  });
+  return report;
+}
+
+/**
+ * Havuzdaki (bağlı) sunucuların araç şeması token toplamı — IPC yapmaz.
+ * Yeni bir liste çekmeden "şu an ne kadar ödüyoruz" göstergesi için.
+ */
+export function peekMcpToolTokens(): number {
+  let total = 0;
+  for (const entry of pool.values()) total += entry.tokens;
+  return total;
 }
 
 /** `mcp:sunucu:araç` çağrısı. Tool-hatası throw edilir (agent isError işaretler). */
