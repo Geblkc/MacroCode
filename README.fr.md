@@ -11,7 +11,14 @@
   <p><a href="README.md">English</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.de.md">Deutsch</a> · <strong>Français</strong> · <a href="README.ru.md">Русский</a></p>
 </div>
 
-<img width="1920" height="1006" alt="Capture d'écran de MacroCode" src="https://github.com/user-attachments/assets/f67a19a7-9f72-458f-8236-75bbd31c18cd" />
+<img width="960" height="540" alt="Démo de MacroCode — un agent exécute des tests et lit des fichiers" src="design/macrocode-en.gif" />
+
+<p align="center">
+  <strong>Démo</strong> (21 secondes) ·
+  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-en.gif">Anglais</a> ·
+  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.gif">Turc</a> ·
+  <a href="https://github.com/Geblkc/MacroCode/releases">toutes les versions</a>
+</p>
 
 ## Qu'est-ce que MacroCode ?
 
