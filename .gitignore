@@ -38,6 +38,9 @@ tmp/
 design/*.mp4
 design/*.webm
 design/*.mov
+# yerel tasarım çalışmaları — hiçbir zaman depoya girmez
+design/Macrobot-design/
+design/macrocode-poster.png
 # ajan çalışma artefaktları (yedekler, snapshot'lar, araç çıktıları)
 .macrocode/
 # dokümanlar: yalnızca sürüm notları depoya girer, diğer .md yerelde kalır
