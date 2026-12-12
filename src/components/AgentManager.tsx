@@ -8,6 +8,8 @@ import { useSessionStore, isSessionArchived } from '../store/session';
 import { useAgentActivityStore } from '../store/agentActivity';
 import { useGitStore } from '../store/git';
 import { useWorkspaceStore } from '../store/workspace';
+import { summarizeWriteLocks } from '../lib/engine/writeLock';
+import { useAllWriteLocks } from '../hooks/useWriteLockStore';
 import { scopeKey, scopeOfSession } from '../lib/workspaceScope';
 import type { AgentActivityPhase } from '../store/agentActivity';
 import type { PendingApproval } from '../lib/engine/approvals';
@@ -241,6 +243,13 @@ export default function AgentManager({
   const activities = useAgentActivityStore((s) => s.activities);
   const wsRoot = useWorkspaceStore((s) => s.root);
   const branch = useGitStore((s) => s.info?.branch ?? null);
+  // C2 — kök bazlı global kilit özeti (aktif oturumdan bağımsız).
+  const writeLocks = useAllWriteLocks();
+  const lock = useMemo(() => {
+    if (writeLocks.length === 0) return null;
+    const summary = summarizeWriteLocks(writeLocks);
+    return summary.held > 0 || summary.waiting > 0 ? summary : null;
+  }, [writeLocks]);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -316,6 +325,18 @@ export default function AgentManager({
           <h1>{t('agentManager.title')}</h1>
           <p>{t('agentManager.sub')}</p>
         </div>
+        {/* C2 — kök bazlı global yazma kilidi: bu ekrandan da görünür. */}
+        {lock ? (
+          <span className="team-bar-lock am-lock" title={t('team.lockHint')}>
+            <Icon name="circle-dot" size="sm" aria-hidden="true" />
+            {lock.held > 0 ? t('team.lockHeld') : t('team.lockWaiting')}
+            {lock.label ? <span className="team-bar-lock-owner">{lock.label}</span> : null}
+            {lock.waiting > 0 ? <span className="team-bar-lock-wait">+ {lock.waiting}</span> : null}
+            {lock.roots.length > 1 ? (
+              <span className="team-bar-lock-wait">· {lock.roots.length}</span>
+            ) : null}
+          </span>
+        ) : null}
         <button type="button" className="btn btn-primary am-new" onClick={onNewAgent}>
           <Icon name="plus" size="sm" aria-hidden="true" />
           {t('agentManager.newAgent')}

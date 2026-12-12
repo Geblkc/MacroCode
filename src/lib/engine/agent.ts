@@ -14,7 +14,7 @@ import {
 } from '../providers/common';
 import type { RetryInfo, TokenUsage } from '../providers/common';
 import type { AgentMode, Message, Model, ModelParams, Provider } from '../../types';
-import { CORE_TOOLS, strArg } from './toolspec';
+import { CORE_TOOLS, TEAM_TOOLS, strArg } from './toolspec';
 import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from './agentModes';
 import type { AgentEvent, ApprovalMode, ToolCall, ToolDefinition, UsageLike } from './types';
 import { decideTool } from './policy';
@@ -35,8 +35,11 @@ import { applyTodoAction, countPlanSteps, deriveTodoState, planStepIds } from '.
 import type { TodoState } from './tools/todo';
 import { runMcpTool } from './mcp/pool';
 import { runSubagent } from './subagent';
+import { executeDelegation, type TeamDeps } from './team';
+import { acquireWriteLock, writeLockScope } from './writeLock';
 import { toolExec } from './tools/shell';
 import { prepareToolOutput, type ToolOutputStore } from './toolOutput';
+import { WRITE_SCOPE_ERROR_CODE, writeScopeViolation } from './writeScope';
 
 /**
  * Adım bütçesi bir araç turuyla tükendiğinde modele verilen kapanış yönergesi.
@@ -108,6 +111,23 @@ export interface AgentDeps {
   extraTools?: ToolDefinition[];
   /** Agent modu: build | plan | ask (araç erişimini ve yönergeleri etkiler). */
   agentMode?: AgentMode;
+  /**
+   * Faz 1: takım delegasyonu. Yalnızca koordinatörde doldurulur; worker'larda
+   * boştur (özyineleme yok). Doluysa modele `delegate` aracı sunulur.
+   */
+  team?: TeamDeps;
+  /** Takım etiketi: mesajları hangi ajanın ürettiğini izlemek için. */
+  agentId?: string;
+  agentName?: string;
+  runId?: string;
+  /** Faz 2: yazma kilidinin bekleyeceği oturum kimliği (UI etiketi için). */
+  sessionId?: string;
+  /**
+   * A2: bu ajanın yazma kapsamı (workspace-göreli yollar). Boş/`undefined` =
+   * kökün tamamı. Kapsam dışı yazma çağrısı `decideTool`'dan sonra, aracın
+   * **çalıştırılmasından önce** reddedilir — onayla da geçmez.
+   */
+  writePaths?: string[];
   /**
    * Modele sunulacak araç setini belirleyen mod (varsayılan: `agentMode`).
    *
@@ -377,6 +397,67 @@ async function runSubagentTool(
 }
 
 /**
+ * Faz 2 — diske/dosya alanına yazan araçlar.
+ *
+ * Aynı çalışma alanında paralel koşan ajanlar (koordinatör + worker'lar,
+ * hatta farklı oturumlar) aynı anda yazmasın diye bu araçlar kök bazlı
+ * çalışma alanı yazma kilidi altında tek sırada çalışır. Okumalar (`read_file`,
+ * `grep`, …) ve yerel sunum araçları (`todo`, `plan`) kilit gerektirmez.
+ */
+export const WRITE_TOOL_NAMES: readonly string[] = [
+  'write_file',
+  'edit_file',
+  'propose_patch',
+  'create_snapshot',
+  'exec',
+];
+
+/** Aracın dosya alanını değiştirip değiştirmediği (kilit kapısı). */
+export function needsWriteLock(name: unknown): boolean {
+  return typeof name === 'string' && WRITE_TOOL_NAMES.includes(name);
+}
+
+/**
+ * Değiştiren bir aracı çalışma alanı yazma kilidi altında koşar.
+ *
+ * `locked: true` çağrıldığında kilit daha önce alınmış sayılır (aramada
+ * iç içe alma = kendi kendini kilitleme olmaması için).
+ */
+async function withWriteLock<T>(
+  deps: AgentDeps,
+  callName: unknown,
+  fn: () => Promise<T>,
+  opts?: { locked?: boolean },
+): Promise<T> {
+  if (opts?.locked || !needsWriteLock(callName)) return fn();
+  const scope = writeLockScope(deps.workspaceRoot);
+  let lease;
+  try {
+    lease = await acquireWriteLock(
+      scope,
+      {
+        agentId: deps.agentId?.trim() || 'lead',
+        ...(deps.agentName ? { agentName: deps.agentName } : {}),
+        ...(deps.sessionId ? { sessionId: deps.sessionId } : {}),
+      },
+      { signal: deps.signal },
+    );
+  } catch (error) {
+    // Kilit zaman aşımı/iptali modele anlaşılır bir sonuç olarak döner;
+    // aksi halde çağrı sessizce "unknown tool error"a karışırdı.
+    if (error instanceof Error && /^WriteLock/.test(error.name)) {
+      throw new Error(`[write lock] ${error.message}`);
+    }
+    throw error;
+  }
+  try {
+    return await fn();
+  } finally {
+    lease.release();
+  }
+}
+
+/**
  * Bir tool çağrısını çalıştırır (alt-agent meta-aracı dahil).
  * `runToolImpl` (test enjeksiyonu) normal araçlar için kullanılır.
  */
@@ -385,17 +466,25 @@ async function executeTool(
   mode: ApprovalMode,
   call: ToolCall,
   msgs: AgentHistoryItem[],
+  opts?: { locked?: boolean },
 ): Promise<string> {
+  if (call.name === 'delegate') {
+    if (!deps.team) return 'delegate: no teammates are configured for this session';
+    return executeDelegation(deps.team, call.args, msgs, deps.signal);
+  }
   if (call.name === 'subagent') {
     return runSubagentTool(deps, call, msgs);
   }
-  if (deps.runToolImpl) return deps.runToolImpl(call);
-  return defaultRunTool(deps.workspaceRoot, mode, call, msgs, {
-    extraAllow: deps.extraAllow,
-    maxTimeoutMs: deps.execTimeoutMs,
-    ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
-    onStream: (stream, data) => deps.onEvent({ k: 'tool_stream', id: call.id, stream, data }),
-  });
+  const run = () => {
+    if (deps.runToolImpl) return deps.runToolImpl(call);
+    return defaultRunTool(deps.workspaceRoot, mode, call, msgs, {
+      extraAllow: deps.extraAllow,
+      maxTimeoutMs: deps.execTimeoutMs,
+      ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
+      onStream: (stream, data) => deps.onEvent({ k: 'tool_stream', id: call.id, stream, data }),
+    });
+  };
+  return withWriteLock(deps, call.name, run, opts);
 }
 
 // ── Faz 1 G2: duraklatılabilir agent döngüsü (K2 reddet+devam) ─────────────
@@ -470,7 +559,9 @@ async function streamOneTurn(
   // G6: 429/5xx + ağ hatalarında retry (400/401/abort retry etmez).
   let tools: ToolDefinition[] | undefined;
   if (opts?.tools !== false) {
-    const rawTools = deps.extraTools?.length ? [...CORE_TOOLS, ...deps.extraTools] : CORE_TOOLS;
+    // Faz 1: takım tanımlıysa `delegate` aracı çekirdek sete eklenir. Worker
+    // run'larında `deps.team` boştur → özyineleme ve gereksiz şema maliyeti yok.
+    const rawTools = [...CORE_TOOLS, ...(deps.team ? TEAM_TOOLS : []), ...(deps.extraTools ?? [])];
     tools = filterToolsForMode(rawTools, deps.toolsMode ?? deps.agentMode ?? 'build');
   }
   const runStream = () => {
@@ -943,6 +1034,20 @@ export function createAgentRun(
           audit(deps, call, 'denied', out);
           continue;
         }
+        // A2: worker yazma kapsamı — politikadan sonra, onaydan ÖNCE.
+        // Kapsam dışı çağrı onay kartına bile düşmez (worker onay isteyemez;
+        // koordinatörün kapsam kararı kullanıcıya sorulmaz).
+        const scopeDenied = writeScopeViolation(
+          deps.writePaths,
+          call.name,
+          call.args as Record<string, unknown>,
+        );
+        if (scopeDenied) {
+          const out = `[tool error]\ncode=${WRITE_SCOPE_ERROR_CODE}\nreason=${boundedErrorDetail(scopeDenied)}`;
+          await emitToolResult(call, false, out);
+          audit(deps, call, 'denied', out);
+          continue;
+        }
         const needsApproval = decision.allowed && !decision.autoApproved;
         if (needsApproval) {
           // Patch ise önizleme üret (salt-okuma) ama msgs'e yazma — UI extras'ta gösterilir.
@@ -993,17 +1098,20 @@ export function createAgentRun(
           // `edit_file` yalnızca *pending patch* üretir; asıl yazma `applyPendingPatch`
           // ile olur ve o yol **sadece onay akışında** çalışırdı → dosya hiç
           // değişmiyordu, agent "yazdım" diyordu. Üretilen patch burada uygulanır.
-          const beforePatches = new Set(listPending().map((p) => p.id));
-          const out = await executeTool(deps, mode, call, msgs);
-          let result = out;
-          if (call.name === 'propose_patch' || call.name === 'edit_file') {
-            const created = listPending().find((p) => !beforePatches.has(p.id));
-            if (created) {
-              const applied = await applyPendingPatch(deps.workspaceRoot, created.id);
-              result = `${out}\n${applied}`;
+          const out = await withWriteLock(deps, call.name, async () => {
+            const beforePatches = new Set(listPending().map((p) => p.id));
+            const toolOut = await executeTool(deps, mode, call, msgs, { locked: true });
+            let result = toolOut;
+            if (call.name === 'propose_patch' || call.name === 'edit_file') {
+              const created = listPending().find((p) => !beforePatches.has(p.id));
+              if (created) {
+                const applied = await applyPendingPatch(deps.workspaceRoot, created.id);
+                result = `${toolOut}\n${applied}`;
+              }
             }
-          }
-          const clipped = await emitToolResult(call, true, result);
+            return result;
+          });
+          const clipped = await emitToolResult(call, true, out);
           audit(deps, call, 'allowed-auto', clipped);
         } catch (e) {
           const out = await emitToolResult(call, false, e instanceof Error ? e.message : String(e));
@@ -1082,6 +1190,22 @@ export function createAgentRun(
           audit(deps, entry.call, 'denied', out);
           continue;
         }
+        // A2: onay anında yazma kapsamı yeniden doğrulanır. Onay kartı eski
+        // bir kapsamla (ya da restart öncesi) doğmuş olabilir; kullanıcı
+        // onaylasa bile kapsam dışı çağrı çalışmaz.
+        if (!entry.loopGuard) {
+          const scopeDenied = writeScopeViolation(
+            deps.writePaths,
+            entry.call.name,
+            entry.call.args as Record<string, unknown>,
+          );
+          if (scopeDenied) {
+            const out = `[tool error]\ncode=${WRITE_SCOPE_ERROR_CODE}\nreason=${boundedErrorDetail(scopeDenied)}`;
+            await emitToolResult(entry.call, false, out);
+            audit(deps, entry.call, 'denied', out);
+            continue;
+          }
+        }
         try {
           if (entry.loopGuard) {
             // Kullanıcı tekrar eden döngüye devam demiş: aracı ÇALIŞTIRMA.
@@ -1107,34 +1231,36 @@ export function createAgentRun(
             // "pre-view + /apply" önizleme metnini başarı gibi vermek
             // YALANCI başarıydı (dosya yazılmamıştı). Bu turda üretilen yeni
             // bekleyen yama hemen uygulanır (onay zaten alındı).
-            const before = new Set(listPending().map((p) => p.id));
-            const out0 = await (deps.runToolImpl
-              ? deps.runToolImpl(entry.call)
-              : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
-                  approved: true,
-                  extraAllow: deps.extraAllow,
-                  ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
-                }));
-            const created = listPending().find((p) => !before.has(p.id));
-            let result = out0;
-            if (created) {
-              result = `${out0}\n${await applyPendingPatch(deps.workspaceRoot, created.id)}`;
-            }
+            const result = await withWriteLock(deps, entry.call.name, async () => {
+              const before = new Set(listPending().map((p) => p.id));
+              const out0 = await (deps.runToolImpl
+                ? deps.runToolImpl(entry.call)
+                : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
+                    approved: true,
+                    extraAllow: deps.extraAllow,
+                    ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
+                  }));
+              const created = listPending().find((p) => !before.has(p.id));
+              if (!created) return out0;
+              return `${out0}\n${await applyPendingPatch(deps.workspaceRoot, created.id)}`;
+            });
             const clipped0 = await emitToolResult(entry.call, true, result);
             audit(deps, entry.call, 'approved', clipped0);
           } else {
             // Y2 (Faz 3): exec yalnızca buradan (resolve) çalışır — `approved: true`
             // başka hiçbir çağrı noktasına geçmez.
-            const out = await (deps.runToolImpl
-              ? deps.runToolImpl(entry.call)
-              : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
-                  approved: true,
-                  extraAllow: deps.extraAllow,
-                  maxTimeoutMs: deps.execTimeoutMs,
-                  ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
-                  onStream: (stream, data) =>
-                    deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),
-                }));
+            const out = await withWriteLock(deps, entry.call.name, async () =>
+              deps.runToolImpl
+                ? deps.runToolImpl(entry.call)
+                : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
+                    approved: true,
+                    extraAllow: deps.extraAllow,
+                    maxTimeoutMs: deps.execTimeoutMs,
+                    ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
+                    onStream: (stream, data) =>
+                      deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),
+                  }),
+            );
             const clipped = await emitToolResult(entry.call, true, out);
             audit(deps, entry.call, 'approved', clipped);
           }

@@ -10,6 +10,14 @@ import {
 import { sessionCost, formatCost } from './pricing';
 import { canChangeAgentMode, isValidAgentMode, normalizeAgentMode } from './engine/agentModes';
 import { normalizeScope } from './workspaceScope';
+import {
+  buildProfileFromAdd,
+  canAddProfile,
+  delegatePrompt,
+  describeTeam,
+  parseTeamCommand,
+  removeProfileFromTeam,
+} from './teamCommand';
 import { redact } from './logger';
 import { t, type TranslationKey } from './i18n/core';
 import type {
@@ -61,6 +69,14 @@ export interface CommandContext {
    * Verilmezse tüm sağlayıcılar görünür sayılır.
    */
   providerHasKey?: (p: Provider) => boolean;
+  /**
+   * C1 — oturumun takım tanımı (`/team`). `undefined` = takım yok.
+   */
+  team?: () => import('../types').TeamSpec | undefined;
+  /** C1 — takımı yazar (`null` = takımı kaldır). */
+  setTeam?: (team: import('../types').TeamSpec | null) => void;
+  /** C1 — model kimliğinden sağlayıcı çözer (bilinmiyorsa `null`). */
+  providerForModel?: (modelId: string) => Provider | null;
 }
 
 export interface CommandResult {
@@ -70,6 +86,11 @@ export interface CommandResult {
   exportText?: string;
   exportFilename?: string;
   exportMime?: string;
+  /**
+   * C1 — komut bir agent istemine dönüşüyorsa (`/team delegate …`) buraya
+   * yazılır; App bunu normal mesaj gibi gönderir. Satır olarak basılmaz.
+   */
+  sendText?: string;
 }
 
 const VALID_PROVIDERS: Provider[] = [...PROVIDER_IDS];
@@ -161,6 +182,12 @@ export const COMMAND_SPECS: CommandSpec[] = [
   { name: 'build', group: 'agent', descKey: 'commands.desc.build' },
   { name: 'plan', group: 'agent', descKey: 'commands.desc.plan' },
   { name: 'ask', group: 'agent', descKey: 'commands.desc.ask' },
+  {
+    name: 'team',
+    group: 'agent',
+    args: '[add|remove|clear|delegate]',
+    descKey: 'commands.desc.team',
+  },
   { name: 'log', group: 'diag', args: '[n]', descKey: 'commands.desc.log' },
   { name: 'audit', group: 'diag', args: '[n]', descKey: 'commands.desc.audit' },
   { name: 'perf', group: 'diag', args: '[on|off|reset]', descKey: 'commands.desc.perf' },
@@ -709,6 +736,103 @@ export function handleSlashCommand(raw: string, ctx: CommandContext): CommandRes
         handled: true,
         lines: [
           { type: 'sys', content: t('commands.modeSet', { mode: agentModeLabel(parsed.mode) }) },
+        ],
+      };
+    }
+
+    // C1 — takım yönetimi. Komut katmanı saf kalır: takım okuma/yazma
+    // `CommandContext` üzerinden enjekte edilir.
+    case '/team': {
+      const parsed = parseTeamCommand(arg);
+      if (parsed.kind === 'invalid') {
+        const key =
+          parsed.reason === 'missingModel'
+            ? 'commands.team.missingModel'
+            : parsed.reason === 'missingId'
+              ? 'commands.team.missingId'
+              : parsed.reason === 'missingTask'
+                ? 'commands.team.missingTask'
+                : 'commands.team.usage';
+        return { handled: true, lines: [{ type: 'err', content: t(key) }] };
+      }
+      if (parsed.kind === 'list') {
+        const lines = describeTeam(ctx.team?.());
+        if (lines.length === 0) {
+          return { handled: true, lines: [{ type: 'sys', content: t('commands.team.empty') }] };
+        }
+        return {
+          handled: true,
+          lines: [
+            { type: 'sys', content: t('commands.team.header', { count: lines.length }) },
+            ...lines.map((content) => ({ type: 'sys' as const, content })),
+          ],
+        };
+      }
+      if (!ctx.setTeam) {
+        return { handled: true, lines: [{ type: 'err', content: t('commands.teamUnavailable') }] };
+      }
+      if (parsed.kind === 'clear') {
+        ctx.setTeam(null);
+        return { handled: true, lines: [{ type: 'sys', content: t('commands.team.cleared') }] };
+      }
+      if (parsed.kind === 'remove') {
+        const current = ctx.team?.();
+        const next = removeProfileFromTeam(current, parsed.id);
+        if (next === null && (current?.profiles.length ?? 0) === 0) {
+          return { handled: true, lines: [{ type: 'err', content: t('commands.team.empty') }] };
+        }
+        if (next && next.profiles.length === (current?.profiles.length ?? 0)) {
+          return {
+            handled: true,
+            lines: [{ type: 'err', content: t('commands.team.notFound', { id: parsed.id }) }],
+          };
+        }
+        ctx.setTeam(next);
+        return {
+          handled: true,
+          lines: [{ type: 'sys', content: t('commands.team.removed', { id: parsed.id }) }],
+        };
+      }
+      if (parsed.kind === 'delegate') {
+        // Delegasyonu komut başlatmaz: agent döngüsü `delegate` aracını
+        // kullanır (onay/kilit/rapor yolları normal akıştan geçer).
+        const session = ctx.getSession();
+        if (!session) {
+          return { handled: true, lines: [{ type: 'err', content: t('commands.noSession') }] };
+        }
+        return {
+          handled: true,
+          lines: [],
+          sendText: delegatePrompt(parsed.task),
+        };
+      }
+      const current = ctx.team?.();
+      if (!canAddProfile(current)) {
+        return { handled: true, lines: [{ type: 'err', content: t('commands.team.full') }] };
+      }
+      const provider =
+        ctx.providerForModel?.(parsed.model) ?? (ctx.provider() as Provider | undefined);
+      if (!provider) {
+        return {
+          handled: true,
+          lines: [
+            { type: 'err', content: t('commands.team.unknownModel', { model: parsed.model }) },
+          ],
+        };
+      }
+      const profile = buildProfileFromAdd(parsed, provider, current?.profiles ?? []);
+      ctx.setTeam({ profiles: [...(current?.profiles ?? []), profile] });
+      return {
+        handled: true,
+        lines: [
+          {
+            type: 'sys',
+            content: t(profile.write ? 'commands.team.addedWrite' : 'commands.team.added', {
+              id: profile.id,
+              provider: profile.provider,
+              model: profile.model,
+            }),
+          },
         ],
       };
     }

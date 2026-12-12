@@ -13,6 +13,7 @@ import { parseCustomAllowList } from '../lib/engine/policy';
 import { supportsTools } from '../lib/engine/providers';
 import { createId, useSessionStore } from '../store/session';
 import { useAgentActivityStore, type AgentActivityPatch } from '../store/agentActivity';
+import { useTeamActivityStore } from '../store/teamActivity';
 import { useSettingsStore } from '../store/settings';
 import { deriveApprovalMode, useWorkspaceStore } from '../store/workspace';
 import { labelOfRoot } from '../lib/workspace';
@@ -34,9 +35,25 @@ import { mcpBudgetNotice } from '../lib/mcpToolNotice';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { useT } from '../lib/i18n';
 import { t } from '../lib/i18n/core';
-import type { AgentMode, Provider, ToolEvent } from '../types';
+import type { AgentMode, AgentProfile, Provider, ToolEvent } from '../types';
 import { isBlankAssistantMessage } from '../lib/message';
 import { getModePrompt, normalizeAgentMode, resolveRestoreMode } from '../lib/engine/agentModes';
+import {
+  buildWorkerSystemPrompt,
+  normalizeTeamSpec,
+  workerApprovalNotice,
+  teamRosterPrompt,
+  workerBlockedTools,
+  workerToolsMode,
+  type TeamWorkerRequest,
+  type TeamWorkerResult,
+} from '../lib/engine/team';
+import { cancelWriteLocksForSession, resetWriteLocks } from '../lib/engine/writeLock';
+import {
+  buildSubagentContext,
+  capSubagentResult,
+  subagentContextBudget,
+} from '../lib/engine/subagentContext';
 import { previewArgs, toolTarget } from '../lib/engine/toolPreview';
 import { normalizeOutput, stripAnsi } from '../lib/toolOutputDisplay';
 import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
@@ -64,6 +81,34 @@ interface ActiveAgentRun {
 }
 
 const activeRuns = new Map<string, ActiveAgentRun>();
+
+/**
+ * Faz 1 — takım worker'larının iptal denetleyicileri (runId → controller).
+ *
+ * Worker'lar üst run'ın içinde ama kendi `assistantId`/`runId`'leriyle yaşar;
+ * kullanıcı tek bir worker'ı TeamBar'dan durdurabilsin diye ayrı tutulur.
+ */
+const teamAbortControllers = new Map<string, AbortController>();
+
+/** Tek bir worker'ı iptal eder (TeamBar). */
+export function abortTeamRun(runId: string): void {
+  teamAbortControllers.get(runId)?.abort();
+}
+
+/** Bir oturumun çalışan tüm worker'larını iptal eder. */
+export function abortTeamRunsForSession(sessionId: string): void {
+  const runs = useTeamActivityStore.getState().runs;
+  for (const [runId, ctrl] of teamAbortControllers) {
+    if (runs[runId]?.sessionId === sessionId) ctrl.abort();
+  }
+  useTeamActivityStore.getState().endForSession(sessionId, 'aborted');
+}
+
+/** Tüm worker'ları iptal eder (toplu durdurma). */
+export function abortAllTeamRuns(): void {
+  for (const ctrl of teamAbortControllers.values()) ctrl.abort();
+  useTeamActivityStore.getState().endAll();
+}
 
 /**
  * Faz 1: oturum başına aktif delta tamponunun flush kancası. `resolvePending`
@@ -170,8 +215,17 @@ export function makeRunEventHandler(opts: {
     runId: string;
     update: (patch: AgentActivityPatch) => void;
   };
+  /** Faz 1: mesajları bir worker'a etiketle (takım çalışması). */
+  agentId?: string;
+  agentName?: string;
+  runId?: string;
 }): RunEventHandler {
   const { sessionId, assistantId, provider, model, callNames, emit, activity } = opts;
+  const agentTag = {
+    ...(opts.agentId ? { agentId: opts.agentId } : {}),
+    ...(opts.agentName ? { agentName: opts.agentName } : {}),
+    ...(opts.runId ? { runId: opts.runId } : {}),
+  };
   const updateActivity = activity?.update;
   const store = useSessionStore.getState;
   /** P0.2: exec canlı çıktısı çağrı id'si başına birikir. */
@@ -197,6 +251,7 @@ export function makeRunEventHandler(opts: {
       timestamp: Date.now(),
       model,
       provider,
+      ...agentTag,
     });
     createdIds.push(id);
     targetId = id;
@@ -339,6 +394,8 @@ export function makeRunEventHandler(opts: {
             provider,
             model,
             ...(project ? { project } : {}),
+            // C4: worker usage'ı kendi ajan kimliğiyle yazılır (lead = 'lead').
+            agentId: opts.agentId ?? 'lead',
             inputTokens: e.usage.input ?? 0,
             outputTokens: e.usage.output ?? 0,
             reasoningTokens: e.usage.reasoning ?? 0,
@@ -437,6 +494,7 @@ export function makeRunEventHandler(opts: {
               toolCallId: e.id,
               ...(toolName ? { toolName } : {}),
               isError: !e.ok,
+              ...agentTag,
             },
           ]);
         } catch {
@@ -539,6 +597,15 @@ export function useAgent() {
   const abort = useCallback((sessionId?: string) => {
     const activityStore = useAgentActivityStore.getState();
     const sessionStore = useSessionStore.getState();
+    // Faz 1: takım worker'ları da aynı iptalden etkilenir. Üst run'ın sinyali
+    // zaten worker'lara bağlıdır; burada ayrıca UI durumu kapatılır.
+    if (sessionId != null) abortTeamRunsForSession(sessionId);
+    else abortAllTeamRuns();
+    // Faz 2: yazma kilidi. Tek oturum durdurulurken o oturumun sahipliğindeki
+    // ve bekleyen kilitleri düşer; aynı kökte çalışan diğer oturumlar korunur
+    // (global temizlik yalnız toplu durdurmada/çıkışta).
+    if (sessionId != null) cancelWriteLocksForSession(sessionId);
+    else resetWriteLocks();
     const targets =
       sessionId != null
         ? [sessionId]
@@ -583,6 +650,8 @@ export function useAgent() {
       // Bu, restore sonrası aynı oturumda iki run'ın birbirinin durumunu
       // ezip aktivite `runId` eşleşmesini bozmasını engeller.
       if (activeRuns.has(sessionId)) return null;
+      // Faz 1: önceki turdan kalan tamamlanmış worker rozetlerini temizle.
+      useTeamActivityStore.getState().pruneFinished(sessionId);
       const store = useSessionStore.getState;
       const settings = useSettingsStore.getState();
       const ws = useWorkspaceStore.getState();
@@ -636,6 +705,10 @@ export function useAgent() {
         timestamp: now,
         model,
         provider: providerName,
+        // Faz 1: koordinatör mesajları da etiketlenir; worker mesajlarından
+        // ayırt edilebilsin (turn gruplama agentId değişiminde bölünür).
+        agentId: 'lead',
+        runId,
       });
 
       // Faz 7: compaction hafızası varsa geçmiş = "özet + o özetten sonraki mesajlar".
@@ -661,6 +734,8 @@ export function useAgent() {
         callNames,
         emit,
         activity: { runId, update: updateActivity },
+        agentId: 'lead',
+        runId,
       });
       registerRunHandler(sessionId, handler);
       /**
@@ -806,6 +881,215 @@ export function useAgent() {
           }
           onRetry?.(info);
         };
+        // ── Faz 1: takım worker'ları ─────────────────────────────────────
+        // Profiller oturumdan gelir; agent başına farklı provider/model.
+        // Worker'lar üst run'ın tool çağrısı içinde paralel çalışır ve kendi
+        // assistant mesajlarına (`agentId` etiketli) yazar.
+        const teamSpec = normalizeTeamSpec(session.team);
+        const teamProfiles = teamSpec?.profiles ?? [];
+        const baseWorkerPrompt = session.systemPrompt || settings.systemPrompt || '';
+        const workerMaxSteps = settings.agentMaxSteps > 0 ? Math.min(settings.agentMaxSteps, 6) : 6;
+
+        const runTeamWorker = async (req: TeamWorkerRequest): Promise<TeamWorkerResult> => {
+          const profile: AgentProfile = req.profile;
+          const workerRunId = createId();
+          const assistantId = createId();
+          const teamStore = useTeamActivityStore.getState;
+          const ctrl = new AbortController();
+          const abortFromParent = () => ctrl.abort();
+          if (req.signal) {
+            if (req.signal.aborted) ctrl.abort();
+            else req.signal.addEventListener('abort', abortFromParent, { once: true });
+          }
+          teamAbortControllers.set(workerRunId, ctrl);
+          teamStore().begin({
+            runId: workerRunId,
+            sessionId,
+            agentId: profile.id,
+            agentName: profile.name,
+            provider: profile.provider,
+            model: profile.model,
+            assistantId,
+          });
+          const workerKey = apiKeyFor(profile.provider, settings.apiKeys);
+          const fail = (message: string): TeamWorkerResult => {
+            teamStore().end(workerRunId, 'error', message);
+            teamAbortControllers.delete(workerRunId);
+            if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
+            return { text: '', steps: 0, error: message };
+          };
+          if (providerNeedsKey(profile.provider) && !workerKey.trim()) {
+            return fail(t('agent.errNoApiKey'));
+          }
+          if (!supportsTools(profile.provider, profile.model, settings.customModels)) {
+            return fail(
+              t('agent.errNoTools', {
+                provider: profile.provider,
+                model: profile.model,
+                providers: PROVIDER_IDS.join('|'),
+              }),
+            );
+          }
+          // Faz 2: yazma yetkisi **yalnızca** `auto-edit` modunda çalışır.
+          // Yazma araçları diğer tüm onay modlarında kullanıcı onayı ister;
+          // worker onay isteyemediği için (üst run'ın içinde koşar) yazma
+          // kapasitesi bu koşul sağlanmadan açılmaz.
+          const writable = profile.write === true && profile.mode === 'build';
+          if (writable && ws.approvalMode !== 'auto-edit') {
+            return fail(t('team.writeNeedsAutoEdit'));
+          }
+          const workerMode = workerToolsMode(profile);
+          // Worker'ın kendi assistant mesajı (metin buraya akar).
+          store().addMessage(sessionId, {
+            id: assistantId,
+            role: 'assistant',
+            content: '',
+            timestamp: Date.now(),
+            model: profile.model,
+            provider: profile.provider,
+            agentId: profile.id,
+            agentName: profile.name,
+            runId: workerRunId,
+          });
+          const workerCallNames = new Map<string, string>();
+          const workerEmit = (line: AgentToolLine) => {
+            // Worker araç satırları ana zaman çizelgesine ajan etiketiyle düşer.
+            onToolLine?.({ ...line, content: `[${profile.name}] ${line.content}` });
+          };
+          const workerHandler = makeRunEventHandler({
+            sessionId,
+            assistantId,
+            provider: profile.provider,
+            model: profile.model,
+            callNames: workerCallNames,
+            emit: workerEmit,
+            agentId: profile.id,
+            agentName: profile.name,
+            runId: workerRunId,
+          });
+          const updateWorker = (patch: {
+            phase?: 'preparing' | 'thinking' | 'writing' | 'tool' | 'finalizing';
+            tool?: { id: string; name: string; target?: string } | null;
+            steps?: number;
+            assistantId?: string;
+          }) => teamStore().update(workerRunId, patch);
+          try {
+            // Worker kendi bütçesine göre kırpılmış geçmişle başlar.
+            const budget = subagentContextBudget(profile.model, settings.customModels);
+            const ctx = buildSubagentContext(req.history, budget);
+            const workerSystemPrompt = [
+              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files),
+              projectBlock,
+              `[workspace:${ws.label || ws.root}]`,
+            ]
+              .filter(Boolean)
+              .join('\n')
+              .trim();
+            const workerRun = createAgentRun(
+              [...ctx.history, { role: 'user', content: req.task }],
+              {
+                provider: profile.provider,
+                apiKey: workerKey,
+                model: profile.model,
+                agentName: profile.name,
+                runId: workerRunId,
+                agentMode: workerMode,
+                toolsMode: workerMode,
+                // Faz 1: okuma worker'ı yazamaz/çalıştıramaz, alt-agent açamaz.
+                // Faz 2: yazabilen worker yazma araçlarını alır; özyineleme
+                // (`subagent`/`delegate`), planlama ve MCP yine kapalı.
+                disallowTools: workerBlockedTools(writable),
+                // Faz 2: kilit beklerken kuyruk adilli olsun (lead karışmasın).
+                agentId: profile.id,
+                sessionId,
+                // A2: worker'ın yazma kapsamı (boşsa kökün tamamı).
+                ...(profile.writePaths?.length ? { writePaths: profile.writePaths } : {}),
+                maxSteps: workerMaxSteps,
+                systemPrompt: workerSystemPrompt || undefined,
+                workspaceRoot: ws.root,
+                approvalMode: ws.approvalMode,
+                signal: ctrl.signal,
+                params: settings.modelParams[profile.model],
+                registry: resolveModels(settings.customModels),
+                extraAllow: parseCustomAllowList(settings.customAllowList),
+                execTimeoutMs: settings.execTimeoutMs,
+                ...(settings.auditEnabled ? { auditSessionId: sessionId } : {}),
+                onEvent: (e) => {
+                  workerHandler(e);
+                  // Handler araç sonuçları arasına girince yeni hedef açabilir;
+                  // Terminal'in akış göstergesi doğru mesajı işaret etsin.
+                  if (workerHandler.targetId() !== assistantId) {
+                    updateWorker({ assistantId: workerHandler.targetId() });
+                  }
+                  if (e.k === 'turn_start') updateWorker({ phase: 'thinking' });
+                  else if (e.k === 'text') updateWorker({ phase: 'writing' });
+                  else if (e.k === 'tool_call') {
+                    updateWorker({
+                      phase: 'tool',
+                      tool: {
+                        id: String(e.call.id),
+                        name: String(e.call.name),
+                        target: toolTarget(
+                          String(e.call.name),
+                          e.call.args as Record<string, unknown>,
+                        ),
+                      },
+                    });
+                  } else if (e.k === 'tool_result') {
+                    updateWorker({ phase: 'finalizing', tool: null });
+                  } else if (e.k === 'done') {
+                    updateWorker({ phase: 'finalizing' });
+                  }
+                },
+                onAttemptStart: () => workerHandler.snapshot(),
+                onAttemptRollback: (snap) => workerHandler.rollback(snap as RunAttemptSnapshot),
+              },
+            );
+            const result = await workerRun.step();
+            workerHandler.flush();
+            if (result.kind === 'needs-approval') {
+              // B1 (daraltma): worker onay isteyemez. `exec` worker araç
+              // setinden çıkarıldığı için bu yol artık yalnız `create_snapshot`
+              // gibi artık araçlarda tetiklenir. Mesaj eyleme dönük: hangi
+              // ajan, hangi araç ve koordinatörün ne yapması gerektiği yazılır.
+              const names = result.pending.map((c) => String(c.name));
+              const message = workerApprovalNotice(profile.name, names);
+              teamStore().end(workerRunId, 'error', message);
+              return { text: '', steps: 0, error: message };
+            }
+            cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
+            const capped = capSubagentResult(result.text);
+            updateWorker({ steps: result.steps });
+            teamStore().end(workerRunId, 'done');
+            return { text: capped.text, steps: result.steps };
+          } catch (err) {
+            workerHandler.flush();
+            cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
+            if (ctrl.signal.aborted) {
+              teamStore().end(workerRunId, 'aborted');
+              return { text: '', steps: 0, error: 'cancelled' };
+            }
+            logError('agent.team.worker.error', {
+              agent: profile.id,
+              provider: profile.provider,
+              model: profile.model,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            const message = formatProviderError(err) ?? t('team.workerError');
+            teamStore().end(workerRunId, 'error', message);
+            return { text: '', steps: 0, error: message };
+          } finally {
+            workerHandler.flush();
+            teamAbortControllers.delete(workerRunId);
+            if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
+          }
+        };
+
+        const teamDeps =
+          teamProfiles.length > 0
+            ? { profiles: teamProfiles, runWorker: runTeamWorker }
+            : undefined;
+        const roster = teamRosterPrompt(teamProfiles);
         const run = createAgentRun(historyWithUser, {
           provider: providerName,
           apiKey,
@@ -822,6 +1106,8 @@ export function useAgent() {
               // Faz 12: yalnızca mesajda `@isim` ile çağrılan skill'ler —
               // eskiden tümü eklenirdi (token maliyeti + kontrolsüzlük).
               skillsPrompt(skillTokens(text)),
+              // Faz 1: takım listesi + delegasyon talimatı.
+              roster,
               // Faz 9: proje haritası + anahtar dosyalar + kalıcı notlar.
               projectBlock,
               `[workspace:${ws.label || ws.root}]${todoBlock}`,
@@ -829,6 +1115,12 @@ export function useAgent() {
               .filter(Boolean)
               .join('\n')
               .trim() || undefined,
+          // Faz 1: takım tanımlıysa `delegate` aracı sunulur.
+          ...(teamDeps ? { team: teamDeps } : {}),
+          agentId: 'lead',
+          runId,
+          // Faz 2: yazma kilidi sahibi/kuyruk etiketi + oturum bazlı iptal.
+          sessionId,
           workspaceRoot: ws.root,
           approvalMode: ws.approvalMode,
           signal: ctrl.signal,
@@ -901,6 +1193,9 @@ export function useAgent() {
                 call,
                 createdAt: Date.now(),
                 runState,
+                // B2: onayı isteyen ajan + run (restart sonrası etiket korunur).
+                agentId: 'lead',
+                runId,
               });
             } catch (error) {
               // Kalıcı onay kuyruğu agent'ın durmasını gerektirmez.
@@ -1110,6 +1405,9 @@ export function useAgent() {
                 call,
                 createdAt: prev?.createdAt ?? Date.now(),
                 runState,
+                // B2: önceki etiketi koru (yoksa lead + bu run).
+                agentId: prev?.agentId ?? 'lead',
+                runId: prev?.runId ?? activityRunId,
               });
             } catch (error) {
               // DB kilidi onay kartının çalışmasını engellememeli.
@@ -1283,6 +1581,8 @@ export function useAgent() {
           callNames,
           emit: (line) => onNoticeFor?.(a.sessionId, line.content),
           activity: { runId, update: updateActivity },
+          agentId: 'lead',
+          runId,
         });
         registerRunHandler(a.sessionId, restoredHandler);
         const run = createAgentRun(

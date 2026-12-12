@@ -1,4 +1,4 @@
-import type { Session } from '../types';
+import type { Session, UsageEvent } from '../types';
 import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
 import { normalizeScope } from './workspaceScope';
@@ -11,12 +11,12 @@ export const DB_URL = 'sqlite:sessions.db';
 export const SESSIONS_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, data TEXT NOT NULL);';
 export const PENDING_APPROVALS_TABLE_SQL =
-  'CREATE TABLE IF NOT EXISTS pending_approvals (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, call_data TEXT NOT NULL, run_state TEXT, created_at INTEGER NOT NULL);';
+  'CREATE TABLE IF NOT EXISTS pending_approvals (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, call_data TEXT NOT NULL, run_state TEXT, created_at INTEGER NOT NULL, agent_id TEXT, run_id TEXT);';
 export const AUDIT_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, session_id TEXT NOT NULL, tool TEXT NOT NULL, args_preview TEXT NOT NULL, decision TEXT NOT NULL, result TEXT NOT NULL);';
 
 export const USAGE_TABLE_SQL =
-  "CREATE TABLE IF NOT EXISTS usage_events (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, session_id TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, project TEXT, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, reasoning_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0, latency_ms INTEGER NOT NULL DEFAULT 0, ttft_ms INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ok', cost_usd REAL NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 0, tool_name TEXT, tool_ms INTEGER NOT NULL DEFAULT 0);";
+  "CREATE TABLE IF NOT EXISTS usage_events (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, session_id TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, project TEXT, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, reasoning_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0, latency_ms INTEGER NOT NULL DEFAULT 0, ttft_ms INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'ok', cost_usd REAL NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 0, tool_name TEXT, tool_ms INTEGER NOT NULL DEFAULT 0, agent_id TEXT);";
 
 const META_ID = '__meta__';
 
@@ -158,6 +158,25 @@ async function openDb(provided?: SqlDatabase): Promise<SqlDatabase | null> {
         // (kolon zaten var) yok sayılır.
         try {
           await db.execute('ALTER TABLE usage_events ADD COLUMN project TEXT');
+        } catch {
+          // Kolon zaten mevcut.
+        }
+        // C4: ajan bazlı kullanım kırılımı için `agent_id` kolonu. Mevcut
+        // kurulumlarda kolon yoksa eklenir (hata = kolon zaten var).
+        try {
+          await db.execute('ALTER TABLE usage_events ADD COLUMN agent_id TEXT');
+        } catch {
+          // Kolon zaten mevcut.
+        }
+        // B2: kalıcı onay kuyruğunda ajan/run etiketi (restart sonrası
+        // "hangi worker'ın onayı" bilgisi kaybolmasın).
+        try {
+          await db.execute('ALTER TABLE pending_approvals ADD COLUMN agent_id TEXT');
+        } catch {
+          // Kolon zaten mevcut.
+        }
+        try {
+          await db.execute('ALTER TABLE pending_approvals ADD COLUMN run_id TEXT');
         } catch {
           // Kolon zaten mevcut.
         }
@@ -420,27 +439,12 @@ export interface AuditRow extends AuditEntry {
 
 export type UsageStatus = 'ok' | 'error' | 'rate_limited' | 'timeout' | 'cancelled';
 
-export interface UsageEvent {
-  id: string;
-  ts: number;
-  sessionId: string;
-  provider: string;
-  model: string;
-  project?: string;
-  inputTokens: number;
-  outputTokens: number;
-  reasoningTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  latencyMs: number;
-  ttftMs: number;
-  status: UsageStatus;
-  costUsd: number;
-  estimated: number;
-  toolName?: string;
-  toolMs: number;
-}
-
+/**
+ * Kullanım olayı — **tek kaynak** `types/index.ts`. (Burada ikinci bir kopya
+ * tutuluyordu; `agentId` alanı eklenirken ikisi ayrıştı ve SELECT eşlemesi
+ * derlenmedi. Artık paylaşılan tip yeniden dışa aktarılır.)
+ */
+export type { UsageEvent } from '../types';
 /** Ateşle-bırak yazım (akışı durdurmaz; hata false döner). */
 export async function appendAudit(e: AuditEntry, provided?: SqlDatabase): Promise<boolean> {
   const id = `audit-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -491,6 +495,32 @@ export async function readAuditLog(
   }
 }
 
+/** SQLite satırı → `UsageEvent`. Üç okuma yolu da bu tek eşlemeyi kullanır. */
+function rowToUsageEvent(r: Record<string, unknown>): UsageEvent {
+  return {
+    id: String(r.id),
+    ts: Number(r.ts),
+    sessionId: String(r.session_id),
+    provider: String(r.provider),
+    model: String(r.model),
+    inputTokens: Number(r.input_tokens),
+    outputTokens: Number(r.output_tokens),
+    reasoningTokens: Number(r.reasoning_tokens),
+    cacheReadTokens: Number(r.cache_read_tokens),
+    cacheWriteTokens: Number(r.cache_write_tokens),
+    latencyMs: Number(r.latency_ms),
+    ttftMs: Number(r.ttft_ms),
+    status: String(r.status) as UsageStatus,
+    ...(r.project !== null && r.project !== undefined ? { project: String(r.project) } : {}),
+    costUsd: Number(r.cost_usd),
+    estimated: Number(r.estimated),
+    toolName: String(r.tool_name),
+    toolMs: Number(r.tool_ms),
+    // C4: `agent_id` kolonu eklenmeden önceki kayıtlarda alan yok → `lead`.
+    ...(r.agent_id !== null && r.agent_id !== undefined ? { agentId: String(r.agent_id) } : {}),
+  };
+}
+
 export async function readUsageLog(
   sessionId: string,
   limit = 20,
@@ -500,29 +530,10 @@ export async function readUsageLog(
   if (!db) return [];
   try {
     const rows = await db.select<Array<Record<string, unknown>>>(
-      'SELECT id, ts, session_id, provider, model, project, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ttft_ms, status, cost_usd, estimated, tool_name, tool_ms FROM usage_events WHERE session_id = $1 ORDER BY ts DESC LIMIT $2',
+      'SELECT id, ts, session_id, provider, model, project, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ttft_ms, status, cost_usd, estimated, tool_name, tool_ms, agent_id FROM usage_events WHERE session_id = $1 ORDER BY ts DESC LIMIT $2',
       [sessionId, Math.min(Math.max(limit, 1), 100)],
     );
-    return rows.map((r) => ({
-      id: String(r.id),
-      ts: Number(r.ts),
-      sessionId: String(r.session_id),
-      provider: String(r.provider),
-      model: String(r.model),
-      inputTokens: Number(r.input_tokens),
-      outputTokens: Number(r.output_tokens),
-      reasoningTokens: Number(r.reasoning_tokens),
-      cacheReadTokens: Number(r.cache_read_tokens),
-      cacheWriteTokens: Number(r.cache_write_tokens),
-      latencyMs: Number(r.latency_ms),
-      ttftMs: Number(r.ttft_ms),
-      status: String(r.status) as UsageStatus,
-      ...(r.project !== null && r.project !== undefined ? { project: String(r.project) } : {}),
-      costUsd: Number(r.cost_usd),
-      estimated: Number(r.estimated),
-      toolName: String(r.tool_name),
-      toolMs: Number(r.tool_ms),
-    }));
+    return rows.map(rowToUsageEvent);
   } catch (e) {
     lastDbError = e instanceof Error ? e.message : String(e);
     return [];
@@ -537,7 +548,7 @@ export async function appendUsageEvent(
     await executeSqlWrite(
       (db) =>
         db.execute(
-          'INSERT INTO usage_events (id, ts, session_id, provider, model, project, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ttft_ms, status, cost_usd, estimated, tool_name, tool_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)',
+          'INSERT INTO usage_events (id, ts, session_id, provider, model, project, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ttft_ms, status, cost_usd, estimated, tool_name, tool_ms, agent_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)',
           [
             event.id,
             event.ts,
@@ -557,6 +568,7 @@ export async function appendUsageEvent(
             event.estimated,
             event.toolName ?? null,
             event.toolMs,
+            event.agentId ?? 'lead',
           ],
         ),
       provided,
@@ -574,26 +586,7 @@ export async function readAllUsageEvents(provided?: SqlDatabase): Promise<UsageE
     const rows = await db.select<Array<Record<string, unknown>>>(
       'SELECT * FROM usage_events ORDER BY ts DESC LIMIT 1000',
     );
-    return rows.map((r) => ({
-      id: String(r.id),
-      ts: Number(r.ts),
-      sessionId: String(r.session_id),
-      provider: String(r.provider),
-      model: String(r.model),
-      inputTokens: Number(r.input_tokens),
-      outputTokens: Number(r.output_tokens),
-      reasoningTokens: Number(r.reasoning_tokens),
-      cacheReadTokens: Number(r.cache_read_tokens),
-      cacheWriteTokens: Number(r.cache_write_tokens),
-      latencyMs: Number(r.latency_ms),
-      ttftMs: Number(r.ttft_ms),
-      status: String(r.status) as UsageStatus,
-      ...(r.project !== null && r.project !== undefined ? { project: String(r.project) } : {}),
-      costUsd: Number(r.cost_usd),
-      estimated: Number(r.estimated),
-      toolName: String(r.tool_name),
-      toolMs: Number(r.tool_ms),
-    }));
+    return rows.map(rowToUsageEvent);
   } catch (e) {
     lastDbError = e instanceof Error ? e.message : String(e);
     return [];
@@ -619,26 +612,7 @@ export async function readUsageEvents(provided?: SqlDatabase): Promise<UsageEven
     const rows = await db.select<Array<Record<string, unknown>>>(
       'SELECT * FROM usage_events ORDER BY ts DESC LIMIT 10000',
     );
-    return rows.map((r) => ({
-      id: String(r.id),
-      ts: Number(r.ts),
-      sessionId: String(r.session_id),
-      provider: String(r.provider),
-      model: String(r.model),
-      inputTokens: Number(r.input_tokens),
-      outputTokens: Number(r.output_tokens),
-      reasoningTokens: Number(r.reasoning_tokens),
-      cacheReadTokens: Number(r.cache_read_tokens),
-      cacheWriteTokens: Number(r.cache_write_tokens),
-      latencyMs: Number(r.latency_ms),
-      ttftMs: Number(r.ttft_ms),
-      status: String(r.status) as UsageStatus,
-      ...(r.project !== null && r.project !== undefined ? { project: String(r.project) } : {}),
-      costUsd: Number(r.cost_usd),
-      estimated: Number(r.estimated),
-      toolName: String(r.tool_name),
-      toolMs: Number(r.tool_ms),
-    }));
+    return rows.map(rowToUsageEvent);
   } catch (e) {
     lastDbError = e instanceof Error ? e.message : String(e);
     return [];

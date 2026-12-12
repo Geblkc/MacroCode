@@ -104,6 +104,13 @@ export type Message = {
   toolCallId?: string;
   toolName?: string;
   isError?: boolean;
+  /**
+   * Takım çalışması: mesajı üreten ajanın kimliği/adı ve run kimliği.
+   * Tek ajanlı eski oturumlarda boştur (lead ajan kabul edilir).
+   */
+  agentId?: string;
+  agentName?: string;
+  runId?: string;
 };
 
 /**
@@ -134,6 +141,51 @@ export type SessionCompaction = {
 
 export type AgentMode = 'build' | 'plan' | 'ask';
 
+/**
+ * Takım ajanı profili.
+ *
+ * Faz 1 kapsamı: worker'lar varsayılan olarak **salt-okunur** çalışır
+ * (`mode: plan | ask`). Faz 2 ile `write: true` seçilen worker'lar `build`
+ * modunda çalışabilir; yazmaları çalışma alanı kilidiyle sıraya girer.
+ * Koordinatör (lead) oturumun kendi provider/model'iyle çalışır; worker'lar
+ * farklı sağlayıcı/modellerden seçilebilir. Yazma yetkisi Faz 2'de ayrı
+ * bir kilit mekanizmasıyla açılacaktır.
+ */
+export interface AgentProfile {
+  /** Takım içinde benzersiz kimlik (mesaj etiketleri ve tool argümanları). */
+  id: string;
+  /** Kullanıcıya gösterilen ad. */
+  name: string;
+  provider: Provider;
+  model: string;
+  /**
+   * Worker modu: `plan`/`ask` salt-okunur, `build` yazabilir.
+   * `write: true` olmadan `build` kabul edilmez (normalize `ask`e düşürür).
+   */
+  mode: AgentMode;
+  /**
+   * Faz 2: worker yazma yetkisi. Yalnızca çalışma alanı onay modu `auto-edit`
+   * iken çalışır; yazma çağrıları çalışma alanı kilidiyle sıraya girer.
+   */
+  write?: boolean;
+  /**
+   * A2: yazma kapsamı — worker yalnız bu yollar (ve altları) içinde yazabilir.
+   * Boş/`undefined` = kökün tamamı (geriye uyumlu). `write: true` olmadan
+   * anlamsızdır; kapsam dışı çağrı onayla da geçmez (`writeScope.ts`).
+   */
+  writePaths?: string[];
+  /** Role özel ek talimat (opsiyonel). */
+  systemPrompt?: string;
+}
+
+/**
+ * Oturuma bağlı takım tanımı. `profiles` boşsa oturum tek ajan gibi çalışır.
+ * Kalıcılık: `Session.team` alanı SQLite'taki oturum JSON'u ile birlikte yazılır.
+ */
+export interface TeamSpec {
+  profiles: AgentProfile[];
+}
+
 export type Session = {
   id: string;
   name: string;
@@ -145,6 +197,8 @@ export type Session = {
   systemPrompt: string;
   /** Agent çalışma modu: build (inşa/kodlama), plan (analiz/planlama), ask (danışma/soru-cevap). */
   agentMode?: AgentMode;
+  /** Faz 1: oturumun takım tanımı (farklı sağlayıcı/modellerle salt-okunur worker'lar). */
+  team?: TeamSpec;
   /** Faz 12 B.6: kalıcı compaction özeti (yoksa otomatik compaction yok). */
   compaction?: SessionCompaction;
   /**
@@ -428,6 +482,11 @@ export interface UsageEvent {
   estimated: number;
   toolName?: string;
   toolMs: number;
+  /**
+   * C4 — isteği yapan ajan: `lead` (koordinatör) veya worker profil kimliği
+   * (`AgentProfile.id`). Eski kayıtlarda alan yok → `lead` sayılır.
+   */
+  agentId?: string;
 }
 
 /** Stats: project from workspace context */

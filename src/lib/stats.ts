@@ -87,6 +87,18 @@ export interface UsageProviderRow extends UsageBucket {
   provider: string;
 }
 
+/**
+ * C4 — ajan bazlı satır.
+ *
+ * `agentId` `lead` ise koordinatör, aksi halde worker profil kimliğidir.
+ * Eski kayıtlarda alan yok → `lead` sayılır (`aggregateByAgent` bunu yapar).
+ */
+export interface UsageAgentRow extends UsageBucket {
+  agentId: string;
+  /** İsteği yapan ajanın modelleri (görülen ilk; UI'da ek bilgi). */
+  models: string[];
+}
+
 const emptyBucket = (): UsageBucket => ({
   cost: 0,
   tokens: 0,
@@ -165,8 +177,33 @@ export function aggregateByProvider(events: UsageEvent[]): UsageProviderRow[] {
     .sort((a, b) => b.requests - a.requests || b.cost - a.cost);
 }
 
-/** Filtre listeleri için veride görülen sağlayıcı/model kimlikleri. */
-export function collectOptions(events: UsageEvent[]): { providers: string[]; models: string[] } {
+/**
+ * C4 — ajan bazlı kırılım (koordinatör + worker'lar).
+ *
+ * `agentId` alanı eklenmeden önceki kayıtlar `lead` sayılır; böylece eski
+ * veri de tek satırda görünür (kaybolmaz, yanlış ajana atfedilmez).
+ */
+export function aggregateByAgent(events: UsageEvent[]): UsageAgentRow[] {
+  const models = new Map<string, string[]>();
+  for (const e of events) {
+    const key = e.agentId || 'lead';
+    const list = models.get(key) ?? [];
+    if (e.model && !list.includes(e.model)) list.push(e.model);
+    models.set(key, list);
+  }
+  const grouped = accumulate(events, (e) => e.agentId || 'lead');
+  return [...grouped.entries()]
+    .map(([agentId, b]) => ({
+      agentId,
+      models: models.get(agentId) ?? [],
+      ...numbersOf(b),
+    }))
+    .sort((a, b) => b.requests - a.requests || b.cost - a.cost);
+}
+
+/** Filtre listeleri için veride görülen sağlayıcı/model kimlikleri. */ export function collectOptions(
+  events: UsageEvent[],
+): { providers: string[]; models: string[] } {
   const providers = new Set<string>();
   const models = new Set<string>();
   for (const e of events) {
@@ -211,6 +248,8 @@ export const computeMetrics = (events: UsageEvent[]) => {
     byDay: aggregateByDay(events),
     byModel: aggregateByModel(events),
     byProvider: aggregateByProvider(events),
+    // C4: ajan bazlı kırılım (koordinatör + worker'lar).
+    byAgent: aggregateByAgent(events),
   };
 };
 

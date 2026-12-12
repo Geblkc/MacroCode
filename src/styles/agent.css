@@ -533,6 +533,23 @@
   border: 1px solid rgba(255, 200, 97, 0.22);
 }
 
+/* B2: onayı isteyen ajan etiketi (worker onayı koordinatör kutusuna gelir) */
+.approval-agent {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .approval-cmd {
   background: var(--bg-sunken);
   border: 1px solid var(--border-subtle);

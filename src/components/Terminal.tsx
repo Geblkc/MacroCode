@@ -25,6 +25,7 @@ import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib/engine/policy';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
+import { runningAssistantIds, useTeamActivityStore } from '../store/teamActivity';
 import { getModel } from '../lib/providers';
 import { findHits, stepHit } from '../lib/search';
 import { useCopy } from '../hooks/useCopy';
@@ -80,6 +81,10 @@ interface ViewLine {
   retry?: () => void;
   /** /help grup başlığı gibi vurgulu satırlar. */
   emphasis?: boolean;
+  /** Faz 1: takım ajanı etiketi (worker mesajları). */
+  agentId?: string;
+  agentName?: string;
+  model?: string;
   /**
    * Faz 3: mesajın gerçek token kullanımı (turn altlığında gösterilir).
    * Yalnız assistant mesajlarında dolar.
@@ -146,10 +151,14 @@ function toViewLine(
   isLast: boolean,
   clockFormat: '24h' | '12h',
   showTimestamps: boolean,
+  activeAgentIds?: Set<string>,
 ): ViewLine {
   const isAssistant = m.role === 'assistant';
   const isUser = m.role === 'user';
   const usage = formatUsage(m);
+  // Faz 1: worker'lar aynı anda akabilir → "yazıyor" göstergesi mesaj
+  // bazında belirlenir (yalnız son mesaj değil).
+  const isActive = (streaming && isLast) || (activeAgentIds?.has(m.id) ?? false);
   // Meta kolonu çok satırlı (sağa hizalı): saat / model / token.
   const meta =
     isUser || isAssistant
@@ -168,8 +177,11 @@ function toViewLine(
     content: m.content,
     ...(m.images && m.images.length > 0 ? { images: m.images } : {}),
     ...(m.reasoning ? { reasoning: m.reasoning } : {}),
-    isStreaming: streaming && isLast && isAssistant && m.content !== '',
-    thinking: streaming && isLast && isAssistant && m.content === '',
+    ...(m.agentId ? { agentId: m.agentId } : {}),
+    ...(m.agentName ? { agentName: m.agentName } : {}),
+    ...(isAssistant && m.model ? { model: m.model } : {}),
+    isStreaming: isActive && isAssistant && m.content !== '',
+    thinking: isActive && isAssistant && m.content === '',
     meta,
     ...(isAssistant && m.tokens
       ? {
@@ -223,6 +235,12 @@ export default function Terminal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [(pending ?? []).map((p) => p.call.id).join(',')],
   );
+  // Faz 1: aynı oturumda paralel worker'ların hangi mesaja yazdığını izle.
+  const teamRuns = useTeamActivityStore((s) => s.runs);
+  const activeAgentIds = useMemo(
+    () => runningAssistantIds(teamRuns, session?.id ?? ''),
+    [teamRuns, session?.id],
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -260,8 +278,9 @@ export default function Terminal({
         const m = item.message;
         const isLast = m.id === lastId;
         const assistant = m.role === 'assistant';
-        const willStream = streaming && isLast && assistant && m.content !== '';
-        const willThink = streaming && isLast && assistant && m.content === '';
+        const isActive = (streaming && isLast) || activeAgentIds.has(m.id);
+        const willStream = isActive && assistant && m.content !== '';
+        const willThink = isActive && assistant && m.content === '';
         const cached = messageViewCache.get(m.id);
         if (
           cached &&
@@ -273,7 +292,7 @@ export default function Terminal({
         ) {
           return cached.line;
         }
-        const line = toViewLine(m, streaming, isLast, clockFormat, showTimestamps);
+        const line = toViewLine(m, streaming, isLast, clockFormat, showTimestamps, activeAgentIds);
         messageViewCache.set(m.id, {
           message: m,
           streaming: willStream,
@@ -323,6 +342,7 @@ export default function Terminal({
     pendingIds,
     timelineModel,
     messageViewCache,
+    activeAgentIds,
   ]);
 
   // Faz 5: render → commit süresi ve görünüm satırı sayısı `/perf` raporuna girer.
@@ -687,9 +707,11 @@ export default function Terminal({
                 const time = formatClock(turn.ts, clockFormat);
 
                 // Assistant turunda model görünen adı (gerçek oturum modeli).
+                // Faz 1: worker turunda kendi modeli, lead turunda oturum modeli.
+                const turnModel = turn.model ?? session?.model ?? '';
                 const modelName =
                   turn.role === 'assistant'
-                    ? (getModel(session?.model ?? '', customModels)?.name ?? session?.model ?? '')
+                    ? (getModel(turnModel, customModels)?.name ?? turnModel)
                     : undefined;
 
                 const footer = (() => {
@@ -743,6 +765,7 @@ export default function Terminal({
                     role={turn.role}
                     time={time}
                     modelName={modelName}
+                    agentName={turn.agentName}
                     mode={turn.role === 'assistant' ? (session?.agentMode ?? 'build') : undefined}
                     className={marks}
                     canCopy={canCopy}
@@ -864,6 +887,8 @@ export default function Terminal({
                         detail={detail}
                         warning={warning}
                         unlisted={unlisted}
+                        // B2: onayı isteyen ajan etiketi (lead = koordinatör).
+                        agentLabel={p.agentId && p.agentId !== 'lead' ? p.agentId : undefined}
                         // M1: kısayol ipucu yalnız tek bekleyende görünür
                         // (Enter/Esc artık toplu işlem yapmıyor).
                         showKeys={(pending ?? []).length === 1}

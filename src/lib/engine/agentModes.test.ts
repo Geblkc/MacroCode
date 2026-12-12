@@ -20,6 +20,7 @@ import {
   READ_ONLY_TOOL_NAMES,
   resolveRestoreMode,
   stripModePrompt,
+  TEAM_TOOL_NAMES,
   WRITE_AND_EXEC_TOOL_NAMES,
 } from './agentModes';
 
@@ -132,7 +133,11 @@ describe('agentModes', () => {
   // ── Bölüm 6: izin/yasak listelerinde tek kaynak ve tekrar yok ─────────────
 
   it('ask izinli listesi salt-okunur listeden + inceleme komutundan türetilir', () => {
-    expect([...ASK_ALLOWED_TOOL_NAMES]).toEqual([...READ_ONLY_TOOL_NAMES, EXEC_READONLY_TOOL_NAME]);
+    expect([...ASK_ALLOWED_TOOL_NAMES]).toEqual([
+      ...READ_ONLY_TOOL_NAMES,
+      ...TEAM_TOOL_NAMES,
+      EXEC_READONLY_TOOL_NAME,
+    ]);
     // Planlama araçları ask modunda sunulmaz.
     for (const name of PLANNING_TOOL_NAMES) {
       expect(ASK_ALLOWED_TOOL_NAMES).not.toContain(name);
@@ -143,6 +148,7 @@ describe('agentModes', () => {
     expect([...PLAN_ALLOWED_TOOL_NAMES]).toEqual([
       ...READ_ONLY_TOOL_NAMES,
       ...PLANNING_TOOL_NAMES,
+      ...TEAM_TOOL_NAMES,
       EXEC_READONLY_TOOL_NAME,
     ]);
     // Yeni bir salt-okunur araç eklendiğinde iki mod da otomatik kapsar.

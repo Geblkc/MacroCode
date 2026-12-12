@@ -3,7 +3,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useLocale, useT } from '../lib/i18n';
 import { formatCost, formatTokens } from '../lib/pricing';
 import { computeMetrics, filterUsageEvents, formatDayLabel } from '../lib/stats';
-import type { UsageDayRow, UsageModelRow } from '../lib/stats';
+import type { UsageAgentRow, UsageDayRow, UsageModelRow } from '../lib/stats';
 import { STATS_RANGES, useStatsStore } from '../store/stats';
 import type { StatsRange } from '../store/stats';
 import { Icon } from './icons';
@@ -212,6 +212,36 @@ export default function StatsScreen({ open, onClose }: Props) {
                   </table>
                 </div>
               </section>
+
+              {/* C4 — ajan bazlı kırılım: koordinatör + worker'lar ayrı satırda. */}
+              {metrics.byAgent.length > 1 ? (
+                <section className="stats-section">
+                  <h3>{t('stats.section.agents')}</h3>
+                  <div className="stats-table-wrap">
+                    <table className="table stats-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('stats.table.agent')}</th>
+                          <th scope="col" className="num">
+                            {t('stats.table.requests')}
+                          </th>
+                          <th scope="col" className="num">
+                            {t('stats.table.tokens')}
+                          </th>
+                          <th scope="col" className="num">
+                            {t('stats.table.cost')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {metrics.byAgent.map((row) => (
+                          <AgentRow key={row.agentId} row={row} />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -239,6 +269,24 @@ function ModelRow({ row }: { row: UsageModelRow }) {
       <td>
         <span className="cell-main">{row.model}</span>
         {row.provider ? <span className="cell-sub">{row.provider}</span> : null}
+      </td>
+      <td className="num">{row.requests}</td>
+      <td className="num">{formatTokens(row.tokens)}</td>
+      <td className="num">{formatCost(row.cost)}</td>
+    </tr>
+  );
+}
+
+/** C4 — ajan satırı: `lead` koordinatördür, diğerleri worker profil kimliği. */
+function AgentRow({ row }: { row: UsageAgentRow }) {
+  const t = useT();
+  return (
+    <tr>
+      <td>
+        <span className="cell-main">
+          {row.agentId === 'lead' ? t('stats.agent.lead') : row.agentId}
+        </span>
+        {row.models.length > 0 ? <span className="cell-sub">{row.models.join(', ')}</span> : null}
       </td>
       <td className="num">{row.requests}</td>
       <td className="num">{formatTokens(row.tokens)}</td>

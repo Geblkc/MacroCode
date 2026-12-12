@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UsageEvent } from '../types';
 import {
+  aggregateByAgent,
   aggregateByDay,
   aggregateByModel,
   aggregateByProvider,
@@ -173,5 +174,40 @@ describe('stats — gün etiketi', () => {
   it('geçersiz locale gün anahtarına düşer', () => {
     const ts = new Date(2026, 10, 7).getTime();
     expect(formatDayLabel(ts, 'x-y-z')).toBe('2026-11-07');
+  });
+});
+
+describe('C4 — ajan bazlı kırılım', () => {
+  it('agentId yoksa `lead` altında toplanır', () => {
+    const rows = aggregateByAgent([ev(), ev({ id: 'b' })]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].agentId).toBe('lead');
+    expect(rows[0].requests).toBe(2);
+  });
+
+  it('worker satırları ayrı gruplanır ve modelleri taşır', () => {
+    const rows = aggregateByAgent([
+      ev({ agentId: 'lead' }),
+      ev({ agentId: 'reviewer', model: 'claude-opus-5-5', costUsd: 0.05 }),
+      ev({ agentId: 'reviewer', model: 'gpt-5' }),
+    ]);
+    const reviewer = rows.find((r) => r.agentId === 'reviewer')!;
+    expect(reviewer.requests).toBe(2);
+    expect(reviewer.cost).toBeCloseTo(0.06);
+    expect(reviewer.models.sort()).toEqual(['claude-opus-5-5', 'gpt-5']);
+    expect(rows[0].agentId).toBe('reviewer'); // istek sayısına göre azalan
+  });
+
+  it('computeMetrics byAgent içerir', () => {
+    const metrics = computeMetrics([ev({ agentId: 'w1' })]);
+    expect(metrics.byAgent.map((r) => r.agentId)).toEqual(['w1']);
+  });
+  it('oturum sayısı ajan bazında tekilleştirilir', () => {
+    const rows = aggregateByAgent([
+      ev({ agentId: 'w1', sessionId: 's1' }),
+      ev({ agentId: 'w1', sessionId: 's1' }),
+      ev({ agentId: 'w1', sessionId: 's2' }),
+    ]);
+    expect(rows[0].sessions).toBe(2);
   });
 });

@@ -84,6 +84,12 @@ export const READ_ONLY_TOOL_NAMES = [
 export const PLANNING_TOOL_NAMES = ['plan', 'todo'] as const;
 
 /**
+ * Takım delegasyon aracı: worker'lar salt-okunur olduğu için plan/ask
+ * modlarında da güvenle sunulabilir (yazma yetkisi vermez).
+ */
+export const TEAM_TOOL_NAMES = ['delegate'] as const;
+
+/**
  * Salt-okunur komut aracı: plan/ask modlarında okuma amaçlı kabuk komutları.
  *
  * `exec` (tam yetkili, her çağrıda onay) yerine bu araç sunulur. Güvenli
@@ -97,6 +103,7 @@ export const EXEC_READONLY_TOOL_NAME = 'exec_readonly';
 export const PLAN_ALLOWED_TOOL_NAMES: readonly string[] = [
   ...READ_ONLY_TOOL_NAMES,
   ...PLANNING_TOOL_NAMES,
+  ...TEAM_TOOL_NAMES,
   EXEC_READONLY_TOOL_NAME,
 ];
 
@@ -107,6 +114,7 @@ export const PLAN_ALLOWED_TOOL_NAMES: readonly string[] = [
  */
 export const ASK_ALLOWED_TOOL_NAMES: readonly string[] = [
   ...READ_ONLY_TOOL_NAMES,
+  ...TEAM_TOOL_NAMES,
   EXEC_READONLY_TOOL_NAME,
 ];
 

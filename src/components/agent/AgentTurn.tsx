@@ -9,6 +9,8 @@ interface Props {
   time: string;
   /** Assistant turunda modelin görünen adı (prototip `.agent-model`). */
   modelName?: string;
+  /** Faz 1: worker turunda ajan adı. */
+  agentName?: string;
   /** Assistant turunda çalışma modu (prototip `.agent-mode`). */
   mode?: AgentMode;
   /** Mesaj eylemleri (yalnız assistant turunda). */
@@ -42,6 +44,7 @@ function AgentTurn({
   role,
   time,
   modelName,
+  agentName,
   mode,
   onCopy,
   onRetry,
@@ -79,6 +82,11 @@ function AgentTurn({
 
         {!isUser && !isSystem ? (
           <div className="turn-head">
+            {agentName ? (
+              <span className="agent-name" title={agentName}>
+                {agentName}
+              </span>
+            ) : null}
             {modelName ? <span className="agent-model">{modelName}</span> : null}
             {modeLabel ? <span className="agent-mode">{modeLabel}</span> : null}
             <span className="turn-time">{time}</span>

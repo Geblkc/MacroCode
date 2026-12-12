@@ -23,6 +23,11 @@ export interface TurnLine {
   type: string;
   /** Satır bir araç kartı taşıyor mu (`tool` alanı varsa). */
   tool?: unknown;
+  /** Faz 1: satırı üreten takım ajanı (lead için `lead`, eski kayıtlarda boş). */
+  agentId?: string;
+  agentName?: string;
+  /** Satırın modeli (takım ajanları farklı model kullanabilir). */
+  model?: string;
 }
 
 /** Bir tur içindeki parça: normal satır mı, araç akışı mı? */
@@ -39,6 +44,18 @@ export interface Turn<T extends TurnLine> {
   ts: number;
   /** Turdaki assistant mesajının modeli (varsa). */
   segments: TurnSegment<T>[];
+  /**
+   * Faz 1: turun takım ajanı. `lead` ve tanımsız aynı kabul edilir; worker
+   * değiştiğinde yeni assistant turu açılır (farklı modeller karışmasın).
+   */
+  agentId?: string;
+  agentName?: string;
+  model?: string;
+}
+
+/** `lead` ile tanımsız aynı gruptadır (eski kayıt uyumluluğu). */
+function agentKey(id: string | undefined): string {
+  return !id || id === 'lead' ? '' : id;
 }
 
 /**
@@ -91,13 +108,28 @@ export function buildTurns<T extends TurnLine>(lines: T[]): Turn<T>[] {
 
     // Yeni tur gerekiyor mu?
     // - kullanıcı satırı: her zaman
-    // - asistan satırı: süren tur asistan değilse
-    // - sistem satırı: yalnız tur yoksa
+    // - asistan satırı: süren tur asistan değilse **veya ajan değiştiyse**
+    // - sistem satırı: yalnız tur yoksa; ama etiketli bir araç sonucu başka
+    //   ajanın turuna düşmesin (paralel worker çıktıları karışmasın).
+    const agentChanged = agentKey(line.agentId) !== agentKey(current?.agentId);
+    const toolAgentChanged =
+      role === 'system' && Boolean(line.agentId) && current !== null && agentChanged;
     const needsNew =
-      current === null || role === 'user' || (role === 'assistant' && current.role !== 'assistant');
+      current === null ||
+      role === 'user' ||
+      toolAgentChanged ||
+      (role === 'assistant' && (current.role !== 'assistant' || agentChanged));
 
     if (needsNew) {
-      current = { key: line.key, role, ts: line.ts, segments: [] };
+      current = {
+        key: line.key,
+        role,
+        ts: line.ts,
+        segments: [],
+        ...(line.agentId ? { agentId: line.agentId } : {}),
+        ...(line.agentName ? { agentName: line.agentName } : {}),
+        ...(line.model ? { model: line.model } : {}),
+      };
       turns.push(current);
     }
 

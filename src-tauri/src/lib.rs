@@ -50,6 +50,16 @@ pub fn run() {
                             sql: "CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, session_id TEXT NOT NULL, tool TEXT NOT NULL, args_preview TEXT NOT NULL, decision TEXT NOT NULL, result TEXT NOT NULL);",
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
+                        tauri_plugin_sql::Migration {
+                            // C4 + B2: ajan bazlı kullanım kırılımı ve kalıcı onay
+                            // kuyruğunda ajan/run etiketi. Eski kurulumlarda
+                            // `usage_events` tablosu v0.2.3'te `project` kolonuyla
+                            // oluşturuldu; bu migration yalnız eksik kolonları ekler.
+                            version: 4,
+                            description: "add agent_id to usage_events and pending_approvals",
+                            sql: "ALTER TABLE usage_events ADD COLUMN agent_id TEXT; ALTER TABLE pending_approvals ADD COLUMN agent_id TEXT; ALTER TABLE pending_approvals ADD COLUMN run_id TEXT;",
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),

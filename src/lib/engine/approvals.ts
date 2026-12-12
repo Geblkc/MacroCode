@@ -16,6 +16,13 @@ export interface PendingApproval {
    * Uygulama yeniden başlatıldığında bekleyen iş kaldığı yerden sürülsün.
    */
   runState?: string | null;
+  /**
+   * B2 — onayı isteyen ajan: `lead` (koordinatör) veya worker profil kimliği.
+   * Restart sonrası onay kartında "kim istedi" bilgisi korunur.
+   */
+  agentId?: string;
+  /** B2 — onayın doğduğu run kimliği (aynı oturumda çoklu run ayrımı). */
+  runId?: string;
 }
 
 /** Tek kaynak: `db.ts` (şema `src-tauri/src/lib.rs` migration ile aynı). */
@@ -105,6 +112,8 @@ interface ApprovalRow {
   call_data: string;
   run_state: string | null;
   created_at: number;
+  agent_id?: string | null;
+  run_id?: string | null;
 }
 
 function rowToApproval(row: ApprovalRow): PendingApproval | null {
@@ -117,6 +126,9 @@ function rowToApproval(row: ApprovalRow): PendingApproval | null {
       call,
       createdAt: typeof row.created_at === 'number' ? row.created_at : Date.now(),
       ...(row.run_state ? { runState: row.run_state } : {}),
+      // B2: eski satırlarda kolon NULL → alan taşınmaz (`lead` sayılır).
+      ...(row.agent_id ? { agentId: row.agent_id } : {}),
+      ...(row.run_id ? { runId: row.run_id } : {}),
     };
   } catch {
     return null;
@@ -134,8 +146,16 @@ export async function queueApproval(p: PendingApproval, db?: ApprovalsDb): Promi
     await executeSqlWrite(
       (sqlDb) =>
         sqlDb.execute(
-          'INSERT OR REPLACE INTO pending_approvals (id, session_id, call_data, run_state, created_at) VALUES ($1, $2, $3, $4, $5)',
-          [p.id, p.sessionId, JSON.stringify(p.call), p.runState ?? null, p.createdAt],
+          'INSERT OR REPLACE INTO pending_approvals (id, session_id, call_data, run_state, created_at, agent_id, run_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [
+            p.id,
+            p.sessionId,
+            JSON.stringify(p.call),
+            p.runState ?? null,
+            p.createdAt,
+            p.agentId ?? 'lead',
+            p.runId ?? null,
+          ],
         ),
       odb,
     );
@@ -188,11 +208,11 @@ export async function listApprovals(
     const fromDb = await executeSqlWrite(async (sqlDb) => {
       const rows = sessionId
         ? await sqlDb.select<ApprovalRow[]>(
-            'SELECT id, session_id, call_data, run_state, created_at FROM pending_approvals WHERE session_id = $1 ORDER BY created_at ASC',
+            'SELECT id, session_id, call_data, run_state, created_at, agent_id, run_id FROM pending_approvals WHERE session_id = $1 ORDER BY created_at ASC',
             [sessionId],
           )
         : await sqlDb.select<ApprovalRow[]>(
-            'SELECT id, session_id, call_data, run_state, created_at FROM pending_approvals ORDER BY created_at ASC',
+            'SELECT id, session_id, call_data, run_state, created_at, agent_id, run_id FROM pending_approvals ORDER BY created_at ASC',
           );
       return rows.map(rowToApproval).filter((p): p is PendingApproval => p !== null);
     }, odb);

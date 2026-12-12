@@ -537,3 +537,146 @@ describe('Bölüm 7 — /mode komutları', () => {
     }
   });
 });
+
+describe('C1 — /team komutu', () => {
+  function teamCtx(team?: import('../types').TeamSpec) {
+    let current = team;
+    const setTeam = vi.fn((next: import('../types').TeamSpec | null) => {
+      current = next ?? undefined;
+    });
+    const ctx: CommandContext = {
+      ...fakeCtx(sampleSession()),
+      team: () => current,
+      setTeam,
+      providerForModel: (m: string) => (m.startsWith('gpt') ? 'openai' : 'anthropic'),
+    };
+    return { ctx, setTeam, get: () => current };
+  }
+
+  it('/team boş takımda yol gösterir', () => {
+    const { ctx } = teamCtx();
+    const r = handleSlashCommand('/team', ctx);
+    expect(r.handled).toBe(true);
+    expect(r.lines[0].content).not.toBe('commands.team.empty');
+    expect(r.lines[0].content).toContain('/team add');
+  });
+
+  it('/team mevcut takımı listeler', () => {
+    const { ctx } = teamCtx({
+      profiles: [
+        {
+          id: 'reviewer',
+          name: 'Reviewer',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          mode: 'ask',
+        },
+      ],
+    });
+    const r = handleSlashCommand('/team', ctx);
+    expect(r.lines.length).toBe(2);
+    expect(r.lines[1].content).toContain('reviewer');
+  });
+
+  it('/team add modeli ekler (sağlayıcı modelden çözülür)', () => {
+    const { ctx, setTeam, get } = teamCtx();
+    const r = handleSlashCommand('/team add gpt-5', ctx);
+    expect(r.lines[0].type).toBe('sys');
+    expect(setTeam).toHaveBeenCalled();
+    expect(get()?.profiles[0]).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-5',
+      mode: 'ask',
+    });
+  });
+
+  it('/team add --write yazma yetkisi ve kapsam taşır', () => {
+    const { ctx, get } = teamCtx();
+    handleSlashCommand('/team add gpt-5 --write --scope src/lib', ctx);
+    expect(get()?.profiles[0]).toMatchObject({
+      mode: 'build',
+      write: true,
+      writePaths: ['src/lib'],
+    });
+  });
+
+  it('/team remove kimliği düşürür', () => {
+    const { ctx, get } = teamCtx({
+      profiles: [
+        {
+          id: 'reviewer',
+          name: 'R',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          mode: 'ask',
+        },
+      ],
+    });
+    const r = handleSlashCommand('/team remove reviewer', ctx);
+    expect(r.lines[0].type).toBe('sys');
+    expect(get()).toBeUndefined();
+  });
+
+  it('/team remove bilinmeyen kimlikte hata verir', () => {
+    const { ctx, setTeam } = teamCtx({
+      profiles: [
+        {
+          id: 'reviewer',
+          name: 'R',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          mode: 'ask',
+        },
+      ],
+    });
+    const r = handleSlashCommand('/team remove yok', ctx);
+    expect(r.lines[0].type).toBe('err');
+    expect(setTeam).not.toHaveBeenCalled();
+  });
+
+  it('/team clear takımı kaldırır', () => {
+    const { ctx, setTeam } = teamCtx({
+      profiles: [
+        {
+          id: 'reviewer',
+          name: 'R',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          mode: 'ask',
+        },
+      ],
+    });
+    handleSlashCommand('/team clear', ctx);
+    expect(setTeam).toHaveBeenCalledWith(null);
+  });
+
+  it('/team delegate agent istemi üretir (satır basmaz)', () => {
+    const { ctx } = teamCtx();
+    const r = handleSlashCommand('/team delegate auth testleri', ctx);
+    expect(r.lines).toHaveLength(0);
+    expect(r.sendText).toContain('delegate');
+    expect(r.sendText).toContain('auth testleri');
+  });
+
+  it('/team add sınır aşımında hata verir', () => {
+    const { ctx, setTeam } = teamCtx({
+      profiles: Array.from({ length: 4 }, (_, i) => ({
+        id: `a${i}`,
+        name: `A${i}`,
+        provider: 'anthropic' as const,
+        model: 'claude-opus-5-5',
+        mode: 'ask' as const,
+      })),
+    });
+    const r = handleSlashCommand('/team add gpt-5', ctx);
+    expect(r.lines[0].type).toBe('err');
+    expect(setTeam).not.toHaveBeenCalled();
+  });
+
+  it('/team add model yoksa kullanım hatası verir', () => {
+    const { ctx } = teamCtx();
+    const r = handleSlashCommand('/team add', ctx);
+    expect(r.lines[0].type).toBe('err');
+    expect(r.lines[0].content).toContain('/team add');
+  });
+});

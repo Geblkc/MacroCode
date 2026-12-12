@@ -23,6 +23,11 @@ interface Props {
   always?: boolean;
   /** Enter/Esc kısayol ipuçlarını göster (M1: çoklu bekleyende gizlenir). */
   showKeys?: boolean;
+  /**
+   * B2 — onayı isteyen ajan etiketi (`lead` = koordinatör). Worker onayı
+   * koordinatörün kutusuna yönlendirildiğinde kullanıcı kimin istediğini görür.
+   */
+  agentLabel?: string;
 }
 
 export default function ApprovalCard({
@@ -35,6 +40,7 @@ export default function ApprovalCard({
   onAlways,
   always = false,
   showKeys = true,
+  agentLabel,
 }: Props) {
   const t = useT();
   const [checked, setChecked] = useState(always);
@@ -58,6 +64,8 @@ export default function ApprovalCard({
           <Icon name="alert-triangle" size="sm" />
         </span>
         {t('approval.pending')}
+        {/* B2: worker onayı koordinatör kutusuna yönlendirilir → kim istedi? */}
+        {agentLabel ? <span className="approval-agent">{agentLabel}</span> : null}
       </div>
 
       <div className="approval-cmd">

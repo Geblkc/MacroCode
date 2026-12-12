@@ -508,3 +508,69 @@ describe('Workspace kapsamı — oturum damgası ve aktif seçim', () => {
     expect(useSessionStore.getState().activeSessionId).not.toBe(other.id);
   });
 });
+
+describe('Faz 1 — takım tanımı ve ajan etiketleri', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+  });
+
+  it('setSessionTeam profilleri süzer ve kaldırınca alanı siler', () => {
+    const s = useSessionStore.getState().createSession();
+    useSessionStore.getState().setSessionTeam(s.id, {
+      profiles: [
+        {
+          id: 'Reviewer',
+          name: 'Reviewer',
+          provider: 'anthropic',
+          model: 'claude-opus-5-5',
+          mode: 'ask',
+        },
+        { id: '', name: 'bozuk', provider: 'openai', model: '' } as never,
+        { id: 'reviewer', name: 'yinelenen', provider: 'openai', model: 'gpt-5', mode: 'ask' },
+      ],
+    });
+    const sess = useSessionStore.getState().sessions.find((x) => x.id === s.id)!;
+    expect(sess.team?.profiles).toHaveLength(1);
+    expect(sess.team?.profiles[0].id).toBe('reviewer');
+
+    useSessionStore.getState().setSessionTeam(s.id, null);
+    const cleared = useSessionStore.getState().sessions.find((x) => x.id === s.id)!;
+    expect(cleared.team).toBeUndefined();
+  });
+
+  it('addToolMessages ajan etiketlerini taşır', () => {
+    const s = useSessionStore.getState().createSession();
+    useSessionStore.getState().addToolMessages(s.id, [
+      {
+        role: 'system',
+        content: 'sonuç',
+        toolCallId: 'c1',
+        agentId: 'reviewer',
+        agentName: 'Reviewer',
+        runId: 'r1',
+      },
+    ]);
+    const m = useSessionStore.getState().sessions.find((x) => x.id === s.id)!.messages[0];
+    expect(m.agentId).toBe('reviewer');
+    expect(m.agentName).toBe('Reviewer');
+    expect(m.runId).toBe('r1');
+  });
+
+  it('addMessage ajan etiketlerini korur (JSON roundtrip)', () => {
+    const s = useSessionStore.getState().createSession();
+    useSessionStore.getState().addMessage(
+      s.id,
+      msg({
+        id: 'w1',
+        role: 'assistant',
+        content: 'rapor',
+        agentId: 'reviewer',
+        agentName: 'Reviewer',
+        runId: 'r1',
+      }),
+    );
+    const sess = useSessionStore.getState().sessions.find((x) => x.id === s.id)!;
+    const back = JSON.parse(JSON.stringify(sess)) as typeof sess;
+    expect(back.messages[0].agentId).toBe('reviewer');
+  });
+});

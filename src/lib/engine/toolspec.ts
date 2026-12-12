@@ -297,6 +297,62 @@ export const CORE_TOOLS: ToolDefinition[] = [
   },
 ];
 
+/**
+ * Faz 1 — takım delegasyon aracı.
+ *
+ * Yalnızca oturumda takım tanımlıysa modele sunulur (`deps.team`). Worker'lar
+ * salt-okunur çalışır; bu araç yazma yetkisi vermez. `tasks` tek çağrıda
+ * **paralel** yürütülür ve her görev için ayrı model kullanılabilir.
+ */
+export const TEAM_TOOLS: ToolDefinition[] = [
+  {
+    name: 'delegate',
+    description:
+      'Delegate research/analysis or scoped write tasks to teammate agents. Each task may target a ' +
+      'different configured agent (different provider/model). Tasks run in parallel and you receive ' +
+      'one compact report per task. Read-only workers cannot write, edit, or execute anything; ' +
+      'workers marked CAN WRITE may modify files, and their writes are serialized by a workspace ' +
+      'lock. Write tasks MUST list the workspace-relative `files` they will modify: two write tasks ' +
+      'in the same call may not target the same file (the second is rejected).',
+    parameters: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array',
+          description:
+            'Parallel tasks (1-6). Each task names one configured agent and the sub-task.',
+          items: {
+            type: 'object',
+            properties: {
+              agent: {
+                type: 'string',
+                description: 'Configured teammate id (see the [TEAM] roster in the system prompt).',
+              },
+              task: {
+                type: 'string',
+                description:
+                  'Specific, self-contained sub-task (what to inspect and what to report).',
+              },
+              files: {
+                type: 'array',
+                items: { type: 'string' },
+                description:
+                  'Workspace-relative paths this task will create or modify. Required for write ' +
+                  'agents so overlapping tasks can be rejected before any file is touched. Must ' +
+                  'stay inside the workspace (no absolute paths, no "..").',
+              },
+            },
+            required: ['agent', 'task'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['tasks'],
+      additionalProperties: false,
+    },
+  },
+];
+
 export function getTool(name: string): ToolDefinition | undefined {
   return CORE_TOOLS.find((t) => t.name === name);
 }

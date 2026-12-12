@@ -64,6 +64,32 @@ describe('buildTurns', () => {
     expect(turns[0].segments).toHaveLength(2);
   });
 
+  it('ajan değişen asistan satırı yeni tur açar ve etiketi taşır', () => {
+    const turns = buildTurns([
+      { ...line('a1', 'ai', 1), agentId: 'lead', model: 'm1' },
+      { ...line('a2', 'ai', 2), agentId: 'lead', model: 'm1' },
+      { ...line('a3', 'ai', 3), agentId: 'reviewer', agentName: 'Reviewer', model: 'm2' },
+      { ...line('a4', 'ai', 4), agentId: 'lead', model: 'm1' },
+    ]);
+    expect(turns).toHaveLength(3);
+    expect(turns[0].agentId).toBe('lead');
+    expect(turns[1].agentId).toBe('reviewer');
+    expect(turns[1].agentName).toBe('Reviewer');
+    expect(turns[1].model).toBe('m2');
+    // Eski kayıtlar (agentId yok) lead ile aynı grupta kalır.
+    const legacy = buildTurns([line('a5', 'ai', 5), { ...line('a6', 'ai', 6), agentId: 'lead' }]);
+    expect(legacy).toHaveLength(1);
+    // Etiketli araç sonucu başka ajanın turuna karışmaz.
+    const tools = buildTurns([
+      { ...line('a7', 'ai', 7), agentId: 'reviewer' },
+      { ...line('t7', 'sys', 8, { name: 'grep' }), agentId: 'reviewer' },
+      { ...line('t8', 'sys', 9, { name: 'delegate' }), agentId: 'lead' },
+    ]);
+    expect(tools).toHaveLength(2);
+    expect(tools[0].agentId).toBe('reviewer');
+    expect(tools[1].agentId).toBe('lead');
+  });
+
   it('asistan turu sürerken gelen sistem satırı o turda kalır', () => {
     const turns = buildTurns([line('a1', 'ai', 1), line('e1', 'err', 2), line('a2', 'ai', 3)]);
     expect(turns).toHaveLength(1);

@@ -1,0 +1,502 @@
+/**
+ * Faz 1 — aynı oturumda çoklu ajan (takım) çekirdeği.
+ *
+ * Tasarım sınırı: bu modül **saf**tır (React/store bağımlılığı yok). Ajanların
+ * gerçek provider çağrıları `TeamDeps.runWorker` ile dışarıdan enjekte edilir;
+ * böylece paralel delegasyon, görev doğrulama ve rapor biçimlendirme test
+ * edilebilir kalır.
+ *
+ * Faz 1 kapsamı: worker'lar varsayılan olarak **salt-okunur** (`plan`/`ask`).
+ * Faz 2: `write: true` profiller `build` modunda çalışır; yazma çağrıları
+ * çalışma alanı yazma kilidiyle sıraya girer (`writeLock.ts`). Yazma yalnızca
+ * oturumun onay modu `auto-edit` iken açılır (worker onay isteyemez).
+ */
+import type { AgentProfile, AgentMode, Provider, TeamSpec } from '../../types';
+import type { AgentEvent } from './types';
+import type { AgentHistoryItem } from './agent';
+import { PROVIDER_IDS } from '../providers';
+import { getModePrompt, getSubagentPrompt, stripModePrompt } from './agentModes';
+import { SUBAGENT_BLOCKED_TOOLS } from './subagent';
+import { capSubagentResult } from './subagentContext';
+import { isPathSafe } from './policy';
+import { normalizeWritePaths } from './writeScope';
+
+/** Bir oturumda tanımlanabilecek azami worker sayısı. */
+export const MAX_TEAM_PROFILES = 4;
+/** Tek `delegate` çağrısında yürütülebilecek azami görev. */
+export const MAX_DELEGATE_TASKS = 6;
+/** Worker raporunun koordinatöre dönerkenki karakter sınırı (görev başına). */
+export const TEAM_RESULT_MAX_CHARS = 4_000;
+
+export interface TeamWorkerRequest {
+  profile: AgentProfile;
+  task: string;
+  /**
+   * A1 — görevin dosya niyeti (yalnız yazabilen worker'larda anlamlı).
+   * Worker prompt'una kapsam notu olarak eklenir.
+   */
+  files?: string[];
+  /** Koordinatörün o anki geçmişi; worker kendi bütçesine göre kırpar. */
+  history: AgentHistoryItem[];
+  /** Koordinatör iptal edilirse worker da iptal olur. */
+  signal?: AbortSignal;
+}
+
+export interface TeamWorkerResult {
+  text: string;
+  steps: number;
+  error?: string;
+}
+
+/**
+ * UI/engine köprüsü: worker'ı gerçekten çalıştıran taraf (`useAgent`) sağlar.
+ * `profiles` doğrulanmış takım listesidir (lead dahil değildir).
+ */
+export interface TeamDeps {
+  profiles: AgentProfile[];
+  runWorker: (req: TeamWorkerRequest) => Promise<TeamWorkerResult>;
+}
+
+export interface DelegateTask {
+  agentId: string;
+  task: string;
+  /**
+   * A1 — görevin yazacağı dosyalar (workspace-göreli, normalize edilmiş).
+   * Yalnız **yazabilen** worker'larda çakışma kontrolüne girer; salt-okunur
+   * görevlerde bilgi amaçlı taşınır.
+   */
+  files?: string[];
+}
+
+export interface DelegateOutcome {
+  task: DelegateTask;
+  profile: AgentProfile | null;
+  ok: boolean;
+  text: string;
+  steps: number;
+}
+
+/** Profil kimliği karşılaştırması: büyük/küçük harf duyarsız, kırpılmış. */
+export function normalizeAgentId(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase();
+}
+
+function asProvider(raw: unknown): Provider | null {
+  const value = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  return (PROVIDER_IDS as string[]).includes(value) ? (value as Provider) : null;
+}
+
+/**
+ * Kalıcı/kullanıcı girdisinden gelen takım tanımını güvenli hale getirir.
+ *
+ * - Bozuk/eksik profiller atılır (kayıt elle bozulmuş olabilir).
+ * - Kimlikler tekilleştirilir (ilk kazanır).
+ * - Worker modu `plan`/`ask` dışına çıkamaz — Faz 1 salt-okunur garantisi.
+ * - Geçerli profil yoksa `undefined` döner (oturum tek ajan gibi çalışır).
+ */
+export function normalizeTeamSpec(
+  spec: TeamSpec | null | undefined,
+  opts: { maxProfiles?: number } = {},
+): TeamSpec | undefined {
+  if (!spec || !Array.isArray(spec.profiles)) return undefined;
+  const max = Math.max(1, opts.maxProfiles ?? MAX_TEAM_PROFILES);
+  const seen = new Set<string>();
+  const profiles: AgentProfile[] = [];
+  for (const raw of spec.profiles) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = normalizeAgentId((raw as AgentProfile).id);
+    if (!id || seen.has(id)) continue;
+    const provider = asProvider((raw as AgentProfile).provider);
+    const model = String((raw as AgentProfile).model ?? '').trim();
+    if (!provider || !model) continue;
+    const name = String((raw as AgentProfile).name ?? '').trim() || id;
+    // Faz 2: yalnızca açıkça `write: true` olan profil yazabilir. Yazma
+    // olmadan `build` modu kabul edilmez (eski/bozuk kayıt güvenli tarafa düşer).
+    const write = (raw as AgentProfile).write === true;
+    const requested = (raw as AgentProfile).mode;
+    const mode: AgentProfile['mode'] = write ? 'build' : requested === 'plan' ? 'plan' : 'ask';
+    const systemPrompt = String((raw as AgentProfile).systemPrompt ?? '').trim();
+    // A2: yazma kapsamı — yalnız yazabilen profilde anlamlı; güvensiz yollar atılır.
+    const writePaths = write ? normalizeWritePaths((raw as AgentProfile).writePaths) : undefined;
+    seen.add(id);
+    profiles.push({
+      id,
+      name: name.slice(0, 40),
+      provider,
+      model,
+      mode,
+      ...(write ? { write: true } : {}),
+      ...(writePaths ? { writePaths } : {}),
+      ...(systemPrompt ? { systemPrompt } : {}),
+    });
+    if (profiles.length >= max) break;
+  }
+  return profiles.length > 0 ? { profiles } : undefined;
+}
+
+/** Takım tanımından worker profillerini döndürür (lead ayrıdır). */
+export function workerProfiles(spec: TeamSpec | null | undefined): AgentProfile[] {
+  return normalizeTeamSpec(spec)?.profiles ?? [];
+}
+
+/**
+ * Modele verilecek takım listesi. Boşsa boş dize döner (prompt'a eklenmez).
+ */
+export function teamRosterPrompt(profiles: readonly AgentProfile[]): string {
+  if (profiles.length === 0) return '';
+  const writable = profiles.some((p) => p.write);
+  const lines = profiles.map(
+    (p) =>
+      `- id "${p.id}" — ${p.name} (${p.provider}/${p.model}, ${p.mode}, ${
+        p.write ? 'CAN WRITE' : 'read-only'
+      })${p.write && p.writePaths?.length ? `, scope: ${p.writePaths.join(', ')}` : ''}`,
+  );
+  return [
+    '[TEAM] You can delegate self-contained tasks to these teammates with the `delegate` tool:',
+    ...lines,
+    writable
+      ? 'Workers marked CAN WRITE may modify files in the workspace. Writes are serialized by a workspace lock; give each writable worker a disjoint file scope so edits do not conflict.'
+      : 'Workers are read-only: they cannot write, edit, or execute. Each returns one compact report.',
+    'Read-only tasks run in parallel; write tasks are serialized by the workspace lock.',
+    writable
+      ? 'For write tasks you MUST pass `files` (workspace-relative paths). Two write tasks in one call that touch the same file are rejected — split them across calls instead.'
+      : '',
+    'Use delegation for broad independent work. You remain responsible for the final synthesis.',
+  ].join('\n');
+}
+
+/** Worker için system prompt: koordinatörün mod bloğu çıkarılır. */
+export function buildWorkerSystemPrompt(
+  profile: AgentProfile,
+  baseSystemPrompt: string | undefined,
+  /** A1 — `delegate` çağrısındaki dosya niyeti (yazma kapsamı notu). */
+  files?: readonly string[],
+): string {
+  const writable = profile.write === true && profile.mode === 'build';
+  return [
+    stripModePrompt(baseSystemPrompt),
+    writable ? getModePrompt('build') : getSubagentPrompt(),
+    `[TEAM AGENT: ${profile.name} (${profile.id})]`,
+    writable
+      ? '[WRITE WORKER] You may create/edit files for your assigned task only. ' +
+        'Writes are serialized with other agents by a workspace lock. ' +
+        'Never revert or rewrite files outside your task scope; report what you changed.'
+      : '',
+    writable ? workerScopePrompt(files) : '',
+    profile.writePaths && profile.writePaths.length > 0
+      ? `[WRITE PATHS] Hard limit for this agent: ${profile.writePaths.join(', ')}`
+      : '',
+    profile.systemPrompt ?? '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+}
+
+/**
+ * A1 — yazma görevinin dosya kapsamı prompt'u.
+ *
+ * Koordinatör `files` verdiyse worker'a hangi dosyalarla sınırlı olduğu açıkça
+ * söylenir: model kapsam dışına çıkmayı denemez, denerse `writePaths` kapısı
+ * (A2) reddeder. `files` yoksa boş dize (prompt'a eklenmez).
+ */
+export function workerScopePrompt(files: readonly string[] | undefined): string {
+  if (!files || files.length === 0) return '';
+  return [
+    '[TASK SCOPE] Only these workspace files belong to your task:',
+    ...files.map((f) => `- ${f}`),
+    'Do not modify any other file. If the task cannot be completed within this scope, report it instead of writing outside it.',
+  ].join('\n');
+}
+
+/**
+ * Faz 2 — worker'ın araç yasağı.
+ *
+ * Yazabilen worker yazma araçlarını alır; yine de özyineleme (`subagent`,
+ * `delegate`), planlama (`plan`, `todo`) ve MCP (`mcp:*`) kapalıdır: MCP araçları
+ * workspace dışında yan etki yapabilir ve worker onay isteyemez.
+ */
+/**
+ * Faz 2 — worker'ın araç yasağı.
+ *
+ * Yazabilen worker yazma araçlarını alır; yine de özyineleme (`subagent`,
+ * `delegate`), planlama (`plan`, `todo`) ve MCP (`mcp:*`) kapalıdır: MCP araçları
+ * workspace dışında yan etki yapabilir ve worker onay isteyemez.
+ *
+ * **B1 kararı — daraltma (roadmap seçeneği b).** Worker onay isteyemediği için
+ * onay gerektiren araçlar worker'larda **tamamen** kapalıdır:
+ *
+ * - `exec` her modda kullanıcı onayı ister (`policy.ts` O6: hiçbir modda
+ *   otomatik onaylanmaz) → worker'da yapısal olarak imkânsız hale getirilir.
+ *   Komut gerekiyorsa worker bunu **raporlar**, koordinatör çalıştırır.
+ * - `exec_readonly` serbest bırakılır: güvenli inceleme komutları onaysız
+ *   çalışır. Yan etkili allowlist komutu onay isterse worker yine düşer, ama
+ *   bu artık `team.workerApproval` yerine eyleme dönük bir yönlendirme döner.
+ */
+export function workerBlockedTools(write: boolean): string[] {
+  if (!write) return [...SUBAGENT_BLOCKED_TOOLS, 'delegate'];
+  // B1: `exec` kapalı — onay gerektiren tek yazma/çalıştırma aracı odur.
+  return ['subagent', 'delegate', 'plan', 'todo', 'mcp:*', 'exec'];
+}
+
+/**
+ * B1 — onay gerektiren bir çağrı worker'da düştüğünde kullanıcıya/modele
+ * dönen **eyleme dönük** metin.
+ *
+ * Eskiden yalnız "worker cannot ask for approval · skipped" yazıyordu;
+ * kullanıcı "ajan hata verdi" görüp ne yapacağını bilmiyordu. Şimdi kim
+ * istediği ve ne yapılacağı yazılı (komutu koordinatör çalıştırmalı).
+ */
+export function workerApprovalNotice(agentName: string, tools: readonly string[] = []): string {
+  const list = tools.length > 0 ? ` (${tools.join(', ')})` : '';
+  return (
+    `worker "${agentName}" needed user approval for ${list || 'a tool call'}, but workers ` +
+    'cannot ask for approval. Report the command to the coordinator so it runs it.'
+  );
+}
+
+/** Worker'ın çalışma modu (`toolsMode`): yazma yoksa `ask`/`plan`, varsa `build`. */
+export function workerToolsMode(profile: AgentProfile): AgentMode {
+  return profile.write === true ? 'build' : profile.mode;
+}
+
+/**
+ * `delegate` argümanlarını doğrular.
+ *
+ * Hata durumunda geçerli görevler yine döner; hatalar modele tek bir raporda
+ * bildirilir (tüm çağrıyı düşürmek yerine kısmi ilerleme korunur).
+ */
+/** A1 — bir yazma görevinin dosya kümesi; `files` boşsa `null` (kapsam bilinmiyor). */
+export function taskFileSet(task: DelegateTask): Set<string> | null {
+  const files = task.files;
+  if (!files || files.length === 0) return null;
+  return new Set(files);
+}
+
+/** A1 — iki görevin dosya kümeleri kesişiyor mu? (boş küme = bilinmiyor → kesişmez) */
+export function tasksConflict(a: DelegateTask, b: DelegateTask): boolean {
+  const left = taskFileSet(a);
+  const right = taskFileSet(b);
+  if (!left || !right) return false;
+  for (const file of left) if (right.has(file)) return true;
+  return false;
+}
+
+/**
+ * A1 — `delegate` argümanlarındaki `files` alanını güvenli biçimde okur.
+ *
+ * Yol güvenliği `policy.isPathSafe` ile aynıdır (`..`, mutlak yol, `.git` gibi
+ * bloklu dizinler reddedilir). Geçersiz yol **görevi düşürmez**: yalnız o yol
+ * atılır ve modele tek raporda bildirilir — kısmi ilerleme korunur.
+ */
+function parseTaskFiles(raw: unknown, agentId: string, errors: string[]): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    errors.push(`delegate: task.files for "${agentId}" must be an array of workspace paths`);
+    return undefined;
+  }
+  const files: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      errors.push(`delegate: task.files for "${agentId}" must contain strings only`);
+      continue;
+    }
+    const path = item.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!path) continue;
+    if (!isPathSafe(path)) {
+      errors.push(`delegate: unsafe path "${item}" ignored for "${agentId}"`);
+      continue;
+    }
+    if (!files.includes(path)) files.push(path);
+  }
+  return files.length > 0 ? files : undefined;
+}
+
+export function parseDelegateTasks(
+  args: Record<string, unknown>,
+  profiles: readonly AgentProfile[],
+): { tasks: DelegateTask[]; errors: string[] } {
+  const errors: string[] = [];
+  const raw = args.tasks;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { tasks: [], errors: ['delegate: `tasks` must be a non-empty array'] };
+  }
+  if (raw.length > MAX_DELEGATE_TASKS) {
+    errors.push(
+      `delegate: at most ${MAX_DELEGATE_TASKS} tasks per call (got ${raw.length}); extra tasks ignored`,
+    );
+  }
+  const byId = new Map(profiles.map((p) => [normalizeAgentId(p.id), p] as const));
+  const seen = new Set<string>();
+  const tasks: DelegateTask[] = [];
+  for (const item of raw.slice(0, MAX_DELEGATE_TASKS)) {
+    if (!item || typeof item !== 'object') {
+      errors.push('delegate: each task must be an object');
+      continue;
+    }
+    const agent = normalizeAgentId((item as { agent?: unknown }).agent);
+    const task = String((item as { task?: unknown }).task ?? '').trim();
+    if (!agent) {
+      errors.push('delegate: task.agent is required');
+      continue;
+    }
+    if (!byId.has(agent)) {
+      errors.push(
+        `delegate: unknown agent "${agent}" (available: ${profiles.map((p) => p.id).join(', ')})`,
+      );
+      continue;
+    }
+    if (!task) {
+      errors.push(`delegate: task for "${agent}" is empty`);
+      continue;
+    }
+    const key = `${agent}\u0000${task}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const files = parseTaskFiles((item as { files?: unknown }).files, agent, errors);
+    const next: DelegateTask = { agentId: agent, task, ...(files ? { files } : {}) };
+    // A1 — yazma görevleri arasında dosya çakışması reddedilir. Yazma kilidi
+    // yazmaları sıraya sokar ama iki ajanı aynı dosyaya salmak "son yazan
+    // kazanır" davranışı üretir; bunun yerine ikinci görev koşturulmaz ve
+    // modele gerekçeli hata döner (tekrar denemek koordinatörün kararı).
+    const profile = byId.get(agent);
+    if (profile?.write === true) {
+      if (!files) {
+        // Boş `files` = kapsam bilinmiyor; çakışma kontrolü yapılamaz (risk).
+        errors.push(
+          `delegate: write task for "${agent}" has no \`files\` scope — conflict check skipped; ` +
+            'list the files this worker will modify',
+        );
+      } else {
+        const clash = tasks.find(
+          (t) => byId.get(t.agentId)?.write === true && tasksConflict(t, next),
+        );
+        if (clash) {
+          const shared = [...(taskFileSet(next) ?? [])].filter((f) => taskFileSet(clash)?.has(f));
+          errors.push(
+            `delegate: write task for "${agent}" rejected — ${shared
+              .map((f) => `"${f}"`)
+              .join(', ')} already targeted by "${clash.agentId}" in this call; ` +
+              'split the work or delegate it in a later call',
+          );
+          continue;
+        }
+      }
+    }
+    tasks.push(next);
+  }
+  return { tasks, errors };
+}
+
+/**
+ * Görevleri **paralel** yürütür. Bir worker hata verse bile diğerleri devam
+ * eder; sonuçlar çağrı sırasıyla döner (transcript deterministik kalır).
+ */
+export async function runDelegation(
+  tasks: readonly DelegateTask[],
+  deps: TeamDeps,
+  history: AgentHistoryItem[],
+  signal?: AbortSignal,
+): Promise<DelegateOutcome[]> {
+  const byId = new Map(deps.profiles.map((p) => [normalizeAgentId(p.id), p] as const));
+  return Promise.all(
+    tasks.map(async (task): Promise<DelegateOutcome> => {
+      const profile = byId.get(task.agentId) ?? null;
+      if (!profile) {
+        return {
+          task,
+          profile: null,
+          ok: false,
+          text: `✗ unknown agent "${task.agentId}"`,
+          steps: 0,
+        };
+      }
+      if (signal?.aborted) {
+        return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
+      }
+      try {
+        const res = await deps.runWorker({
+          profile,
+          task: task.task,
+          ...(task.files ? { files: task.files } : {}),
+          history,
+          signal,
+        });
+        return {
+          task,
+          profile,
+          ok: !res.error,
+          text: res.error ? `✗ ${res.error}` : res.text,
+          steps: res.steps,
+        };
+      } catch (error) {
+        return {
+          task,
+          profile,
+          ok: false,
+          text: `✗ ${error instanceof Error ? error.message : String(error)}`,
+          steps: 0,
+        };
+      }
+    }),
+  );
+}
+
+/**
+ * Delegasyon sonuçlarını koordinatörün tool-result mesajına çevirir.
+ * Her rapor ayrıca karakter sınırına çekilir; toplam metin de sınırlanır.
+ */
+export function formatDelegationReport(
+  outcomes: readonly DelegateOutcome[],
+  errors: readonly string[] = [],
+): string {
+  const parts: string[] = [];
+  for (const outcome of outcomes) {
+    const profile = outcome.profile;
+    const label = profile
+      ? `${profile.name} (${profile.provider}/${profile.model})`
+      : outcome.task.agentId;
+    const status = outcome.ok ? 'ok' : 'error';
+    const capped = capSubagentResult(outcome.text, TEAM_RESULT_MAX_CHARS);
+    const scope =
+      outcome.task.files && outcome.task.files.length > 0
+        ? `\nfiles: ${outcome.task.files.join(', ')}`
+        : '';
+    parts.push(
+      `## ${label} · ${status} · ${outcome.steps} step(s)\n` +
+        `task: ${outcome.task.task}${scope}\n` +
+        capped.text,
+    );
+  }
+  if (errors.length > 0) parts.push(`## warnings\n${errors.join('\n')}`);
+  if (parts.length === 0) return '[delegation report] no tasks executed';
+  // Toplam rapor da koordinatörün bağlamını şişirmesin.
+  const text = `[delegation report]\n${parts.join('\n\n')}`;
+  return capSubagentResult(text, MAX_DELEGATE_TASKS * TEAM_RESULT_MAX_CHARS + 2_000).text;
+}
+
+/**
+ * `delegate` tool çağrısını uçtan uca yürütür (parse + paralel koşum + rapor).
+ * `agent.ts` içindeki `executeTool` bu tek kapıyı kullanır.
+ */
+export async function executeDelegation(
+  deps: TeamDeps,
+  args: Record<string, unknown>,
+  history: AgentHistoryItem[],
+  signal?: AbortSignal,
+): Promise<string> {
+  if (deps.profiles.length === 0) return '[delegation report] no teammates are configured';
+  const { tasks, errors } = parseDelegateTasks(args, deps.profiles);
+  if (tasks.length === 0) {
+    return formatDelegationReport([], errors.length > 0 ? errors : ['no valid tasks']);
+  }
+  const outcomes = await runDelegation(tasks, deps, history, signal);
+  return formatDelegationReport(outcomes, errors);
+}
+
+/** Test/UI için: bir olayın worker'a mı ait olduğunu işaretlemek amacıyla. */
+export type TeamEventSink = (profile: AgentProfile, event: AgentEvent) => void;

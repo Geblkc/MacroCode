@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AgentMode, Message, Provider, Session, SessionCompaction } from '../types';
+import type { AgentMode, Message, Provider, Session, SessionCompaction, TeamSpec } from '../types';
 import type { UsageLike } from '../lib/engine/types';
+import { normalizeTeamSpec } from '../lib/engine/team';
 import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
 import { createDeferredSessionStorage } from './sessionPersist';
@@ -161,6 +162,11 @@ interface SessionStore {
   removeMessage: (sessionId: string, messageId: string) => void;
   updateSessionModel: (sessionId: string, patch: { provider?: Provider; model?: string }) => void;
   setAgentMode: (sessionId: string, mode: AgentMode) => void;
+  /**
+   * Faz 1: oturuma takım tanımı yaz/kaldır (`null` = tek ajan).
+   * Profiller `lib/engine/team.normalizeTeamSpec` ile süzülür.
+   */
+  setSessionTeam: (sessionId: string, team: TeamSpec | null) => void;
   setMessageUsage: (sessionId: string, messageId: string, usage: UsageLike) => void;
   /** Son isteğin bağlam boyutu (agent'ta `tokens` kümülatif olduğundan ayrı). */
   setMessageLastRequest: (
@@ -385,6 +391,9 @@ export const useSessionStore = create<SessionStore>()(
               ...(it.isError !== undefined ? { isError: it.isError } : {}),
               ...(it.reasoning !== undefined ? { reasoning: it.reasoning } : {}),
               ...(it.thinking !== undefined ? { thinking: it.thinking } : {}),
+              ...(it.agentId !== undefined ? { agentId: it.agentId } : {}),
+              ...(it.agentName !== undefined ? { agentName: it.agentName } : {}),
+              ...(it.runId !== undefined ? { runId: it.runId } : {}),
             }));
             return { ...sess, updatedAt: now, messages: [...sess.messages, ...msgs] };
           }),
@@ -547,6 +556,21 @@ export const useSessionStore = create<SessionStore>()(
               : sess,
           ),
         })),
+
+      setSessionTeam: (sessionId, team) => {
+        // Faz 1: güvenlik sınırı — worker'lar yalnız salt-okunur modda.
+        const clean = normalizeTeamSpec(team);
+        set((s) => ({
+          sessions: s.sessions.map((sess) => {
+            if (sess.id !== sessionId) return sess;
+            if (!clean) {
+              const { team: _drop, ...rest } = sess;
+              return { ...rest, updatedAt: Date.now() };
+            }
+            return { ...sess, team: clean, updatedAt: Date.now() };
+          }),
+        }));
+      },
 
       setMessageUsage: (sessionId, messageId, usage) =>
         set((s) => ({

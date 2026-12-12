@@ -29,7 +29,8 @@ export type ToolName =
   | 'exec_readonly'
   | 'todo'
   | 'plan'
-  | 'subagent';
+  | 'subagent'
+  | 'delegate';
 
 export interface ToolDefinition {
   name: ToolName;

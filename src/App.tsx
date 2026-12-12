@@ -12,6 +12,8 @@ import RightDock from './components/dock/RightDock';
 import Rail from './components/Rail';
 import type { WorkspaceView } from './components/Rail';
 import AgentManager from './components/AgentManager';
+import TeamBar from './components/TeamBar';
+import TeamSetupModal from './components/TeamSetupModal';
 import ToastHost from './components/Toast';
 import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
@@ -63,6 +65,7 @@ import {
   type CommandContext,
 } from './lib/commands';
 import { runGitCommand } from './lib/git/commands';
+import { describeInterrupted, findInterruptedDelegations } from './lib/teamRecovery';
 import { gitApi } from './lib/git/api';
 import { useGitStore } from './store/git';
 import { useDockStore } from './store/dock';
@@ -92,7 +95,7 @@ import {
   updateSupport,
   type UpdateInfo,
 } from './lib/update';
-import { ALL_MODELS, getCapabilitiesForModel, hasProviderKey } from './lib/providers';
+import { ALL_MODELS, getCapabilitiesForModel, getModel, hasProviderKey } from './lib/providers';
 import { isStale } from './lib/providers/modelsDev';
 import { useT } from './lib/i18n';
 import { resolveLocale, setLocale } from './lib/i18n/core';
@@ -145,6 +148,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  /** Faz 1: ekip kurulum modalı (aktif oturumun worker profilleri). */
+  const [teamSetupOpen, setTeamSetupOpen] = useState(false);
   const [extrasBySession, setExtrasBySession] = useState<Record<string, ExtraLine[]>>({});
   const [retryState, setRetryState] = useState<RetryState | null>(null);
   /** Terminal araması kapanınca giriş alanına odak döner (InputBar yayını). */
@@ -1485,6 +1490,11 @@ export default function App() {
           customModels: () => useSettingsStore.getState().customModels,
           prices: () => useSettingsStore.getState().prices,
           providerHasKey: (p: Provider) => hasProviderKey(p, useSettingsStore.getState().apiKeys),
+          // C1 — `/team` komutu: takım oturumdan okunur, yazma store üzerinden.
+          team: () => useSessionStore.getState().sessions.find((s) => s.id === sessionId)?.team,
+          setTeam: (next) => useSessionStore.getState().setSessionTeam(sessionId, next),
+          providerForModel: (modelId: string) =>
+            getModel(modelId, useSettingsStore.getState().customModels)?.provider ?? null,
         };
         const result = handleSlashCommand(trimmed, ctx);
         if (result.lines.length > 0) {
@@ -1499,6 +1509,11 @@ export default function App() {
             result.exportMime ??
               (isJson ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8'),
           );
+        }
+        // C1 — komut bir agent istemine dönüştüyse (`/team delegate …`)
+        // normal gönderim yolundan geçir; komut satırı olarak basılmaz.
+        if (result.sendText) {
+          void handleSendRef.current?.(result.sendText);
         }
         return;
       }
@@ -1693,6 +1708,20 @@ export default function App() {
       const st = useSessionStore.getState();
       let sess = st.getActiveSession();
       if (!sess) sess = st.createSession();
+      // D1 — yarım kalan delegasyon dürüst bildirimi.
+      //
+      // Koşan worker/delegasyon yeniden başlatmada kurtarılmaz (bilinçli
+      // karar: yarım yazma görevini tekrar koşturmak çakışma riskini geri
+      // getirir). Kullanıcı bunu bilmezse "ajan devam etmiyor" sanıyordu.
+      for (const s of useSessionStore.getState().sessions) {
+        const interrupted = findInterruptedDelegations(s.messages);
+        if (interrupted.length === 0) continue;
+        const summary = interrupted.map(describeInterrupted).join(' · ');
+        pushExtra(s.id, {
+          type: 'warn',
+          content: t('team.interruptedDelegation', { count: interrupted.length, tasks: summary }),
+        });
+      }
       // Güncelleme: açılışta günde en fazla bir kez, arka planda (boot'u durdurmaz).
       if (isTauri()) {
         const updState = useSettingsStore.getState();
@@ -2187,11 +2216,12 @@ export default function App() {
                 }}
                 onRootCommand={(arg) => void runRootCommand(arg)}
                 onFocusInput={() => inputFocus.current?.()}
-                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
+                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen && !teamSetupOpen}
                 onUndoPatch={turnUndoPatch}
                 onInspectChanges={turnInspectChanges}
                 onRestoreSnapshot={turnRestoreSnapshot}
               />
+              <TeamBar session={session} root={wsRoot} onManage={() => setTeamSetupOpen(true)} />
               <InputBar
                 onSend={(t, imgs) => void handleSend(t, imgs)}
                 onAbort={abort}
@@ -2223,6 +2253,20 @@ export default function App() {
         <RightDock confirm={askConfirm} onRestoreSnapshot={turnRestoreSnapshot} />
       </div>
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <TeamSetupModal
+        open={teamSetupOpen && Boolean(activeId)}
+        team={session?.team}
+        onClose={() => setTeamSetupOpen(false)}
+        onOpenSettings={() => {
+          setTeamSetupOpen(false);
+          setSettingsOpen(true);
+        }}
+        onSave={(team) => {
+          if (!activeId) return;
+          useSessionStore.getState().setSessionTeam(activeId, team);
+          showToast(team ? t('team.saved') : t('team.cleared'), 'ok');
+        }}
+      />
       <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
       <SnapshotsModal
         open={snapshotsOpen}

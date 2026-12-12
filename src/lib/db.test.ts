@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendAudit,
+  appendUsageEvent,
   loadSessionsFromDb,
   parseSession,
   readAuditLog,
+  readUsageEvents,
   saveSessionsToDb,
   type SqlDatabase,
 } from './db';
-import type { Session } from '../types';
+import type { Session, UsageEvent } from '../types';
 
 function fakeDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
   const rows: Array<Record<string, unknown>> = [];
@@ -15,7 +17,7 @@ function fakeDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
     rows,
     async execute(query: string, bind?: unknown[]) {
       const q = query.trim().toUpperCase();
-      if (q.startsWith('CREATE TABLE')) return null;
+      if (q.startsWith('CREATE TABLE') || q.startsWith('ALTER TABLE')) return null;
       if (q.startsWith('INSERT INTO AUDIT_LOG')) {
         const [id, ts, session_id, tool, args_preview, decision, result] = (bind ?? []) as [
           string,
@@ -33,6 +35,47 @@ function fakeDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
     },
     async select<T>(): Promise<T> {
       return [...rows].sort((a, b) => Number(b.ts) - Number(a.ts)) as unknown as T;
+    },
+  };
+}
+
+/** C4 — usage_events satırlarını tutan sahte DB (INSERT kolon sırası gerçek SQL ile aynı). */
+function fakeUsageDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
+  const rows: Array<Record<string, unknown>> = [];
+  return {
+    rows,
+    async execute(query: string, bind?: unknown[]) {
+      const q = query.trim().toUpperCase();
+      if (q.startsWith('CREATE TABLE') || q.startsWith('ALTER TABLE')) return null;
+      if (q.startsWith('INSERT INTO USAGE_EVENTS')) {
+        const v = bind ?? [];
+        rows.push({
+          id: v[0],
+          ts: v[1],
+          session_id: v[2],
+          provider: v[3],
+          model: v[4],
+          project: v[5],
+          input_tokens: v[6],
+          output_tokens: v[7],
+          reasoning_tokens: v[8],
+          cache_read_tokens: v[9],
+          cache_write_tokens: v[10],
+          latency_ms: v[11],
+          ttft_ms: v[12],
+          status: v[13],
+          cost_usd: v[14],
+          estimated: v[15],
+          tool_name: v[16],
+          tool_ms: v[17],
+          agent_id: v[18],
+        });
+        return null;
+      }
+      return null;
+    },
+    async select<T>(): Promise<T> {
+      return rows as unknown as T;
     },
   };
 }
@@ -329,5 +372,68 @@ describe('Adım 10 — kalıcılık: kapsam filtresi DB yazımına sızmaz', () 
 
     expect(db.rows.has('arch')).toBe(true);
     expect(JSON.parse(db.rows.get('arch')!).deletedAt).toBe(123);
+  });
+});
+
+describe('C4 — usage_events.agent_id', () => {
+  const event = (over: Partial<UsageEvent> = {}): UsageEvent => ({
+    id: 'u1',
+    ts: 1000,
+    sessionId: 's1',
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    inputTokens: 10,
+    outputTokens: 20,
+    reasoningTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    latencyMs: 0,
+    ttftMs: 0,
+    status: 'ok',
+    costUsd: 0.01,
+    estimated: 0,
+    toolMs: 0,
+    ...over,
+  });
+
+  it('agentId yazılır ve geri okunur', async () => {
+    const db = fakeUsageDb();
+    await appendUsageEvent(event({ agentId: 'reviewer' }), db);
+    const rows = await readUsageEvents(db);
+    expect(rows[0].agentId).toBe('reviewer');
+  });
+
+  it('agentId verilmezse `lead` yazılır', async () => {
+    const db = fakeUsageDb();
+    await appendUsageEvent(event(), db);
+    expect(db.rows[0].agent_id).toBe('lead');
+  });
+
+  it('agent_id kolonu olmayan eski satır agentId taşımaz (lead sayılır)', async () => {
+    const db = fakeUsageDb();
+    // Eski kayıt: agent_id kolonu NULL.
+    db.rows.push({
+      id: 'old',
+      ts: 1,
+      session_id: 's1',
+      provider: 'openai',
+      model: 'gpt-5',
+      project: null,
+      input_tokens: 1,
+      output_tokens: 2,
+      reasoning_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      latency_ms: 0,
+      ttft_ms: 0,
+      status: 'ok',
+      cost_usd: 0,
+      estimated: 0,
+      tool_name: null,
+      tool_ms: 0,
+      agent_id: null,
+    });
+    const rows = await readUsageEvents(db);
+    expect(rows[0].agentId).toBeUndefined();
   });
 });

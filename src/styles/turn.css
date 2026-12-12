@@ -258,6 +258,23 @@
   flex-shrink: 0;
 }
 
+/* Faz 1: takım worker'ı adı (koordinatörden ayırt edilebilsin). */
+.agent-name {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  padding: 0 6px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 18ch;
+  flex-shrink: 0;
+}
+
 /* Mod rozeti (prototip `.agent-mode`): nötr, mono, ince. */
 .agent-mode {
   font-family: var(--font-mono);
