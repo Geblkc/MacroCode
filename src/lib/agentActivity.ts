@@ -65,9 +65,7 @@ export function companionMascots(
   sessionId?: string | null,
 ): MascotCompanion[] {
   const running = runs
-    .filter(
-      (r) => r.status === 'running' && (sessionId == null || r.sessionId === sessionId),
-    )
+    .filter((r) => r.status === 'running' && (sessionId == null || r.sessionId === sessionId))
     .sort((a, b) => a.startedAt - b.startedAt);
 
   if (running.length > 0) {
