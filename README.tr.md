@@ -80,10 +80,6 @@ npm run build        # yalnızca tip kontrolü + web derlemesi
 
 ## Dokümantasyon
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — projenin yapısı, modül modül
-- [`docs/MODELS.md`](docs/MODELS.md) — canlı API kataloğu, yedek katalog kuralları ve models.dev birleşimi
-- [`docs/PACKAGING.md`](docs/PACKAGING.md) — `.deb` / `.rpm` / AppImage yerel derleme + Windows kurulumu (CI)
-- [`docs/DEVLOG.md`](docs/DEVLOG.md) — her değişikliğin tarihli kaydı
 - [`CONTRIBUTINGtr.md`](CONTRIBUTINGtr.md) — katkı kuralları
 
 ## Katkı

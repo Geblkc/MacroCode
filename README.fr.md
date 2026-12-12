@@ -76,10 +76,6 @@ npm run build        # vérification des types + build web uniquement
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — la structure du projet, module par module
-- [`docs/MODELS.md`](docs/MODELS.md) — catalogue API en direct, règles de repli et fusion models.dev
-- [`docs/PACKAGING.md`](docs/PACKAGING.md) — construire `.deb` / `.rpm` / AppImage en local, installateurs Windows via CI
-- [`docs/DEVLOG.md`](docs/DEVLOG.md) — journal daté de chaque changement
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — recommandations pour les pull requests
 
 ## Contribuer

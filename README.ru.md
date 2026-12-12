@@ -76,10 +76,6 @@ npm run build        # только проверка типов + веб-сбо�
 
 ## Документация
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — устройство проекта, модуль за модулем
-- [`docs/MODELS.md`](docs/MODELS.md) — живой API-каталог, правила резервного каталога и объединение с models.dev
-- [`docs/PACKAGING.md`](docs/PACKAGING.md) — сборка `.deb` / `.rpm` / AppImage локально, Windows-установщики через CI
-- [`docs/DEVLOG.md`](docs/DEVLOG.md) — датированный журнал всех изменений
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — правила оформления pull request'ов
 
 ## Участие в проекте

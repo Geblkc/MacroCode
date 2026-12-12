@@ -80,10 +80,6 @@ npm run build         # type-check + web build only
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the project is structured, module by module
-- [`docs/MODELS.md`](docs/MODELS.md) — the live API catalog, fallback rules and models.dev metadata merge
-- [`docs/PACKAGING.md`](docs/PACKAGING.md) — building `.deb` / `.rpm` / AppImage locally and Windows/macOS installers via CI
-- [`docs/DEVLOG.md`](docs/DEVLOG.md) — dated record of every change
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — guidelines for pull requests
 
 ## Contributing
