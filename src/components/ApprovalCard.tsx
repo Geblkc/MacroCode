@@ -1,10 +1,7 @@
 import { useState } from 'react';
 import { useT } from '../lib/i18n';
-import {
-  APPROVAL_BODY_PREVIEW_CHARS,
-  APPROVAL_LARGE_PAYLOAD_CHARS,
-  type ApprovalDetail,
-} from '../lib/engine/approvalDetail';
+import type { ApprovalDetail } from '../lib/engine/approvalDetail';
+import { approvalView } from '../lib/approvalView';
 import { Icon } from './icons';
 
 interface Props {
@@ -46,16 +43,8 @@ export default function ApprovalCard({
   const [checked, setChecked] = useState(always);
   const [expanded, setExpanded] = useState(false);
 
-  const body = detail.body && detail.body.length > 0 ? detail.body : null;
-  // exec gibi kırpılmaması gereken çağrılar `collapsible: false` gelir.
-  const isLong = body !== null && detail.collapsible && body.length > APPROVAL_BODY_PREVIEW_CHARS;
-  const shownBody =
-    body === null
-      ? ''
-      : isLong && !expanded
-        ? `${body.slice(0, APPROVAL_BODY_PREVIEW_CHARS)}…`
-        : body;
-  const large = detail.bodyChars > APPROVAL_LARGE_PAYLOAD_CHARS;
+  // D3: görünüm kararları saf yardımcıda (test edilebilir), kart yalnız çizer.
+  const { shownBody, togglable: isLong, large } = approvalView(detail, expanded);
 
   return (
     <div className="approval">
@@ -73,7 +62,7 @@ export default function ApprovalCard({
         {detail.summary ? ` · ${detail.summary}` : ''}
       </div>
 
-      {body !== null ? (
+      {shownBody !== null ? (
         <div className="approval-detail">
           <pre className="approval-detail-body">{shownBody}</pre>
           {isLong ? (

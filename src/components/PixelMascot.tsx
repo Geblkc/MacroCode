@@ -3,12 +3,15 @@ import type { MascotState } from '../lib/agentActivity';
 
 interface Props {
   state: MascotState;
+  /** Animasyon zamanına eklenecek kaydırma (ms); yan yana maskotlar senkron kırpmasın diye. */
+  offset?: number;
 }
 
 /**
  * Prototipteki 18×24 pikselli BOT-7 maskotu.
- * Canvas ile çizilir; CSS'te 24×32 gösterilip `image-rendering: pixelated`
- * ile keskin tutulur. Dekoratiftir — erişilebilir metin durum şeridindedir.
+ * Canvas ile çizilir; CSS'te ana maskot 36×48, küçük maskotlar 18×24
+ * gösterilip `image-rendering: pixelated` ile keskin tutulur.
+ * Dekoratiftir — erişilebilir metin durum şeridindedir.
  */
 const PALETTE = {
   out: '#06301c',
@@ -195,13 +198,18 @@ function draw(ctx: CanvasRenderingContext2D, t: number, st: MascotState) {
   }
 }
 
-export default function PixelMascot({ state }: Props) {
+export default function PixelMascot({ state, offset = 0 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<MascotState>(state);
+  const offsetRef = useRef(offset);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    offsetRef.current = offset;
+  }, [offset]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -213,7 +221,7 @@ export default function PixelMascot({ state }: Props) {
     let raf = 0;
 
     const frame = (ts: number) => {
-      draw(ctx, reduce.matches ? 0 : ts, stateRef.current);
+      draw(ctx, (reduce.matches ? 0 : ts) + offsetRef.current, stateRef.current);
       raf = window.requestAnimationFrame(frame);
     };
 

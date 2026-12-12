@@ -7,7 +7,7 @@
 .agent-presence {
   width: 100%;
   max-width: var(--measure);
-  min-height: 40px;
+  min-height: 56px;
   margin: 0 auto var(--sp-3);
   padding: 0 18px;
   display: flex;
@@ -20,8 +20,8 @@
   flex: none;
   align-self: flex-end;
   display: block;
-  width: 24px;
-  height: 32px;
+  width: 36px;
+  height: 48px;
   animation: agent-mascot-in var(--dur-3) var(--ease-out) both;
 }
 
@@ -30,12 +30,49 @@
   position: absolute;
   left: 50%;
   bottom: 2px;
-  width: 34px;
-  height: 24px;
+  width: 50px;
+  height: 36px;
   transform: translateX(-50%);
   border-radius: 50%;
   background: radial-gradient(ellipse at center, var(--accent-subtle), transparent 72%);
   pointer-events: none;
+}
+
+/* Subagent / takım worker'ı küçük maskotları — ana maskotun hemen sağında. */
+.agent-presence-minis {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  margin-left: -6px;
+}
+
+.agent-presence-mini {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 24px;
+  animation: agent-mascot-in var(--dur-3) var(--ease-out) both;
+}
+
+.agent-presence-mini:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.agent-presence-mini:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.agent-presence-mini:nth-child(4) {
+  animation-delay: 180ms;
+}
+
+.agent-presence-mini:nth-child(5) {
+  animation-delay: 240ms;
+}
+
+.agent-presence-mini:nth-child(6) {
+  animation-delay: 300ms;
 }
 
 .pixel-mascot {

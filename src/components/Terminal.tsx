@@ -22,6 +22,7 @@ import {
 import type { DiffPreview, SnapshotRef } from '../lib/turns';
 import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
+import { approvalAgentLabel } from '../lib/approvalView';
 import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib/engine/policy';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
@@ -888,7 +889,7 @@ export default function Terminal({
                         warning={warning}
                         unlisted={unlisted}
                         // B2: onayı isteyen ajan etiketi (lead = koordinatör).
-                        agentLabel={p.agentId && p.agentId !== 'lead' ? p.agentId : undefined}
+                        agentLabel={approvalAgentLabel(p.agentId)}
                         // M1: kısayol ipucu yalnız tek bekleyende görünür
                         // (Enter/Esc artık toplu işlem yapmıyor).
                         showKeys={(pending ?? []).length === 1}

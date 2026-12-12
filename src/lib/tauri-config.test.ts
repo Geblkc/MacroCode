@@ -140,6 +140,18 @@ describe('Rust migration sözleşmesi (Faz 7 A1)', () => {
     expect(libRs).toContain('exec_cancel');
     expect(libRs).toContain('ExecState::default()');
   });
+
+  it('B2: v4 migration pending_approvals kolonlarını ekler', () => {
+    expect(libRs).toContain('ALTER TABLE pending_approvals ADD COLUMN agent_id TEXT');
+    expect(libRs).toContain('ALTER TABLE pending_approvals ADD COLUMN run_id TEXT');
+  });
+
+  it('migration `usage_events` tablosuna ALTER etmez (temiz kurulumda tablo yok)', () => {
+    // `usage_events` migration'larda oluşturulmaz; TS tarafında lazy
+    // `CREATE TABLE` ile gelir. Migration içinde ALTER edilirse temiz kurulumda
+    // "no such table" → migration başarısız → DB açılmaz.
+    expect(libRs).not.toContain('ALTER TABLE usage_events');
+  });
 });
 
 describe('Tauri updater sözleşmesi', () => {

@@ -51,13 +51,20 @@ pub fn run() {
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                         tauri_plugin_sql::Migration {
-                            // C4 + B2: ajan bazlı kullanım kırılımı ve kalıcı onay
-                            // kuyruğunda ajan/run etiketi. Eski kurulumlarda
-                            // `usage_events` tablosu v0.2.3'te `project` kolonuyla
-                            // oluşturuldu; bu migration yalnız eksik kolonları ekler.
+                            // B2: kalıcı onay kuyruğunda ajan/run etiketi. Tablo
+                            // v2'de burada oluşturulduğu için ALTER her kurulumda
+                            // güvenlidir (temiz kurulumda da var).
+                            //
+                            // `usage_events` BİLİNÇLİ OLARAK buraya konmadı:
+                            // tablo migration'larda değil, TS tarafında lazy
+                            // `CREATE TABLE` ile oluşur (`db.ts`). Temiz bir
+                            // kurulumda v4 sırasında tablo henüz yok → ALTER
+                            // hata verir → migration başarısız → DB açılmaz.
+                            // `usage_events.agent_id` bu yüzden `db.ts`
+                            // açılışında (hata yutulan) ALTER ile eklenir.
                             version: 4,
-                            description: "add agent_id to usage_events and pending_approvals",
-                            sql: "ALTER TABLE usage_events ADD COLUMN agent_id TEXT; ALTER TABLE pending_approvals ADD COLUMN agent_id TEXT; ALTER TABLE pending_approvals ADD COLUMN run_id TEXT;",
+                            description: "add agent_id/run_id to pending_approvals",
+                            sql: "ALTER TABLE pending_approvals ADD COLUMN agent_id TEXT; ALTER TABLE pending_approvals ADD COLUMN run_id TEXT;",
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                     ],

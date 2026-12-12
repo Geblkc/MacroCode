@@ -1,5 +1,6 @@
 import type { TranslationKey } from './i18n';
-import type { AgentActivityPhase } from '../store/agentActivity';
+import type { AgentActivity, AgentActivityPhase } from '../store/agentActivity';
+import type { TeamRun } from '../store/teamActivity';
 
 /** Aşamanın durum çubuğu ve aktivite şeridinde kullanılan etiketi. */
 export const AGENT_ACTIVITY_LABEL: Record<AgentActivityPhase, TranslationKey> = {
@@ -40,6 +41,44 @@ export function mascotStateForPhase(phase: AgentActivityPhase): MascotState {
     default:
       return 'idle';
   }
+}
+
+/** Ana maskotun yanında beliren küçük (subagent/worker) maskotlardan biri. */
+export interface MascotCompanion {
+  /** Kararlı anahtar: worker `runId`'si ya da `tool:<id>`; mount animasyonu bunu kullanır. */
+  key: string;
+  state: MascotState;
+}
+
+/**
+ * Çalışan alt-agent maskotlarını türetir (saf).
+ *
+ * Öncelik takım worker'larında: çalışan her worker bir maskot alır ve fazı
+ * kendi animasyonuna yansır. Worker yokken tekil `subagent` aracı
+ * çalışıyorsa tek maskot ('tool' animasyonu) çıkar. `delegate` aracı bu
+ * tekil maskotu üretmez — o zaten worker maskotlarıyla temsil edilir,
+ * çift sayım olmaz. `sessionId` verilirse yalnız o oturumun worker'ları sayılır.
+ */
+export function companionMascots(
+  activity: AgentActivity | null | undefined,
+  runs: readonly TeamRun[],
+  sessionId?: string | null,
+): MascotCompanion[] {
+  const running = runs
+    .filter(
+      (r) => r.status === 'running' && (sessionId == null || r.sessionId === sessionId),
+    )
+    .sort((a, b) => a.startedAt - b.startedAt);
+
+  if (running.length > 0) {
+    return running.map((r) => ({ key: r.runId, state: mascotStateForPhase(r.phase) }));
+  }
+
+  if (activity?.phase === 'tool' && activity.tool?.name === 'subagent') {
+    return [{ key: `tool:${activity.tool.id}`, state: 'tool' }];
+  }
+
+  return [];
 }
 
 /** Araç adı → kısa, eylem odaklı insan dili etiket. */
