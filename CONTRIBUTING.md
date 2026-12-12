@@ -15,6 +15,11 @@ npm test          # unit tests
 `tauri dev` / `tauri build` additionally needs Rust stable and the platform
 system dependencies listed in [`README.md`](README.md).
 
+`npm install` installs the Husky pre-commit hook automatically. On every commit
+it runs Prettier and ESLint on staged JS/TS/CSS/MD/JSON files and
+`cargo fmt --check` when a Rust file is staged (`lint-staged.config.cjs`). This
+catches the same formatting gates CI runs, before the commit leaves your machine.
+
 ## Test commands
 
 ```bash
