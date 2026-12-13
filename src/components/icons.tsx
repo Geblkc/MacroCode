@@ -52,7 +52,8 @@ export type IconName =
   | 'branch'
   | 'info'
   | 'panel'
-  | 'sliders';
+  | 'sliders'
+  | 'users';
 
 const P: Record<IconName, ReactNode> = {
   'chevron-down': <path d="M4 6.5 8 10.5 12 6.5" />,
@@ -209,6 +210,14 @@ const P: Record<IconName, ReactNode> = {
       <path d="M2.5 5h1.9M7.6 5h5.9M2.5 11h5.9M11.6 11h1.9" />
       <circle cx="6" cy="5" r="1.6" />
       <circle cx="10" cy="11" r="1.6" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="5.5" cy="5" r="2.2" />
+      <path d="M1.5 13a4 4 0 0 1 8 0" />
+      <path d="M10.5 3.2a2.2 2.2 0 0 1 0 4.1" />
+      <path d="M11.5 9.4a4 4 0 0 1 3 3.6" />
     </>
   ),
 };

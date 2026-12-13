@@ -42,9 +42,11 @@ describe('Faz 9 B2 — auto-edit modunda yazma uygulanır', () => {
           onChunk({ text: '', done: true });
         }
       },
-      // Gerçek `toolProposePatch` gibi pending patch üretir.
+      // Gerçek `toolProposePatch` gibi pending patch üretir. Eski içerik ''
+      // (yeni dosya): tarayıcıda güvenli okuma da '' döner, tazelik geçer ve
+      // uygulama Rust çağrısına ulaşır.
       runToolImpl: async () => {
-        const p = proposePatch('a.ts', 'yeni', 'eski');
+        const p = proposePatch('a.ts', 'yeni', '');
         return `preview ${p.id}`;
       },
     });
@@ -86,7 +88,7 @@ describe('Faz 9 B2 — auto-edit modunda yazma uygulanır', () => {
         }
       },
       runToolImpl: async () => {
-        const p = proposePatch('b.ts', 'yeni', 'eski');
+        const p = proposePatch('b.ts', 'yeni', '');
         return `preview ${p.id}`;
       },
     });

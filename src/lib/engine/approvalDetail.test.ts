@@ -72,6 +72,29 @@ describe('L4 — onay kartı tam argüman görünürlüğü', () => {
     expect(d.summary).toBe('');
   });
 
+  it('delegate: görev listesi ajan + iş + dosyalar olarak gösterilir', () => {
+    const d = formatApprovalDetail(
+      call('delegate', {
+        tasks: [
+          { agent: 'w1', task: 'src/a.ts yi düzenle', files: ['src/a.ts'] },
+          { agent: 'checker', task: 'değişiklikleri incele' },
+        ],
+      }),
+    );
+    expect(d.summary).toBe('2 task(s): w1, checker');
+    expect(d.body).toContain('1. [w1] src/a.ts yi düzenle');
+    expect(d.body).toContain('files: src/a.ts');
+    expect(d.body).toContain('2. [checker] değişiklikleri incele');
+    expect(d.body).not.toContain('"agent"');
+    expect(d.collapsible).toBe(true);
+  });
+
+  it('delegate: bozuk görev listesinde JSON a düşer', () => {
+    const d = formatApprovalDetail(call('delegate', { tasks: 'bozuk' }));
+    expect(d.body).toContain('"tasks": "bozuk"');
+    expect(d.summary).toBe('');
+  });
+
   it('boş/eksik argümanlarda güvenli varsayılanlar', () => {
     const d = formatApprovalDetail({ id: 't', name: 'write_file', args: {} });
     expect(d.summary).toBe('');

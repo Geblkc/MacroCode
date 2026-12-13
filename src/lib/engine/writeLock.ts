@@ -3,14 +3,20 @@
  *
  * Aynı kökte paralel çalışan ajanlar (koordinatör + worker'lar, hatta farklı
  * oturumlar) aynı dosyaya aynı anda yazarsa sonuç "son yazan kazanır" olur ve
- * diğer ajanın değişikliği kaybolur. Bu modül **köke** bağlı, FIFO sıralı bir
- * yazma kilidi sağlar:
+ * diğer ajanın değişikliği kaybolur. Bu modül **hiyerarşik kapsamlı**, FIFO
+ * sıralı bir yazma kilidi sağlar:
  *
- * - Yalnızca **değiştiren** araçlar kilit alır (`write_file`, `edit_file`,
- *   `propose_patch`, `create_snapshot`, `exec`); okumalar serbesttir.
+ * - Dosya bazlı araçlar (`write_file`, `edit_file`, `propose_patch`) yalnız
+ *   hedef dosyanın kapsamını (`<kök>/<yol>`) alır; farklı dosyalar çakışmaz
+ *   ve paralel yazılabilir.
+ * - Kök bazlı araçlar (`exec`, `create_snapshot`) kök kapsamını alır ve
+ *   altındaki **her** dosya kapsamıyla çakışır (komut/snapshot her şeyi
+ *   değiştirebilir).
  * - Kilit yalnızca aracın gerçek yürütmesi sırasında tutulur — onay beklerken
  *   tutulmaz (aksi halde kullanıcı onayı gelene kadar tüm yazarlar kilitlenir).
- * - Sıra adildir (FIFO). Zaman aşımı/iptal kuyruktan düşer, kilit sonrakine geçer.
+ * - Sıra adildir (FIFO): çakışan istekler sırayı atlayamaz; çakışmayan
+ *   istekler kuyruğun önündekini beklemez. Zaman aşımı/iptal kuyruktan düşer,
+ *   kilit sonrakine geçer.
  * - Durum UI'a `subscribeWriteLocks` + `getWriteLockStatuses` ile yayınlanır.
  *
  * Saf modül: React/store bağımlılığı yok, zamanlayıcı yalnızca `setTimeout`.
@@ -41,27 +47,32 @@ export interface WriteLease {
   release: () => void;
 }
 
+interface HeldLease {
+  id: number;
+  scope: string;
+  owner: WriteLockOwner;
+  acquiredAt: number;
+}
+
 interface Waiter {
+  scope: string;
   owner: WriteLockOwner;
   resolve: (lease: WriteLease) => void;
   reject: (error: Error) => void;
+  enqueuedAt: number;
+  /** İlk denemede hemen verilirse bekleme süresi kesin 0 sayılır. */
+  immediate: boolean;
   signal?: AbortSignal;
   onAbort?: () => void;
   timer?: ReturnType<typeof setTimeout>;
-  enqueuedAt: number;
-}
-
-interface LockState {
-  scope: string;
-  owner: WriteLockOwner | null;
-  acquiredAt: number;
-  queue: Waiter[];
 }
 
 /** Varsayılan bekleme süresi: uzun bir yazma bloğu için yeterli, sonsuz değil. */
 export const WRITE_LOCK_TIMEOUT_MS = 60_000;
 
-const locks = new Map<string, LockState>();
+let held: HeldLease[] = [];
+let queue: Waiter[] = [];
+let nextLeaseId = 1;
 const listeners = new Set<() => void>();
 let cachedStatuses: WriteLockStatus[] | null = null;
 
@@ -92,6 +103,34 @@ export function writeLockScope(root: string | null | undefined): string {
   return normalized || 'workspace:default';
 }
 
+/**
+ * Workspace-göreli bir dosya yolunun kilit kapsamı: `<kök>/<yol>`.
+ * Yol yoksa ya da mutlak/güvensiz görünüyorsa kök kapsamına düşülür
+ * (daha geniş kilit = daha güvenli taraf).
+ */
+export function fileWriteScope(root: string | null | undefined, path: unknown): string {
+  const base = writeLockScope(root);
+  const rel = String(path ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/\/+$/, '');
+  if (!rel || rel.startsWith('/') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rel)) return base;
+  return `${base}/${rel}`;
+}
+
+/**
+ * İki kapsam çakışır mı? Aynı kapsam ya da biri diğerinin üst dizini ise
+ * çakışır (`/p` kökü `/p/src/a.ts` dosya kapsamıyla çakışır; `/p/src/a.ts`
+ * ile `/p/src/b.ts` çakışmaz; `/p/src/a` ile `/p/src/a.ts` çakışmaz —
+ * sınır dizin ayracıdır).
+ */
+export function scopesConflict(a: string, b: string): boolean {
+  const left = writeLockScope(a);
+  const right = writeLockScope(b);
+  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
+
 function notify(): void {
   cachedStatuses = null;
   for (const listener of listeners) {
@@ -103,57 +142,65 @@ function notify(): void {
   }
 }
 
-function grant(waiter: Waiter, scope: string): void {
-  if (waiter.timer) clearTimeout(waiter.timer);
-  if (waiter.signal && waiter.onAbort) {
-    waiter.signal.removeEventListener('abort', waiter.onAbort);
-  }
-  const waitedMs = Date.now() - waiter.enqueuedAt;
+function makeLease(entry: HeldLease, waitedMs: number): WriteLease {
   let released = false;
-  const lease: WriteLease = {
-    scope,
-    owner: waiter.owner,
+  return {
+    scope: entry.scope,
+    owner: entry.owner,
     waitedMs,
     release: () => {
       if (released) return;
       released = true;
-      releaseLock(scope);
+      held = held.filter((h) => h.id !== entry.id);
+      tryGrantQueue();
+      notify();
     },
   };
-  const state = locks.get(scope);
-  if (state) {
-    state.owner = waiter.owner;
-    state.acquiredAt = Date.now();
-  }
-  waiter.resolve(lease);
-  notify();
 }
 
-function takeNext(scope: string): void {
-  const state = locks.get(scope);
-  if (!state) return;
-  while (state.queue.length > 0) {
-    const next = state.queue.shift() as Waiter;
-    if (next.signal?.aborted) {
-      if (next.timer) clearTimeout(next.timer);
-      next.reject(new WriteLockAbortedError(scope));
-      continue;
-    }
-    grant(next, scope);
-    return;
+function grantWaiter(waiter: Waiter): void {
+  if (waiter.timer) clearTimeout(waiter.timer);
+  if (waiter.signal && waiter.onAbort) {
+    waiter.signal.removeEventListener('abort', waiter.onAbort);
   }
-  state.owner = null;
-  state.acquiredAt = 0;
-  notify();
+  const entry: HeldLease = {
+    id: nextLeaseId++,
+    scope: waiter.scope,
+    owner: waiter.owner,
+    acquiredAt: Date.now(),
+  };
+  held.push(entry);
+  waiter.resolve(
+    makeLease(entry, waiter.immediate ? 0 : Math.max(0, Date.now() - waiter.enqueuedAt)),
+  );
 }
 
-function releaseLock(scope: string): void {
-  const state = locks.get(scope);
-  if (!state || state.owner === null) return;
-  state.owner = null;
-  state.acquiredAt = 0;
-  takeNext(scope);
-  if (state.owner === null && state.queue.length === 0) locks.delete(scope);
+/** Bekleyen, tutulanlarla ve önündeki bekleyenlerle çakışmıyorsa verilebilir. */
+function tryGrantQueue(): void {
+  for (const waiter of [...queue]) {
+    const index = queue.indexOf(waiter);
+    if (index === -1) continue; // Bu turda çoktan verildi/düştü.
+    const blockedByHeld = held.some((h) => scopesConflict(h.scope, waiter.scope));
+    const blockedByEarlier = queue
+      .slice(0, index)
+      .some((w) => scopesConflict(w.scope, waiter.scope));
+    if (blockedByHeld || blockedByEarlier) continue;
+    queue.splice(index, 1);
+    grantWaiter(waiter);
+  }
+}
+
+function dropWaiter(waiter: Waiter, error: Error): void {
+  const index = queue.indexOf(waiter);
+  if (index === -1) return;
+  queue.splice(index, 1);
+  if (waiter.timer) clearTimeout(waiter.timer);
+  if (waiter.signal && waiter.onAbort) {
+    waiter.signal.removeEventListener('abort', waiter.onAbort);
+  }
+  waiter.reject(error);
+  // Önündeki engel kalktıysa arkadakiler ilerleyebilir.
+  tryGrantQueue();
   notify();
 }
 
@@ -170,74 +217,29 @@ export function acquireWriteLock(
   const timeoutMs = Math.max(1_000, opts.timeoutMs ?? WRITE_LOCK_TIMEOUT_MS);
   if (opts.signal?.aborted) return Promise.reject(new WriteLockAbortedError(key));
 
-  const existing = locks.get(key);
-  if (!existing) {
-    const state: LockState = { scope: key, owner, acquiredAt: Date.now(), queue: [] };
-    locks.set(key, state);
-    notify();
-    let released = false;
-    return Promise.resolve({
-      scope: key,
-      owner,
-      waitedMs: 0,
-      release: () => {
-        if (released) return;
-        released = true;
-        releaseLock(key);
-      },
-    });
-  }
-  if (existing.owner === null && existing.queue.length === 0) {
-    existing.owner = owner;
-    existing.acquiredAt = Date.now();
-    notify();
-    let released = false;
-    return Promise.resolve({
-      scope: key,
-      owner,
-      waitedMs: 0,
-      release: () => {
-        if (released) return;
-        released = true;
-        releaseLock(key);
-      },
-    });
-  }
-
   return new Promise<WriteLease>((resolve, reject) => {
     const waiter: Waiter = {
+      scope: key,
       owner,
       resolve,
       reject,
       enqueuedAt: Date.now(),
+      immediate: true,
       ...(opts.signal ? { signal: opts.signal } : {}),
     };
     if (opts.signal) {
-      waiter.onAbort = () => {
-        const state = locks.get(key);
-        if (!state) return;
-        const index = state.queue.indexOf(waiter);
-        if (index === -1) return; // Kilit zaten verildi; yürütme kendi iptalini görür.
-        state.queue.splice(index, 1);
-        if (waiter.timer) clearTimeout(waiter.timer);
-        reject(new WriteLockAbortedError(key));
-        notify();
-      };
+      waiter.onAbort = () => dropWaiter(waiter, new WriteLockAbortedError(key));
       opts.signal.addEventListener('abort', waiter.onAbort, { once: true });
     }
-    waiter.timer = setTimeout(() => {
-      const state = locks.get(key);
-      if (!state) return;
-      const index = state.queue.indexOf(waiter);
-      if (index === -1) return;
-      state.queue.splice(index, 1);
-      if (waiter.signal && waiter.onAbort) {
-        waiter.signal.removeEventListener('abort', waiter.onAbort);
-      }
-      reject(new WriteLockTimeoutError(key, Date.now() - waiter.enqueuedAt));
-      notify();
-    }, timeoutMs);
-    existing.queue.push(waiter);
+    waiter.timer = setTimeout(
+      () => dropWaiter(waiter, new WriteLockTimeoutError(key, Date.now() - waiter.enqueuedAt)),
+      timeoutMs,
+    );
+    queue.push(waiter);
+    tryGrantQueue();
+    // Hemen verildiyse grantWaiter zamanlayıcıyı/izleyiciyi temizledi ama
+    // durum değişti (yeni sahip ya da yeni bekleyen) — UI'a bildir.
+    if (queue.includes(waiter)) waiter.immediate = false;
     notify();
   });
 }
@@ -245,15 +247,24 @@ export function acquireWriteLock(
 /** UI için anlık kilit durumları (değişmedikçe aynı dizi referansı). */
 export function getWriteLockStatuses(): WriteLockStatus[] {
   if (cachedStatuses) return cachedStatuses;
-  cachedStatuses = [...locks.values()]
-    .filter((s) => s.owner !== null || s.queue.length > 0)
-    .sort((a, b) => a.scope.localeCompare(b.scope))
-    .map((s) => ({
-      scope: s.scope,
-      owner: s.owner,
-      waiting: s.queue.map((w) => w.owner),
-      ...(s.acquiredAt ? { acquiredAt: s.acquiredAt } : {}),
-    }));
+  const byScope = new Map<string, WriteLockStatus>();
+  const entryFor = (scope: string): WriteLockStatus => {
+    let entry = byScope.get(scope);
+    if (!entry) {
+      entry = { scope, owner: null, waiting: [] };
+      byScope.set(scope, entry);
+    }
+    return entry;
+  };
+  for (const h of held) {
+    const entry = entryFor(h.scope);
+    entry.owner = h.owner;
+    entry.acquiredAt = h.acquiredAt;
+  }
+  for (const w of queue) {
+    entryFor(w.scope).waiting.push(w.owner);
+  }
+  cachedStatuses = [...byScope.values()].sort((a, b) => a.scope.localeCompare(b.scope));
   return cachedStatuses;
 }
 
@@ -265,18 +276,16 @@ export function subscribeWriteLocks(listener: () => void): () => void {
 
 /** Test/oturum kapanışı: tüm kilitleri ve bekleyenleri temizler. */
 export function resetWriteLocks(): void {
-  for (const state of locks.values()) {
-    for (const waiter of state.queue) {
-      if (waiter.timer) clearTimeout(waiter.timer);
-      if (waiter.signal && waiter.onAbort) {
-        waiter.signal.removeEventListener('abort', waiter.onAbort);
-      }
-      waiter.reject(new WriteLockAbortedError(state.scope));
+  const waiters = queue;
+  queue = [];
+  held = [];
+  for (const waiter of waiters) {
+    if (waiter.timer) clearTimeout(waiter.timer);
+    if (waiter.signal && waiter.onAbort) {
+      waiter.signal.removeEventListener('abort', waiter.onAbort);
     }
-    state.queue = [];
-    state.owner = null;
+    waiter.reject(new WriteLockAbortedError(waiter.scope));
   }
-  locks.clear();
   notify();
 }
 
@@ -289,29 +298,30 @@ export function resetWriteLocks(): void {
  */
 export function cancelWriteLocksForSession(sessionId: string): void {
   if (!sessionId) return;
-  for (const state of locks.values()) {
-    let changed = false;
-    if (state.owner?.sessionId === sessionId) {
-      state.owner = null;
-      state.acquiredAt = 0;
+  let changed = false;
+
+  const droppedHeld = held.filter((h) => h.owner.sessionId === sessionId);
+  if (droppedHeld.length > 0) {
+    held = held.filter((h) => h.owner.sessionId !== sessionId);
+    changed = true;
+  }
+
+  const mine = queue.filter((w) => w.owner.sessionId === sessionId);
+  if (mine.length > 0) {
+    queue = queue.filter((w) => w.owner.sessionId !== sessionId);
+    for (const waiter of mine) {
       changed = true;
-    }
-    for (let i = state.queue.length - 1; i >= 0; i--) {
-      const waiter = state.queue[i];
-      if (waiter.owner.sessionId !== sessionId) continue;
-      state.queue.splice(i, 1);
       if (waiter.timer) clearTimeout(waiter.timer);
       if (waiter.signal && waiter.onAbort) {
         waiter.signal.removeEventListener('abort', waiter.onAbort);
       }
-      waiter.reject(new WriteLockAbortedError(state.scope));
-      changed = true;
+      waiter.reject(new WriteLockAbortedError(waiter.scope));
     }
-    if (changed) {
-      if (state.owner === null) takeNext(state.scope);
-      if (state.owner === null && state.queue.length === 0) locks.delete(state.scope);
-      notify();
-    }
+  }
+
+  if (changed) {
+    tryGrantQueue();
+    notify();
   }
 }
 
@@ -333,24 +343,24 @@ export interface WriteLockSummary {
   held: number;
   /** Kilit bekleyen ajan sayısı. */
   waiting: number;
-  /** Kilit içeren kapsamlar (kök yolları; sıralı). */
+  /** Kilit içeren kapsamlar (dosya/kök yolları; sıralı). */
   roots: string[];
   /** İlk kilit sahibinin etiketi (yoksa boş). */
   label: string;
 }
 
 export function summarizeWriteLocks(statuses: readonly WriteLockStatus[]): WriteLockSummary {
-  let held = 0;
+  let heldCount = 0;
   let waiting = 0;
   const roots: string[] = [];
   let label = '';
   for (const status of statuses) {
     roots.push(status.scope);
     if (status.owner) {
-      held += 1;
+      heldCount += 1;
       if (!label) label = writeLockLabel(status.owner);
     }
     waiting += status.waiting.length;
   }
-  return { held, waiting, roots, label };
+  return { held: heldCount, waiting, roots, label };
 }

@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { useT } from '../lib/i18n';
 import type { TranslationKey } from '../lib/i18n';
 import type { Session } from '../types';
-import { useTeamActivityStore, type TeamRun, type TeamRunPhase } from '../store/teamActivity';
+import { useTeamActivityStore, type TeamRunPhase } from '../store/teamActivity';
 import { abortTeamRun, abortTeamRunsForSession } from '../hooks/useAgent';
+import { useDockStore } from '../store/dock';
 import { useWriteLockForRoot } from '../hooks/useWriteLockStore';
 import { writeLockLabel } from '../lib/engine/writeLock';
 import { Icon } from './icons';
@@ -12,10 +13,6 @@ interface Props {
   session: Session | null;
   /** Çalışma alanı kökü — yazma kilidi bu kapsamda izlenir. */
   root?: string | null;
-  /** Ekip kurulum modalını açar. */
-  onManage: () => void;
-  /** Ekip tanımı yoksa barı gösterme (yalnız "ekip kur" kısayolu açık kalır). */
-  compact?: boolean;
 }
 
 const PHASE_KEY: Record<TeamRunPhase, TranslationKey> = {
@@ -26,25 +23,22 @@ const PHASE_KEY: Record<TeamRunPhase, TranslationKey> = {
   finalizing: 'team.phase.finalizing',
 };
 
-const STATUS_KEY: Record<Exclude<TeamRun['status'], 'running'>, TranslationKey> = {
-  done: 'team.status.done',
-  error: 'team.status.error',
-  aborted: 'team.status.aborted',
-};
-
 /**
- * Faz 1 — takım şeridi.
+ * Kompakt takım şeridi — Terminal ile InputBar arasındaki tek satır.
  *
- * Oturumun koordinatörünü ve farklı sağlayıcı/modellerdeki worker'larını
- * gösterir. Çalışan worker'ların aşamasını (düşünüyor / araç / yazıyor) canlı
- * yansıtır ve tek tek ya da toplu durdurma sunar.
+ * Kurulum TeamPane'e (sağ dock'un Takım sekmesi) taşındı; bu şerit yalnızca
+ * **canlı izleme** için kaldı: kullanıcı sohbet yazarken hangi ajanın
+ * çalıştığını, fazını ve yazma kilidini görmeye devam eder.
  *
- * Faz 2: aynı kökte yazma kilidi tutan/bekleyen ajanları gösterir — kullanıcı
- * "şu anda kim yazıyor" sorusunu transkripte bakmadan görür.
+ * - Boş ekip → tamamen gizli (yer kaplamaz; kurulum girişi Rail'deki Takım
+ *   ikonunda ve InputBar aksesuar butonunda).
+ * - Dolu ekip → tek satır: koordinatör + ajan noktaları + "N çalışıyor".
+ * - Faz 2: aynı kökte yazma kilidi tutan/bekleyen ajanlar çip olarak görünür.
  */
-export default function TeamBar({ session, root, onManage, compact }: Props) {
+export default function TeamBar({ session, root }: Props) {
   const t = useT();
   const runs = useTeamActivityStore((s) => s.runs);
+  const openAt = useDockStore((s) => s.openAt);
   const profiles = session?.team?.profiles ?? [];
   // Faz 2: yazma kilidi (kök kapsamında) — boşsa göstergenin kendisi de yok.
   const writeLock = useWriteLockForRoot(root);
@@ -60,6 +54,8 @@ export default function TeamBar({ session, root, onManage, compact }: Props) {
   const liveRuns = sessionRuns.filter((r) => r.status === 'running');
 
   if (!session) return null;
+  // Boş ekip: şerit tamamen gizlenir — kurulum pane'e taşındı, yer yemek yok.
+  if (profiles.length === 0) return null;
 
   /** Faz 2: kilit göstergesi (boş ekipte de görünür — yazma başka yerde sürüyor olabilir). */
   const lockChip = writeLock ? (
@@ -75,94 +71,63 @@ export default function TeamBar({ session, root, onManage, compact }: Props) {
     </span>
   ) : null;
 
-  if (profiles.length === 0) {
-    if (compact) return null;
-    return (
-      <div className="team-bar team-bar-empty">
-        <Icon name="sliders" size="sm" />
-        <span className="team-bar-hint">{t('team.empty')}</span>
-        {lockChip}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onManage}>
-          <Icon name="plus" size="sm" />
-          {t('team.setup')}
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="team-bar" role="region" aria-label={t('team.title')}>
-      <div className="team-bar-head">
-        <Icon name="user" size="sm" />
-        <span className="team-bar-title">{t('team.lead')}</span>
-        <span className="team-bar-model">{session.model}</span>
-        {liveRuns.length > 0 ? (
-          <span className="team-bar-count">{t('team.running', { count: liveRuns.length })}</span>
-        ) : null}
-        {lockChip}
-        <div className="team-bar-spacer" />
-        {liveRuns.length > 1 ? (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => abortTeamRunsForSession(sessionId)}
-            title={t('team.abortAll')}
+    <div className="team-bar team-bar-compact" role="region" aria-label={t('team.title')}>
+      <span className="team-bar-compact-dot" aria-hidden="true" />
+      <span className="team-bar-title">{t('team.lead')}</span>
+      <span className="team-bar-model">{session.model}</span>
+      {liveRuns.length > 0 ? (
+        <span className="team-bar-count">{t('team.running', { count: liveRuns.length })}</span>
+      ) : null}
+      {lockChip}
+      <div className="team-bar-spacer" />
+      {profiles.map((p) => {
+        const run = [...liveRuns].reverse().find((r) => r.agentId === p.id);
+        const detail = run
+          ? run.tool
+            ? `${t(PHASE_KEY[run.phase])} · ${run.tool.name}${run.tool.target ? ` ${run.tool.target}` : ''}`
+            : t(PHASE_KEY[run.phase])
+          : null;
+        return (
+          <span
+            key={p.id}
+            className={`team-agent${run ? ' running' : ''}`}
+            title={`${p.provider}/${p.model} · ${p.mode}${detail ? ` · ${detail}` : ''}`}
           >
-            <Icon name="square" size="sm" />
-            {t('team.abortAll')}
-          </button>
-        ) : null}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onManage}>
-          <Icon name="settings" size="sm" />
-          {t('team.manage')}
+            <span className="team-agent-dot" aria-hidden="true" />
+            <span className="team-agent-name">{p.name}</span>
+            {run ? (
+              <button
+                type="button"
+                className="team-agent-abort"
+                aria-label={t('team.abort')}
+                title={t('team.abort')}
+                onClick={() => abortTeamRun(run.runId)}
+              >
+                <Icon name="square" size="sm" />
+              </button>
+            ) : null}
+          </span>
+        );
+      })}
+      {liveRuns.length > 1 ? (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => abortTeamRunsForSession(sessionId)}
+          title={t('team.abortAll')}
+        >
+          <Icon name="square" size="sm" />
         </button>
-      </div>
-
-      <div className="team-bar-agents">
-        {profiles.map((p) => {
-          const run = [...liveRuns].reverse().find((r) => r.agentId === p.id);
-          const detail = run
-            ? run.tool
-              ? `${t(PHASE_KEY[run.phase])} · ${run.tool.name}${run.tool.target ? ` ${run.tool.target}` : ''}`
-              : t(PHASE_KEY[run.phase])
-            : t('team.readOnly');
-          return (
-            <div
-              key={p.id}
-              className={`team-agent${run ? ' running' : ''}`}
-              title={`${p.provider}/${p.model} · ${p.mode}`}
-            >
-              <span className="team-agent-dot" aria-hidden="true" />
-              <span className="team-agent-name">{p.name}</span>
-              <span className="team-agent-detail">{detail}</span>
-              {run ? (
-                <button
-                  type="button"
-                  className="team-agent-abort"
-                  aria-label={t('team.abort')}
-                  title={t('team.abort')}
-                  onClick={() => abortTeamRun(run.runId)}
-                >
-                  <Icon name="square" size="sm" />
-                </button>
-              ) : null}
-              {run ? null : <span className="team-agent-model">{p.model}</span>}
-            </div>
-          );
-        })}
-        {sessionRuns
-          .filter((r) => r.status !== 'running')
-          .slice(-3)
-          .map((r) => (
-            <div key={r.runId} className={`team-agent done ${r.status}`}>
-              <span className="team-agent-dot" aria-hidden="true" />
-              <span className="team-agent-name">{r.agentName}</span>
-              <span className="team-agent-detail">
-                {t(STATUS_KEY[r.status as Exclude<TeamRun['status'], 'running'>])}
-              </span>
-            </div>
-          ))}
-      </div>
+      ) : null}
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => openAt('team')}
+        title={t('team.manage')}
+      >
+        <Icon name="users" size="sm" />
+      </button>
     </div>
   );
 }

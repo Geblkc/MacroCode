@@ -1,0 +1,581 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useT } from '../../../lib/i18n';
+import type { TranslationKey } from '../../../lib/i18n';
+import type { AgentProfile, TeamSpec } from '../../../types';
+import {
+  getModel,
+  hiddenProviders,
+  isModelEnabled,
+  resolveModels,
+  visibleModels,
+} from '../../../lib/providers';
+import { useSettingsStore } from '../../../store/settings';
+import { useWorkspaceStore } from '../../../store/workspace';
+import { useSessionStore } from '../../../store/session';
+import { useTeamActivityStore, type TeamRun, type TeamRunPhase } from '../../../store/teamActivity';
+import { useWriteLockForRoot } from '../../../hooks/useWriteLockStore';
+import { writeLockLabel } from '../../../lib/engine/writeLock';
+import { abortTeamRun, abortTeamRunsForSession } from '../../../hooks/useAgent';
+import { showToast } from '../../../lib/toast';
+import { MAX_TEAM_PROFILES, normalizeTeamSpec } from '../../../lib/engine/team';
+import { supportsTools } from '../../../lib/engine/providers';
+import { Icon } from '../../icons';
+import ModelPicker from '../../ModelPicker';
+
+interface Props {
+  /** Model seçicideki "anahtar ekle" satırı ayarları açar. */
+  onOpenSettings?: () => void;
+}
+
+/** Ad → takım içi kimlik (`[a-z0-9-]`). Eski modal mantığıyla birebir aynı. */
+function slugify(raw: string): string {
+  const slug = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  return slug || 'agent';
+}
+
+function uniqueId(base: string, used: Set<string>): string {
+  if (!used.has(base)) return base;
+  let i = 2;
+  while (used.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+interface Draft {
+  /** React anahtarı (silme sırasında kimlik kaymasın). */
+  uid: string;
+  /** Mevcut profillerde korunur; yeni profillerde addan türetilir. */
+  id: string;
+  name: string;
+  model: string;
+  mode: AgentProfile['mode'];
+  /** verifier = salt-okunur doğrulayıcı rolü (takımda en fazla bir tane). */
+  role: 'worker' | 'verifier';
+  systemPrompt: string;
+  /** Kimlik otomatik mi (yeni ajan) — ad değiştikçe kimlik de güncellenir. */
+  autoId: boolean;
+  /** Faz 2: worker dosya alanını değiştirebilsin mi. */
+  write: boolean;
+  /** A2: yazma kapsamı (virgülle ayrılmış yollar; boş = kökün tamamı). */
+  writePaths: string;
+}
+
+function toDrafts(team: TeamSpec | undefined): Draft[] {
+  return (team?.profiles ?? []).map((p) => ({
+    uid: p.id,
+    id: p.id,
+    name: p.name,
+    model: p.model,
+    mode: p.mode,
+    role: p.role === 'verifier' ? 'verifier' : 'worker',
+    systemPrompt: p.systemPrompt ?? '',
+    autoId: false,
+    write: p.write === true,
+    writePaths: (p.writePaths ?? []).join(', '),
+  }));
+}
+
+const PHASE_KEY: Record<TeamRunPhase, TranslationKey> = {
+  preparing: 'team.phase.preparing',
+  thinking: 'team.phase.thinking',
+  writing: 'team.phase.writing',
+  tool: 'team.phase.tool',
+  finalizing: 'team.phase.finalizing',
+};
+
+const STATUS_KEY: Record<Exclude<TeamRun['status'], 'running'>, TranslationKey> = {
+  done: 'team.status.done',
+  error: 'team.status.error',
+  aborted: 'team.status.aborted',
+};
+
+/**
+ * Ekip kurulum + canlı durum pane'i (sağ dock'un Takım sekmesi).
+ *
+ * TeamSetupModal'ın yerini aldı: modal sohbetten koparıyordu, pane açık
+ * kalır — kullanıcı sohbet yazarken ajanları izleyip arada ayar değiştirir.
+ *
+ * Yapı (prototip dilinde `.ctx-*` desenine uyumlu):
+ *   başlık: koordinatör + yazma kilidi çipi
+ *   gövde: accordion ajan kartları (kapalı = özet satır, açık = form)
+ *   alt: son koşular + sabit footer (kaydet / kaldır)
+ *
+ * Form mantığı (draft/patch/save/doğrulamalar) eski modaldan birebir
+ * taşındı; motor (`lib/engine/team.ts`) değişmedi.
+ */
+export default function TeamPane({ onOpenSettings }: Props) {
+  const t = useT();
+  const customModels = useSettingsStore((s) => s.customModels);
+  const disabledModels = useSettingsStore((s) => s.disabledModels);
+  const apiKeys = useSettingsStore((s) => s.apiKeys);
+  const modelsDevCatalog = useSettingsStore((s) => s.modelsDevCatalog);
+  const liveCatalog = useSettingsStore((s) => s.liveCatalog);
+  const approvalMode = useWorkspaceStore((s) => s.approvalMode);
+  const root = useWorkspaceStore((s) => s.root);
+
+  const activeSessionId = useSessionStore((s) => s.activeSessionId);
+  const session = useSessionStore(
+    (s) => s.sessions.find((x) => x.id === s.activeSessionId) ?? null,
+  );
+  const setSessionTeam = useSessionStore((s) => s.setSessionTeam);
+  const team = session?.team;
+
+  const runs = useTeamActivityStore((s) => s.runs);
+  const writeLock = useWriteLockForRoot(root);
+
+  const allModels = useMemo(() => {
+    void modelsDevCatalog;
+    void liveCatalog;
+    return resolveModels(customModels);
+  }, [customModels, modelsDevCatalog, liveCatalog]);
+
+  const models = useMemo(
+    () => visibleModels(allModels, apiKeys).filter((m) => isModelEnabled(disabledModels, m.id)),
+    [allModels, apiKeys, disabledModels],
+  );
+  const locked = useMemo(() => hiddenProviders(allModels, apiKeys), [allModels, apiKeys]);
+
+  const sessionId = session?.id ?? '';
+  const sessionRuns = useMemo(
+    () =>
+      Object.values(runs)
+        .filter((r) => r.sessionId === sessionId)
+        .sort((a, b) => a.startedAt - b.startedAt),
+    [runs, sessionId],
+  );
+  const liveRuns = sessionRuns.filter((r) => r.status === 'running');
+  const finishedRuns = sessionRuns.filter((r) => r.status !== 'running');
+
+  // Oturum (veya takım tanımı) değişince draft'ler güncel takımdan tazelenir.
+  // Eski modal `key` hilesiyle aynı semantik — aktif oturum değiştiğinde
+  // kullanıcının yarıda kalmış düzenlemesi korunmaz, kayıtlı tanım gelir.
+  const teamKey = team?.profiles.map((p) => p.id).join(',') || 'empty';
+  const [drafts, setDrafts] = useState<Draft[]>(() => toDrafts(team));
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDrafts(toDrafts(team));
+    setError(null);
+    setExpanded(null);
+    // teamKey: draft'ler yalnız oturumun takım tanımı değiştiğinde tazelenir.
+  }, [teamKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const patch = (index: number, next: Partial<Draft>) =>
+    setDrafts((prev) =>
+      prev.map((d, i) => {
+        if (i !== index) return d;
+        const merged = { ...d, ...next };
+        // Yeni ajanın kimliği adından türetilir (kullanıcıya görünmez).
+        if (merged.autoId && next.name !== undefined) merged.id = slugify(merged.name);
+        // Faz 2: yazma izni `build` modunu getirir; izin kapanınca salt-okunur moda düşer.
+        if (next.write === true) merged.mode = 'build';
+        if (next.write === false && merged.mode === 'build') merged.mode = 'ask';
+        if (next.write === false) merged.writePaths = '';
+        // Verifier rolü salt-okunura zorlar: yazma açıkken rol seçilirse kapat.
+        if (merged.role === 'verifier') {
+          merged.write = false;
+          merged.writePaths = '';
+          if (merged.mode === 'build') merged.mode = 'ask';
+        }
+        return merged;
+      }),
+    );
+
+  const remove = (index: number) => {
+    setDrafts((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      return next;
+    });
+  };
+
+  const add = () => {
+    if (drafts.length >= MAX_TEAM_PROFILES) return;
+    const uid = `new-${Date.now()}-${drafts.length}`;
+    setDrafts((prev) => [
+      ...prev,
+      {
+        uid,
+        id: '',
+        name: '',
+        model: '',
+        mode: 'ask',
+        role: 'worker',
+        systemPrompt: '',
+        autoId: true,
+        write: false,
+        writePaths: '',
+      },
+    ]);
+    // Yeni kart ekleme anında açılır — kullanıcı doğrudan yazmaya başlar.
+    setExpanded(uid);
+  };
+
+  const save = () => {
+    // Faz 2: yazma izni yalnızca `auto-edit` modunda çalışır — kaydetmeye izin
+    // verme, çünkü kullanıcı "kaydettim ama worker hata veriyor" durumu yaşar.
+    if (drafts.some((d) => d.write) && approvalMode !== 'auto-edit') {
+      setError(t('team.writeNeedsAutoEdit', { mode: approvalMode }));
+      return;
+    }
+    if (drafts.filter((d) => d.role === 'verifier').length > 1) {
+      setError(t('team.oneVerifier'));
+      return;
+    }
+    const used = new Set<string>();
+    const profiles: AgentProfile[] = [];
+    for (const draft of drafts) {
+      const name = draft.name.trim();
+      const model = draft.model.trim();
+      if (!name || !model) {
+        setError(t('team.invalid'));
+        return;
+      }
+      const resolved = getModel(model, useSettingsStore.getState().customModels);
+      if (!resolved) {
+        setError(t('team.invalid'));
+        return;
+      }
+      // C3 — araç desteği kaydetmeden önce doğrulanır. Worker'lar araç
+      // çağırmak zorundadır (delegate ile iş alır, dosya okur); araçsız bir
+      // model çalışma anında `team.workerError` ile düşerdi.
+      if (!supportsTools(resolved.provider, model, useSettingsStore.getState().customModels)) {
+        setError(
+          t('team.needsTools', {
+            name: name.slice(0, 40),
+            provider: resolved.provider,
+            model,
+          }),
+        );
+        return;
+      }
+      const id = uniqueId(draft.id || slugify(name), used);
+      used.add(id);
+      const systemPrompt = draft.systemPrompt.trim();
+      // Verifier asla yazamaz (normalize da düşürür; burada da kapatılır).
+      const canWrite = draft.write && draft.role !== 'verifier';
+      // A2: kapsam yalnız yazabilen profilde taşınır; normalize ederken
+      // güvensiz yollar `normalizeTeamSpec` içinde süzülür.
+      const writePaths = canWrite
+        ? draft.writePaths
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean)
+        : [];
+      profiles.push({
+        id,
+        name: name.slice(0, 40),
+        provider: resolved.provider,
+        model,
+        mode: draft.mode,
+        ...(draft.role === 'verifier' ? { role: 'verifier' as const } : {}),
+        ...(canWrite ? { write: true } : {}),
+        ...(writePaths.length > 0 ? { writePaths } : {}),
+        ...(systemPrompt ? { systemPrompt } : {}),
+      });
+    }
+    const clean = normalizeTeamSpec({ profiles });
+    if (activeSessionId) {
+      setSessionTeam(activeSessionId, clean ?? null);
+      setError(null);
+      setExpanded(null);
+      showToast(t('team.saved'), 'ok');
+    }
+  };
+
+  const clearTeam = () => {
+    if (activeSessionId) setSessionTeam(activeSessionId, null);
+    setDrafts([]);
+    setError(null);
+    setExpanded(null);
+    showToast(t('team.cleared'), 'ok');
+  };
+
+  const runFor = (agentId: string): TeamRun | undefined =>
+    [...liveRuns].reverse().find((r) => r.agentId === agentId);
+
+  /** Faz 2: kilit göstergesi — pane başlığında, mevcut çip stiliyle. */
+  const lockChip = writeLock ? (
+    <span className="team-bar-lock" title={t('team.lockHint')}>
+      <Icon name="circle-dot" size="sm" />
+      {writeLock.owner ? t('team.lockHeld') : t('team.lockWaiting')}
+      <span className="team-bar-lock-owner">{writeLockLabel(writeLock.owner)}</span>
+      {writeLock.waiting.length > 0 ? (
+        <span className="team-bar-lock-wait">
+          + {writeLock.waiting.map(writeLockLabel).join(', ')}
+        </span>
+      ) : null}
+    </span>
+  ) : null;
+
+  return (
+    <div className="team-pane">
+      {/* ── Koordinatör satırı ── */}
+      {session ? (
+        <div className="team-pane-lead" title={`${t('team.lead')} · ${session.model}`}>
+          <span className="team-agent-dot ok" aria-hidden="true" />
+          <span className="team-pane-lead-name">{t('team.lead')}</span>
+          <span className="team-pane-lead-model">{session.model}</span>
+          {liveRuns.length > 0 ? (
+            <span className="team-bar-count">{t('team.running', { count: liveRuns.length })}</span>
+          ) : null}
+          {lockChip}
+        </div>
+      ) : (
+        <div className="team-pane-empty-top">{t('team.noSession')}</div>
+      )}
+
+      <div className="team-pane-scroll">
+        <p className="team-pane-hint">{t('team.delegateHint')}</p>
+
+        <div className="team-pane-section-head">
+          <span className="team-pane-section-title">{t('team.agents')}</span>
+          <span className="team-pane-section-meta">
+            {drafts.length}/{MAX_TEAM_PROFILES}
+          </span>
+        </div>
+
+        {drafts.length === 0 ? (
+          <div className="team-setup-empty">{t('team.empty')}</div>
+        ) : (
+          <div className="team-pane-list">
+            {drafts.map((draft, index) => {
+              const run = runFor(draft.id);
+              const isOpen = expanded === draft.uid;
+              const provider = draft.model
+                ? getModel(draft.model, useSettingsStore.getState().customModels)?.provider
+                : undefined;
+              const roleLabel =
+                draft.role === 'verifier'
+                  ? t('team.roleVerifierShort')
+                  : draft.write
+                    ? t('team.writableShort')
+                    : t('team.readOnly');
+              return (
+                <div key={draft.uid} className={`team-card${run ? ' running' : ''}`}>
+                  <button
+                    type="button"
+                    className="team-card-head"
+                    onClick={() => setExpanded(isOpen ? null : draft.uid)}
+                    aria-expanded={isOpen}
+                    title={
+                      draft.name || draft.id
+                        ? `${draft.name || draft.id}${provider ? ` · ${provider}/${draft.model}` : ''}`
+                        : undefined
+                    }
+                  >
+                    <span className={`team-agent-dot${run ? ' run' : ''}`} aria-hidden="true" />
+                    <span className="team-card-name">
+                      {draft.name || draft.id || t('team.newAgent')}
+                    </span>
+                    <span className="team-card-role">{roleLabel}</span>
+                    {run ? (
+                      <span className="team-card-live">
+                        {run.tool
+                          ? `${t(PHASE_KEY[run.phase])} · ${run.tool.name}${run.tool.target ? ` ${run.tool.target}` : ''}`
+                          : t(PHASE_KEY[run.phase])}
+                      </span>
+                    ) : draft.model ? (
+                      <span className="team-card-model">{draft.model}</span>
+                    ) : null}
+                    <Icon
+                      name={isOpen ? 'chevron-up' : 'chevron-down'}
+                      size="sm"
+                      className="team-card-chevron"
+                    />
+                  </button>
+
+                  {isOpen ? (
+                    <div className="team-card-body">
+                      <label className="field">
+                        <span className="field-label">{t('team.name')}</span>
+                        <input
+                          className="input"
+                          value={draft.name}
+                          placeholder={draft.id || t('team.name')}
+                          maxLength={40}
+                          onChange={(e) => patch(index, { name: e.target.value })}
+                        />
+                      </label>
+
+                      <label className="field">
+                        <span className="field-label">{t('team.model')}</span>
+                        <ModelPicker
+                          value={draft.model}
+                          models={models}
+                          locked={locked}
+                          onChange={(id) => patch(index, { model: id })}
+                          placeholder={t('team.model')}
+                          onOpenSettings={onOpenSettings}
+                        />
+                      </label>
+
+                      <div className="team-card-row2">
+                        <label className="field">
+                          <span className="field-label">{t('team.mode')}</span>
+                          <select
+                            className="input"
+                            value={draft.mode}
+                            onChange={(e) =>
+                              patch(index, { mode: e.target.value as AgentProfile['mode'] })
+                            }
+                          >
+                            <option value="ask">{t('team.mode.ask')}</option>
+                            <option value="plan">{t('team.mode.plan')}</option>
+                            {/* Faz 2: yazma izni kapalıyken build seçilemez. */}
+                            <option value="build" disabled={!draft.write}>
+                              {t('team.mode.build')}
+                            </option>
+                          </select>
+                        </label>
+
+                        <label className="field">
+                          <span className="field-label">{t('team.role')}</span>
+                          <select
+                            className="input"
+                            value={draft.role}
+                            onChange={(e) =>
+                              patch(index, { role: e.target.value as Draft['role'] })
+                            }
+                          >
+                            <option value="worker">{t('team.roleWorker')}</option>
+                            <option value="verifier">{t('team.roleVerifier')}</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="team-setup-write">
+                        <label className="team-write-toggle">
+                          <input
+                            type="checkbox"
+                            checked={draft.write}
+                            disabled={draft.role === 'verifier'}
+                            onChange={(e) => patch(index, { write: e.target.checked })}
+                          />
+                          <span>{t('team.write')}</span>
+                        </label>
+                        <span className="team-muted">{t('team.writeHint')}</span>
+                        {draft.write && approvalMode !== 'auto-edit' ? (
+                          <span className="team-setup-error">
+                            {t('team.writeNeedsAutoEdit', { mode: approvalMode })}
+                          </span>
+                        ) : null}
+                      </div>
+                      {draft.write ? (
+                        <label className="field">
+                          <span className="field-label">{t('team.writePaths')}</span>
+                          <input
+                            className="input"
+                            value={draft.writePaths}
+                            placeholder="src/lib/engine, docs"
+                            onChange={(e) => patch(index, { writePaths: e.target.value })}
+                          />
+                          <span className="team-muted">{t('team.writePathsHint')}</span>
+                        </label>
+                      ) : null}
+                      <label className="field">
+                        <span className="field-label">{t('team.systemPrompt')}</span>
+                        <input
+                          className="input"
+                          value={draft.systemPrompt}
+                          maxLength={400}
+                          onChange={(e) => patch(index, { systemPrompt: e.target.value })}
+                        />
+                      </label>
+
+                      <div className="team-card-foot">
+                        {provider ? <span className="team-muted">{provider}</span> : null}
+                        {run ? (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => abortTeamRun(run.runId)}
+                            title={t('team.abort')}
+                          >
+                            <Icon name="square" size="sm" />
+                            {t('team.abort')}
+                          </button>
+                        ) : null}
+                        <div className="team-bar-spacer" />
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => remove(index)}
+                        >
+                          <Icon name="trash" size="sm" />
+                          {t('team.remove')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-ghost team-setup-add"
+          onClick={add}
+          disabled={drafts.length >= MAX_TEAM_PROFILES}
+        >
+          <Icon name="plus" size="sm" />
+          {t('team.addAgent')}
+        </button>
+
+        {error ? <div className="team-setup-error">{error}</div> : null}
+
+        {/* ── Son koşular ── */}
+        {finishedRuns.length > 0 ? (
+          <div className="team-pane-runs">
+            <div className="team-pane-section-head">
+              <span className="team-pane-section-title">{t('team.recentRuns')}</span>
+              {liveRuns.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => abortTeamRunsForSession(sessionId)}
+                  title={t('team.abortAll')}
+                >
+                  <Icon name="square" size="sm" />
+                  {t('team.abortAll')}
+                </button>
+              ) : null}
+            </div>
+            {finishedRuns.slice(-6).map((r) => (
+              <div key={r.runId} className={`team-agent done ${r.status}`}>
+                <span className="team-agent-dot" aria-hidden="true" />
+                <span className="team-agent-name">{r.agentName}</span>
+                <span className="team-agent-detail">
+                  {t(STATUS_KEY[r.status as Exclude<TeamRun['status'], 'running'>])}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {/* ── Sabit footer ── */}
+      <div className="team-pane-foot">
+        {team ? (
+          <button type="button" className="btn btn-danger" onClick={clearTeam}>
+            <Icon name="trash" size="sm" />
+            {t('team.cleared')}
+          </button>
+        ) : (
+          <span className="sp" />
+        )}
+        <span className="sp" />
+        <button type="button" className="btn btn-primary" onClick={save}>
+          <Icon name="check" size="sm" />
+          {t('team.save')}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -310,10 +310,14 @@ export const TEAM_TOOLS: ToolDefinition[] = [
     description:
       'Delegate research/analysis or scoped write tasks to teammate agents. Each task may target a ' +
       'different configured agent (different provider/model). Tasks run in parallel and you receive ' +
-      'one compact report per task. Read-only workers cannot write, edit, or execute anything; ' +
-      'workers marked CAN WRITE may modify files, and their writes are serialized by a workspace ' +
-      'lock. Write tasks MUST list the workspace-relative `files` they will modify: two write tasks ' +
-      'in the same call may not target the same file (the second is rejected).',
+      "one compact report per task. In manual approval mode the task list waits for the user's " +
+      'approval before any worker starts. Read-only workers cannot write, edit, or execute anything; ' +
+      'workers marked CAN WRITE may modify files — writes to the same file are serialized by a ' +
+      'per-file workspace lock and stale patches are rejected. Write tasks MUST list the ' +
+      'workspace-relative `files` they will modify: two write tasks targeting the same file are ' +
+      'rejected. If a VERIFIER teammate is configured, after workers finish delegate a review task ' +
+      'to it (original request + acceptance criteria + changed files + worker reports), address ' +
+      'its findings, re-verify at most once more, then run relevant tests yourself.',
     parameters: {
       type: 'object',
       properties: {

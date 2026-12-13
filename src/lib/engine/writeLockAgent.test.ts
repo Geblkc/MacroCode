@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createAgentRun, needsWriteLock, type AgentDeps } from './agent';
+import { createAgentRun, needsWriteLock, writeScopeForTool, type AgentDeps } from './agent';
 import type { AgentEvent } from './types';
 import { getWriteLockStatuses, resetWriteLocks } from './writeLock';
 
 /** İlk turda tek bir araç koşturan sahte stream (sonraki turlar boş). */
-function writeStream(name: string): AgentDeps['streamImpl'] {
+function writeStream(name: string, path = 'a.ts'): AgentDeps['streamImpl'] {
   let turn = 0;
   return async ({ onChunk }) => {
     turn += 1;
@@ -13,7 +13,7 @@ function writeStream(name: string): AgentDeps['streamImpl'] {
         text: '',
         done: false,
         // `path` zorunlu (policy yol kapısı) — araç enjeksiyonlu koşulur.
-        toolCalls: [{ id: 'c1', name, args: { path: 'a.ts' } }],
+        toolCalls: [{ id: 'c1', name, args: { path } }],
       });
     }
     onChunk({ text: '', done: true });
@@ -60,7 +60,7 @@ describe('Faz 2 — agent döngüsü yazma kilidi', () => {
       streamImpl: writeStream('write_file'),
       runToolImpl: async () => {
         lockHeldDuringTool = getWriteLockStatuses().some(
-          (s) => s.scope === '/p/faz2' && s.owner?.agentId === 'lead',
+          (s) => s.scope === '/p/faz2/a.ts' && s.owner?.agentId === 'lead',
         );
         return 'yazıldı';
       },
@@ -96,6 +96,43 @@ describe('Faz 2 — agent döngüsü yazma kilidi', () => {
     await Promise.all([a.step(), b.step()]);
     // Sırayla: birinin yazması bitmeden diğeri başlamaz.
     expect(order).toEqual(['lead:start', 'lead:end', 'worker:start', 'worker:end']);
+    expect(getWriteLockStatuses()).toEqual([]);
+  });
+
+  it('kapsam seçimi: dosya araçları dosya, exec/snapshot kök kapsamı alır', () => {
+    expect(writeScopeForTool('/p', 'write_file', { path: 'src/a.ts' })).toBe('/p/src/a.ts');
+    expect(writeScopeForTool('/p', 'edit_file', { path: 'src/a.ts' })).toBe('/p/src/a.ts');
+    expect(writeScopeForTool('/p', 'propose_patch', { path: 'src/a.ts' })).toBe('/p/src/a.ts');
+    expect(writeScopeForTool('/p', 'exec', { command: 'x' })).toBe('/p');
+    expect(writeScopeForTool('/p', 'create_snapshot', {})).toBe('/p');
+    // Yol yoksa güvenli tarafa (kök) düşülür.
+    expect(writeScopeForTool('/p', 'write_file', {})).toBe('/p');
+  });
+
+  it('farklı dosyalara yazan iki ajan paralel koşar', async () => {
+    const order: string[] = [];
+    const makeRun = (agentId: string, path: string) =>
+      createAgentRun([{ role: 'user', content: 'yaz' }], {
+        provider: 'openai',
+        apiKey: 'k',
+        model: 'm',
+        workspaceRoot: '/p/faz2',
+        approvalMode: 'auto-edit',
+        agentId,
+        sessionId: agentId,
+        onEvent: () => {},
+        streamImpl: writeStream('write_file', path),
+        runToolImpl: async () => {
+          order.push(`${agentId}:start`);
+          await new Promise((r) => setTimeout(r, 20));
+          order.push(`${agentId}:end`);
+          return 'ok';
+        },
+      });
+
+    await Promise.all([makeRun('lead', 'a.ts').step(), makeRun('worker', 'b.ts').step()]);
+    // Paralel: worker, lead bitmeden başlar.
+    expect(order).toEqual(['lead:start', 'worker:start', 'lead:end', 'worker:end']);
     expect(getWriteLockStatuses()).toEqual([]);
   });
 

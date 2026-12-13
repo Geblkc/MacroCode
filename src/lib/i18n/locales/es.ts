@@ -325,9 +325,6 @@ export const es: Record<TranslationKey, Message> = {
     one: '{count} llamada de herramienta',
     other: '{count} llamadas de herramienta',
   },
-  'checkpoint.title': 'Cambios guardados',
-  'checkpoint.detail': 'snapshot {id} · reversible',
-  'checkpoint.undo': 'Deshacer',
   'checkpoint.inspect': 'Inspeccionar',
   'checkpoint.pending': 'Cambios esperando aprobación',
   'checkpoint.pendingDetail': {
@@ -1422,6 +1419,7 @@ export const es: Record<TranslationKey, Message> = {
   'rail.terminal': 'Terminal',
   'rail.git': 'Control de código',
   'rail.context': 'Contexto',
+  'rail.team': 'Equipo',
   'rail.overview': 'Resumen',
   'rail.history': 'Historial',
   'rail.settings': 'Ajustes',
@@ -1473,6 +1471,7 @@ export const es: Record<TranslationKey, Message> = {
   'dock.tab.browser': 'Navegador',
   'dock.tab.terminal': 'Terminal',
   'dock.tab.context': 'Contexto',
+  'dock.tab.team': 'Equipo',
   'dock.tab.overview': 'Resumen',
   'dock.tab.history': 'Historial',
   'dock.tab.artifacts.short': 'Salidas',
@@ -1480,6 +1479,7 @@ export const es: Record<TranslationKey, Message> = {
   'dock.tab.browser.short': 'Web',
   'dock.tab.terminal.short': 'Terminal',
   'dock.tab.context.short': 'Contexto',
+  'dock.tab.team.short': 'Equipo',
   'dock.tab.overview.short': 'Resumen',
   'dock.tab.history.short': 'Historial',
 
@@ -1601,6 +1601,11 @@ export const es: Record<TranslationKey, Message> = {
   'team.title': 'Equipo',
   'team.manage': 'Gestionar equipo',
   'team.setup': 'Configurar equipo',
+  'team.noSession': 'Abre una sesión para configurar un equipo',
+  'team.newAgent': 'Nuevo agente',
+  'team.roleVerifierShort': 'verificador',
+  'team.writableShort': 'escritura',
+  'team.recentRuns': 'Ejecuciones recientes',
   'team.empty':
     'Aún no hay compañeros · añade agentes para investigar en paralelo con distintos proveedores/modelos',
   'team.agents': 'Agentes',
@@ -1614,6 +1619,11 @@ export const es: Record<TranslationKey, Message> = {
   'team.mode.ask': 'Consulta (ask)',
   'team.mode.plan': 'Planificación (plan)',
   'team.mode.build': 'Build (construcción)',
+  'team.role': 'Rol',
+  'team.roleWorker': 'Trabajador',
+  'team.roleVerifier': 'Verificador (revisión de solo lectura)',
+  'team.oneVerifier':
+    'Solo se permite un agente verificador; los demás se tratarán como trabajadores',
   'team.write': 'Permiso de escritura',
   'team.writeHint':
     'Las herramientas de escritura se serializan mediante el bloqueo de escritura del espacio de trabajo; asigna a cada worker con permiso sus propios archivos.',
@@ -1627,7 +1637,7 @@ export const es: Record<TranslationKey, Message> = {
   'team.lockHeld': 'bloqueo de escritura',
   'team.lockWaiting': 'esperando el bloqueo',
   'team.lockHint':
-    'En este espacio de trabajo solo un agente escribe a la vez; los demás esperan el bloqueo.',
+    'Los agentes que escriben el mismo archivo esperan en cola; archivos distintos pueden escribirse en paralelo.',
   'team.systemPrompt': 'Instrucción de rol (opcional)',
   'team.save': 'Guardar equipo',
   'team.remove': 'Quitar agente',

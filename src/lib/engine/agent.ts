@@ -36,7 +36,7 @@ import type { TodoState } from './tools/todo';
 import { runMcpTool } from './mcp/pool';
 import { runSubagent } from './subagent';
 import { executeDelegation, type TeamDeps } from './team';
-import { acquireWriteLock, writeLockScope } from './writeLock';
+import { acquireWriteLock, fileWriteScope, writeLockScope } from './writeLock';
 import { toolExec } from './tools/shell';
 import { prepareToolOutput, type ToolOutputStore } from './toolOutput';
 import { WRITE_SCOPE_ERROR_CODE, writeScopeViolation } from './writeScope';
@@ -418,6 +418,30 @@ export function needsWriteLock(name: unknown): boolean {
 }
 
 /**
+ * Dosya bazlı kilit alan araçlar: yalnız hedef dosyanın kapsamı kilitlenir,
+ * farklı dosyalara yazan ajanlar paralel yazabilir. Diğer değiştiren
+ * araçlar (`exec`, `create_snapshot`) kök kapsamı alır — altındaki her
+ * dosyayla çakışır.
+ */
+const FILE_SCOPED_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  'write_file',
+  'edit_file',
+  'propose_patch',
+]);
+
+/** Bir yazma aracı çağrısı için kilit kapsamı (saf; test edilebilir). */
+export function writeScopeForTool(
+  root: string | undefined,
+  callName: unknown,
+  args?: Record<string, unknown>,
+): string {
+  if (typeof callName === 'string' && FILE_SCOPED_WRITE_TOOLS.has(callName)) {
+    return fileWriteScope(root, args?.path);
+  }
+  return writeLockScope(root);
+}
+
+/**
  * Değiştiren bir aracı çalışma alanı yazma kilidi altında koşar.
  *
  * `locked: true` çağrıldığında kilit daha önce alınmış sayılır (aramada
@@ -427,10 +451,10 @@ async function withWriteLock<T>(
   deps: AgentDeps,
   callName: unknown,
   fn: () => Promise<T>,
-  opts?: { locked?: boolean },
+  opts?: { locked?: boolean; args?: Record<string, unknown> },
 ): Promise<T> {
   if (opts?.locked || !needsWriteLock(callName)) return fn();
-  const scope = writeLockScope(deps.workspaceRoot);
+  const scope = writeScopeForTool(deps.workspaceRoot, callName, opts?.args);
   let lease;
   try {
     lease = await acquireWriteLock(
@@ -484,7 +508,7 @@ async function executeTool(
       onStream: (stream, data) => deps.onEvent({ k: 'tool_stream', id: call.id, stream, data }),
     });
   };
-  return withWriteLock(deps, call.name, run, opts);
+  return withWriteLock(deps, call.name, run, { ...opts, args: call.args });
 }
 
 // ── Faz 1 G2: duraklatılabilir agent döngüsü (K2 reddet+devam) ─────────────
@@ -1098,19 +1122,24 @@ export function createAgentRun(
           // `edit_file` yalnızca *pending patch* üretir; asıl yazma `applyPendingPatch`
           // ile olur ve o yol **sadece onay akışında** çalışırdı → dosya hiç
           // değişmiyordu, agent "yazdım" diyordu. Üretilen patch burada uygulanır.
-          const out = await withWriteLock(deps, call.name, async () => {
-            const beforePatches = new Set(listPending().map((p) => p.id));
-            const toolOut = await executeTool(deps, mode, call, msgs, { locked: true });
-            let result = toolOut;
-            if (call.name === 'propose_patch' || call.name === 'edit_file') {
-              const created = listPending().find((p) => !beforePatches.has(p.id));
-              if (created) {
-                const applied = await applyPendingPatch(deps.workspaceRoot, created.id);
-                result = `${toolOut}\n${applied}`;
+          const out = await withWriteLock(
+            deps,
+            call.name,
+            async () => {
+              const beforePatches = new Set(listPending().map((p) => p.id));
+              const toolOut = await executeTool(deps, mode, call, msgs, { locked: true });
+              let result = toolOut;
+              if (call.name === 'propose_patch' || call.name === 'edit_file') {
+                const created = listPending().find((p) => !beforePatches.has(p.id));
+                if (created) {
+                  const applied = await applyPendingPatch(deps.workspaceRoot, created.id);
+                  result = `${toolOut}\n${applied}`;
+                }
               }
-            }
-            return result;
-          });
+              return result;
+            },
+            { args: call.args },
+          );
           const clipped = await emitToolResult(call, true, out);
           audit(deps, call, 'allowed-auto', clipped);
         } catch (e) {
@@ -1222,7 +1251,14 @@ export function createAgentRun(
             (entry.call.name === 'propose_patch' || entry.call.name === 'edit_file') &&
             entry.patchId
           ) {
-            const msg = await applyPendingPatch(deps.workspaceRoot, entry.patchId);
+            // Apply da kilit altında: önizleme sonrası başka agent dosyayı
+            // değiştirmişse kilit + tazelik kontrolü (applyPendingPatch) korur.
+            const msg = await withWriteLock(
+              deps,
+              entry.call.name,
+              () => applyPendingPatch(deps.workspaceRoot, entry.patchId as string),
+              { args: entry.call.args as Record<string, unknown> },
+            );
             await emitToolResult(entry.call, true, msg);
             audit(deps, entry.call, 'approved', msg);
           } else if (entry.call.name === 'propose_patch' || entry.call.name === 'edit_file') {
@@ -1231,35 +1267,48 @@ export function createAgentRun(
             // "pre-view + /apply" önizleme metnini başarı gibi vermek
             // YALANCI başarıydı (dosya yazılmamıştı). Bu turda üretilen yeni
             // bekleyen yama hemen uygulanır (onay zaten alındı).
-            const result = await withWriteLock(deps, entry.call.name, async () => {
-              const before = new Set(listPending().map((p) => p.id));
-              const out0 = await (deps.runToolImpl
-                ? deps.runToolImpl(entry.call)
-                : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
-                    approved: true,
-                    extraAllow: deps.extraAllow,
-                    ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
-                  }));
-              const created = listPending().find((p) => !before.has(p.id));
-              if (!created) return out0;
-              return `${out0}\n${await applyPendingPatch(deps.workspaceRoot, created.id)}`;
-            });
+            const result = await withWriteLock(
+              deps,
+              entry.call.name,
+              async () => {
+                const before = new Set(listPending().map((p) => p.id));
+                const out0 = await (deps.runToolImpl
+                  ? deps.runToolImpl(entry.call)
+                  : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
+                      approved: true,
+                      extraAllow: deps.extraAllow,
+                      ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
+                    }));
+                const created = listPending().find((p) => !before.has(p.id));
+                if (!created) return out0;
+                return `${out0}\n${await applyPendingPatch(deps.workspaceRoot, created.id)}`;
+              },
+              { args: entry.call.args as Record<string, unknown> },
+            );
             const clipped0 = await emitToolResult(entry.call, true, result);
             audit(deps, entry.call, 'approved', clipped0);
           } else {
             // Y2 (Faz 3): exec yalnızca buradan (resolve) çalışır — `approved: true`
             // başka hiçbir çağrı noktasına geçmez.
-            const out = await withWriteLock(deps, entry.call.name, async () =>
-              deps.runToolImpl
-                ? deps.runToolImpl(entry.call)
-                : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
-                    approved: true,
-                    extraAllow: deps.extraAllow,
-                    maxTimeoutMs: deps.execTimeoutMs,
-                    ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
-                    onStream: (stream, data) =>
-                      deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),
-                  }),
+            const out = await withWriteLock(
+              deps,
+              entry.call.name,
+              async () =>
+                // Meta-araçlar (delegate/subagent) yalnız executeTool'da çözülür;
+                // defaultRunTool'a doğrudan gitmek onları "bilinmeyen araç" yapardı.
+                entry.call.name === 'delegate' || entry.call.name === 'subagent'
+                  ? executeTool(deps, mode, entry.call, msgs)
+                  : deps.runToolImpl
+                    ? deps.runToolImpl(entry.call)
+                    : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
+                        approved: true,
+                        extraAllow: deps.extraAllow,
+                        maxTimeoutMs: deps.execTimeoutMs,
+                        ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
+                        onStream: (stream, data) =>
+                          deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),
+                      }),
+              { args: entry.call.args as Record<string, unknown> },
             );
             const clipped = await emitToolResult(entry.call, true, out);
             audit(deps, entry.call, 'approved', clipped);

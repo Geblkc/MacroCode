@@ -16,12 +16,17 @@ describe('Faz 10 D2a — yama workspace köküne bağlı', () => {
 
   it('aynı kökte yama uygulanmaya çalışılır (Tauri hatası yeterli)', async () => {
     const p = proposePatch('a.ts', 'yeni', 'eski', '/proj-a');
-    // Tarayıcı ortamında Rust çağrısı hata verir → "workspace" hatası DEĞİL.
-    await expect(applyPendingPatch('/proj-a', p.id)).rejects.not.toThrow(/farklı workspace/);
+    // Güncel içerik aynı (tazelik geçer) → tarayıcıda Rust çağrısı hata verir;
+    // ne workspace ne tazelik hatası olmalı. İçerik enjekte okumayla verilir.
+    await expect(applyPendingPatch('/proj-a', p.id, async () => 'eski')).rejects.not.toThrow(
+      /farklı workspace|dosya değişti/,
+    );
   });
 
   it('kök bilinmeyen eski yamalarda uygulama engellenmez (geriye uyum)', async () => {
     const p = proposePatch('a.ts', 'yeni', 'eski'); // root yok
-    await expect(applyPendingPatch('/proj-b', p.id)).rejects.not.toThrow(/farklı workspace/);
+    await expect(applyPendingPatch('/proj-b', p.id, async () => 'eski')).rejects.not.toThrow(
+      /farklı workspace|dosya değişti/,
+    );
   });
 });

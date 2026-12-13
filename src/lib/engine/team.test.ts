@@ -4,7 +4,10 @@ import {
   MAX_DELEGATE_TASKS,
   MAX_TEAM_PROFILES,
   buildWorkerSystemPrompt,
+  clearActiveTaskFileScopes,
   executeDelegation,
+  getActiveTaskFileScopes,
+  registerTaskFileScopes,
   formatDelegationReport,
   normalizeTeamSpec,
   parseDelegateTasks,
@@ -14,6 +17,7 @@ import {
   teamRosterPrompt,
   workerBlockedTools,
   workerProfiles,
+  verifierProfile,
   workerScopePrompt,
   workerApprovalNotice,
   workerToolsMode,
@@ -401,14 +405,13 @@ describe('A1 — görev dosya niyeti (files) ve çakışma reddi', () => {
     expect(errors.join('\n')).toContain('already targeted');
   });
 
-  it('yazma görevinde files yoksa uyarı döner ama görev koşar', () => {
+  it('yazma görevinde files yoksa görev reddedilir (kapsam zorunlu)', () => {
     const { tasks, errors } = parseDelegateTasks(
       { tasks: [{ agent: 'w1', task: 'edit' }] },
       profiles,
     );
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0].files).toBeUndefined();
-    expect(errors.join('\n')).toContain('no `files` scope');
+    expect(tasks).toHaveLength(0);
+    expect(errors.join('\n')).toContain('requires `files` scope — rejected');
   });
 
   it('salt-okunur görevlerde files zorunlu değil ve çakışma kontrolü yok', () => {
@@ -425,13 +428,77 @@ describe('A1 — görev dosya niyeti (files) ve çakışma reddi', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('files dizi değilse uyarı verir, görevi yine alır', () => {
+  it('files dizi değilse yazma görevi reddedilir (geçerli kapsam yok)', () => {
     const { tasks, errors } = parseDelegateTasks(
       { tasks: [{ agent: 'w1', task: 'edit', files: 'src/a.ts' }] },
       profiles,
     );
+    expect(tasks).toHaveLength(0);
+    const msg = errors.join('\n');
+    expect(msg).toContain('must be an array');
+    expect(msg).toContain('requires `files` scope — rejected');
+  });
+
+  it('başka delegasyonun aktif yazma kapsamıyla çakışan görev reddedilir', () => {
+    clearActiveTaskFileScopes();
+    const release = registerTaskFileScopes(['src/a.ts']);
+    try {
+      const { tasks, errors } = parseDelegateTasks(
+        { tasks: [{ agent: 'w1', task: 'edit', files: ['src/a.ts', 'src/z.ts'] }] },
+        profiles,
+      );
+      expect(tasks).toHaveLength(0);
+      const msg = errors.join('\n');
+      expect(msg).toContain('rejected');
+      expect(msg).toContain('"src/a.ts"');
+      expect(msg).toContain('active write task');
+    } finally {
+      release();
+    }
+    expect(getActiveTaskFileScopes()).toEqual([]);
+  });
+
+  it('aktif kapsam bırakılınca aynı dosya yeniden görevlendirilebilir', () => {
+    clearActiveTaskFileScopes();
+    const release = registerTaskFileScopes(['src/a.ts']);
+    release();
+    release(); // idempotent
+    const { tasks, errors } = parseDelegateTasks(
+      { tasks: [{ agent: 'w1', task: 'edit', files: ['src/a.ts'] }] },
+      profiles,
+    );
     expect(tasks).toHaveLength(1);
-    expect(errors.join('\n')).toContain('must be an array');
+    expect(errors).toHaveLength(0);
+  });
+
+  it('salt-okunur görev aktif yazma kapsamıyla çakışsa da parse edilir', () => {
+    clearActiveTaskFileScopes();
+    const release = registerTaskFileScopes(['src/a.ts']);
+    try {
+      const { tasks, errors } = parseDelegateTasks(
+        { tasks: [{ agent: 'reader', task: 'inspect', files: ['src/a.ts'] }] },
+        profiles,
+      );
+      expect(tasks).toHaveLength(1);
+      expect(errors).toHaveLength(0);
+    } finally {
+      release();
+    }
+  });
+
+  it('runDelegation görev süresince dosyayı aktif kapsama kaydeder', async () => {
+    clearActiveTaskFileScopes();
+    let during: string[] | null = null;
+    const deps: TeamDeps = {
+      profiles,
+      runWorker: async () => {
+        during = getActiveTaskFileScopes();
+        return { text: 'ok', steps: 1 };
+      },
+    };
+    await runDelegation([{ agentId: 'w1', task: 'edit', files: ['src/a.ts'] }], deps, []);
+    expect(during).toEqual(['src/a.ts']);
+    expect(getActiveTaskFileScopes()).toEqual([]);
   });
 
   it('taskFileSet / tasksConflict yardımcıları', () => {
@@ -498,6 +565,77 @@ describe('A1 — görev dosya niyeti (files) ve çakışma reddi', () => {
       },
     ]);
     expect(text).toContain('files: src/a.ts');
+  });
+});
+
+describe('verifier rolü — salt-okunur zorlama + tekil doğrulayıcı', () => {
+  it('verifier yazma yetkisi ve kapsamı düşürülür, modu ask olur', () => {
+    const clean = normalizeTeamSpec({
+      profiles: [
+        profile({
+          id: 'v',
+          role: 'verifier',
+          write: true,
+          mode: 'build',
+          writePaths: ['src'],
+        } as Partial<AgentProfile>),
+      ],
+    });
+    const v = clean?.profiles[0];
+    expect(v?.role).toBe('verifier');
+    expect(v?.write).toBeUndefined();
+    expect(v?.writePaths).toBeUndefined();
+    expect(v?.mode).toBe('ask');
+  });
+
+  it('takımda en fazla bir verifier kalır; ikincisi worker rolünde iner', () => {
+    const clean = normalizeTeamSpec({
+      profiles: [
+        profile({ id: 'v1', role: 'verifier' } as Partial<AgentProfile>),
+        profile({ id: 'v2', role: 'verifier' } as Partial<AgentProfile>),
+      ],
+    });
+    expect(clean?.profiles.map((p) => p.role)).toEqual(['verifier', undefined]);
+    expect(verifierProfile(clean?.profiles ?? [])?.id).toBe('v1');
+  });
+
+  it('verifier plan modunu korur; workerToolsMode build i ask e indirir', () => {
+    const clean = normalizeTeamSpec({
+      profiles: [profile({ id: 'v', role: 'verifier', mode: 'plan' } as Partial<AgentProfile>)],
+    });
+    expect(clean?.profiles[0].mode).toBe('plan');
+    expect(workerToolsMode({ ...profile({ id: 'v' }), role: 'verifier', mode: 'build' })).toBe(
+      'ask',
+    );
+    expect(workerToolsMode(profile({ write: true, mode: 'build' }))).toBe('build');
+  });
+
+  it('roster verifier i işaretler ve doğrulama döngüsü tarifini içerir', () => {
+    const roster = teamRosterPrompt([
+      profile({ id: 'w1' }),
+      { ...profile({ id: 'checker' }), role: 'verifier' as const },
+    ]);
+    expect(roster).toContain('VERIFIER, read-only reviewer');
+    expect(roster).toContain('"checker"');
+    expect(roster).toContain('[ORCHESTRATION]');
+    expect(roster).toContain('max 2 verification rounds');
+    expect(roster).toContain('acceptance criteria');
+  });
+
+  it('verifier yoksa roster lead in kendini doğrulamasını ister', () => {
+    const roster = teamRosterPrompt([profile({ id: 'w1' })]);
+    expect(roster).toContain('verifying delegated results yourself');
+    expect(roster).not.toContain('[ORCHESTRATION] For substantial tasks');
+  });
+
+  it('verifier worker promptu salt-okunur inceleme bloğunu taşır', () => {
+    const prompt = buildWorkerSystemPrompt(
+      { ...profile({ id: 'checker' }), role: 'verifier' as const },
+      'base',
+    );
+    expect(prompt).toContain('[VERIFIER]');
+    expect(prompt).toContain('never modify files');
+    expect(prompt).not.toContain('[WRITE WORKER]');
   });
 });
 

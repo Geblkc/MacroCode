@@ -69,6 +69,34 @@ export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
     return { summary: path, body: content, bodyChars: content.length, collapsible: true };
   }
 
+  if (name === 'delegate') {
+    // Takım planı: ham JSON yerine görev listesi — kullanıcı kimin hangi
+    // işi hangi dosyalarla yapacağını onaydan önce okuyabilmeli.
+    const rawTasks = Array.isArray(args.tasks) ? (args.tasks as unknown[]) : [];
+    const tasks = rawTasks.filter(
+      (t): t is Record<string, unknown> => !!t && typeof t === 'object',
+    );
+    if (tasks.length === 0) {
+      const body = prettyArgs(args);
+      return { summary: '', body, bodyChars: body.length, collapsible: true };
+    }
+    const agents = tasks.map((t) => String(t.agent ?? '?'));
+    const lines = tasks.map((t, i) => {
+      const files = Array.isArray(t.files)
+        ? (t.files as unknown[]).filter((f): f is string => typeof f === 'string')
+        : [];
+      const head = `${i + 1}. [${String(t.agent ?? '?')}] ${stringArg(t, 'task')}`;
+      return files.length > 0 ? `${head}\n   files: ${files.join(', ')}` : head;
+    });
+    const body = lines.join('\n');
+    return {
+      summary: `${tasks.length} task(s): ${agents.join(', ')}`,
+      body,
+      bodyChars: body.length,
+      collapsible: true,
+    };
+  }
+
   if (name === 'edit_file') {
     const path = stringArg(args, 'path');
     const body = prettyArgs({

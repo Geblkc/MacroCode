@@ -31,6 +31,8 @@ interface Props {
   onModeChange?: (mode: AgentMode) => void;
   /** Model seçicideki "anahtar ekle" satırı ayarları açar. */
   onOpenSettings?: () => void;
+  /** Takım sekmesini açar (ekip kurma girişi — dock aksesuar butonu). */
+  onOpenTeam?: () => void;
 }
 
 const MAX_HEIGHT = 160;
@@ -80,6 +82,7 @@ export default function InputBar({
   mode = 'build',
   onModeChange,
   onOpenSettings,
+  onOpenTeam,
 }: Props) {
   const t = useT();
   const agentActivity = useActiveAgentActivity();
@@ -669,6 +672,19 @@ export default function InputBar({
                   <Icon name="plus" size="sm" />
                 </button>
               )}
+              {/* Ekip kurma girişi — takım pane'ini açar (keşfedilebilirlik:
+                  boş ekipte kompakt şerit gizlendiği için buradadır). */}
+              {onOpenTeam ? (
+                <button
+                  type="button"
+                  className="composer-icon-btn"
+                  title={t('team.setup')}
+                  aria-label={t('team.setup')}
+                  onClick={onOpenTeam}
+                >
+                  <Icon name="users" size="sm" />
+                </button>
+              ) : null}
             </div>
 
             <div className="composer-actions">

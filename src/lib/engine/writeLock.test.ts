@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireWriteLock,
+  cancelWriteLocksForSession,
+  fileWriteScope,
   getWriteLockStatuses,
   resetWriteLocks,
+  scopesConflict,
   subscribeWriteLocks,
   summarizeWriteLocks,
   writeLockScope,
@@ -128,6 +131,115 @@ describe('Faz 2 — çalışma alanı yazma kilidi', () => {
     await expect(acquireWriteLock('/p', owner('c'))).resolves.toMatchObject({
       owner: { agentId: 'c' },
     });
+  });
+
+  it('dosya kapsamları: farklı dosyalar paralel, aynı dosya sıralı', async () => {
+    const a = await acquireWriteLock(fileWriteScope('/p', 'src/a.ts'), owner('a'));
+    const b = await acquireWriteLock(fileWriteScope('/p', 'src/b.ts'), owner('b'));
+    expect(b.waitedMs).toBe(0);
+    expect(getWriteLockStatuses()).toHaveLength(2);
+
+    let secondGranted = false;
+    const second = acquireWriteLock(fileWriteScope('/p', './src\\a.ts'), owner('c')).then((l) => {
+      secondGranted = true;
+      return l;
+    });
+    await Promise.resolve();
+    expect(secondGranted).toBe(false);
+
+    a.release();
+    const secondLease = await second;
+    expect(secondGranted).toBe(true);
+    secondLease.release();
+    b.release();
+    expect(getWriteLockStatuses()).toEqual([]);
+  });
+
+  it('kök kapsamı (exec) altındaki her dosya kapsamıyla çakışır', async () => {
+    const file = await acquireWriteLock(fileWriteScope('/p', 'src/a.ts'), owner('a'));
+    let rootGranted = false;
+    const root = acquireWriteLock('/p', owner('exec')).then((l) => {
+      rootGranted = true;
+      return l;
+    });
+    await Promise.resolve();
+    expect(rootGranted).toBe(false);
+    file.release();
+    const rootLease = await root;
+    expect(rootGranted).toBe(true);
+    rootLease.release();
+  });
+
+  it('adalet: çakışmayan istek bekleyeni atlar, çakışan atlayamaz', async () => {
+    const a = await acquireWriteLock(fileWriteScope('/p', 'a.ts'), owner('a'));
+    const order: string[] = [];
+    // Kök bekleyeni: a.ts tutulurken verilemez.
+    const rootWait = acquireWriteLock('/p', owner('root')).then((l) => {
+      order.push('root');
+      return l;
+    });
+    // b.ts: tutulan a.ts ile çakışmaz ama önündeki kök bekleyeniyle çakışır → bekler.
+    const bWait = acquireWriteLock(fileWriteScope('/p', 'b.ts'), owner('b')).then((l) => {
+      order.push('b');
+      return l;
+    });
+    // c.ts a.ts ile de kök bekleyeniyle de... kök bekleyeni c.ts ile çakışır (kök üstü)
+    // → o da bekler. Önce a.ts'i bırak, kök gelsin.
+    a.release();
+    const rootLease = await rootWait;
+    expect(order).toEqual(['root']);
+    rootLease.release();
+    const bLease = await bWait;
+    expect(order).toEqual(['root', 'b']);
+    bLease.release();
+
+    // Çakışmayan atlama: a.ts tutulurken aynı dosyaya bekleyen varken b.ts hemen verilir.
+    const a2 = await acquireWriteLock(fileWriteScope('/p', 'a.ts'), owner('a2'));
+    const aWait = acquireWriteLock(fileWriteScope('/p', 'a.ts'), owner('a3'));
+    const b2 = await acquireWriteLock(fileWriteScope('/p', 'b.ts'), owner('b2'));
+    expect(b2.waitedMs).toBe(0);
+    b2.release();
+    a2.release();
+    const a3Lease = await aWait;
+    a3Lease.release();
+    expect(getWriteLockStatuses()).toEqual([]);
+  });
+
+  it('cancelWriteLocksForSession yalnız o oturumun kilitlerini düşürür', async () => {
+    const mine = await acquireWriteLock(fileWriteScope('/p', 'a.ts'), {
+      agentId: 'a',
+      sessionId: 's1',
+    });
+    const other = acquireWriteLock(fileWriteScope('/p', 'a.ts'), {
+      agentId: 'b',
+      sessionId: 's2',
+    });
+    cancelWriteLocksForSession('s1');
+    const otherLease = await other;
+    expect(otherLease.owner.agentId).toBe('b');
+    otherLease.release();
+    mine.release(); // idempotent: çoktan düşürüldü, hata yok
+    expect(getWriteLockStatuses()).toEqual([]);
+  });
+});
+
+describe('kapsam yardımcıları', () => {
+  it('fileWriteScope kök+giderek birleştirir, güvensizi köke düşürür', () => {
+    expect(fileWriteScope('/p/root/', 'src/a.ts')).toBe('/p/root/src/a.ts');
+    expect(fileWriteScope('/p', './src\\a.ts')).toBe('/p/src/a.ts');
+    expect(fileWriteScope('', 'a.ts')).toBe('workspace:default/a.ts');
+    expect(fileWriteScope('/p', '')).toBe('/p');
+    expect(fileWriteScope('/p', '/etc/passwd')).toBe('/p');
+    expect(fileWriteScope('/p', 'C:/x.ts')).toBe('/p');
+  });
+
+  it('scopesConflict sınır-aware önek ilişkisini bilir', () => {
+    expect(scopesConflict('/p', '/p')).toBe(true);
+    expect(scopesConflict('/p', '/p/src/a.ts')).toBe(true);
+    expect(scopesConflict('/p/src/a.ts', '/p/src/b.ts')).toBe(false);
+    expect(scopesConflict('/p/src/a', '/p/src/a.ts')).toBe(false);
+    expect(scopesConflict('/p', '/other')).toBe(false);
+    expect(scopesConflict('workspace:default', 'workspace:default/a.ts')).toBe(true);
   });
 });
 

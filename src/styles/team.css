@@ -1,22 +1,36 @@
 /* ══════════════════════════════════════════════════════════════════
-   Faz 1 — takım şeridi ve ekip kurulum modalı
+   Takım — kompakt şerit (canlı izleme) + dock pane'i (kurulum)
    ══════════════════════════════════════════════════════════════════ */
 
 .team-bar {
   flex-shrink: 0;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-panel);
-  padding: 6px var(--sp-4);
+  padding: 4px var(--sp-4);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.team-bar-empty {
+/* Kompakt şerit: tek satır — koordinatör + ajan noktaları + kilit.
+   Boş ekip render edilmez (yalnızca dolu ekip görünür). */
+.team-bar-compact {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  color: var(--text-tertiary);
+  min-height: 26px;
+}
+
+.team-bar-compact-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, #6aa8ff);
+  flex-shrink: 0;
+}
+
+.team-bar-compact .team-agent {
+  padding: 1px 6px;
 }
 
 .team-bar-hint {
@@ -218,37 +232,197 @@
   min-width: 0;
 }
 
-/* ── Ekip kurulum modalı ── */
+/* ── Takım pane'i (sağ dock) ──
+   Yapı `.ctx-*` panel deseniyle uyumlu: sabit başlık + kaydırılabilir
+   gövde + sabit footer. Kartlar accordion — kapalıyken tek özet satır. */
 
-.team-setup-body {
+.team-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.team-pane-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.team-pane-lead-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.team-pane-lead-model {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 18ch;
+}
+
+.team-pane-empty-top {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.team-pane-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-3) var(--sp-4) var(--sp-5);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
 }
 
-.team-setup-hint {
+.team-pane-hint {
   margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
   line-height: 1.5;
 }
 
-.team-setup-meta {
+.team-pane-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 26px;
+}
+
+.team-pane-section-title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.team-pane-section-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-pane-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* Ajan kartı — accordion başlığı her zaman görünür. */
+.team-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--bg-inset, transparent);
+  overflow: hidden;
+}
+
+.team-card.running {
+  border-color: var(--border-strong);
+}
+
+.team-card-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
 }
 
-.team-badge {
+.team-card-head:hover {
+  background: var(--bg-raised, transparent);
+}
+
+.team-card-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.team-card-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12ch;
+  flex-shrink: 0;
+}
+
+.team-card-role {
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-xs);
-  padding: 0 5px;
-  line-height: 16px;
+  color: var(--text-tertiary);
 }
+
+.team-card-model,
+.team-card-live {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.team-card-live {
+  color: var(--text-secondary);
+}
+
+.team-card-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+.team-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 10px var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.team-card-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3);
+}
+
+/* Dar dock (280px) — iki kolon tek kolona iner. */
+@media (max-width: 400px) {
+  .team-card-row2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.team-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Paylaşılan kurulum parçaları (eski modaldan) ── */
 
 .team-muted {
   color: var(--text-tertiary);
@@ -263,34 +437,6 @@
   color: var(--text-tertiary);
   font-size: var(--fs-sm);
   text-align: center;
-}
-
-.team-setup-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-.team-setup-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: var(--sp-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  background: var(--bg-inset, transparent);
-}
-
-.team-setup-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr 0.8fr;
-  gap: var(--sp-3);
-}
-
-.team-setup-row-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .team-setup-write {
@@ -322,8 +468,28 @@
   font-size: var(--fs-sm);
 }
 
-@media (max-width: 720px) {
-  .team-setup-grid {
-    grid-template-columns: 1fr;
-  }
+/* ── Son koşular ── */
+
+.team-pane-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ── Sabit footer ── */
+
+.team-pane-foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.team-pane-foot .btn {
+  min-height: 26px;
 }

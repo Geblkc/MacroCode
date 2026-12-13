@@ -13,7 +13,6 @@ import Rail from './components/Rail';
 import type { WorkspaceView } from './components/Rail';
 import AgentManager from './components/AgentManager';
 import TeamBar from './components/TeamBar';
-import TeamSetupModal from './components/TeamSetupModal';
 import ToastHost from './components/Toast';
 import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
@@ -148,8 +147,6 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
-  /** Faz 1: ekip kurulum modalı (aktif oturumun worker profilleri). */
-  const [teamSetupOpen, setTeamSetupOpen] = useState(false);
   const [extrasBySession, setExtrasBySession] = useState<Record<string, ExtraLine[]>>({});
   const [retryState, setRetryState] = useState<RetryState | null>(null);
   /** Terminal araması kapanınca giriş alanına odak döner (InputBar yayını). */
@@ -2083,30 +2080,13 @@ export default function App() {
 
   /**
    * Faz 3 — turn kartları için gerçek köprüler.
-   * `onUndoPatch`: son uygulanan yamayı geri alır (`/undo` ile aynı yol).
    * `onInspectChanges`: sağ dock'ta Changes (git) sekmesini açar.
-   * `onRestoreSnapshot`: mevcut `/restore <id>` onay akışını kullanır.
+   *
+   * NOT: Snapshot şeridi kaldırıldığı için `onUndoPatch` / `onRestoreSnapshot`
+   * Terminal'e aktarılmıyor. Geri alma yolları komutlardadır:
+   * `/undo` (son yama) ve `/restore <id>` (snapshot). Snapshot'lar penceresi ve
+   * Artifacts paneli ayrıca isteğe bağlı yol olarak durur.
    */
-  const turnUndoPatch = useCallback(() => {
-    const ws = useWorkspaceStore.getState();
-    const sid = useSessionStore.getState().activeSessionId;
-    if (!ws.root || !sid) return;
-    void (async () => {
-      try {
-        const msg = await undoLastPatch(ws.root);
-        pushExtra(sid, { type: 'sys', content: msg });
-        void useGitStore.getState().refresh(ws.root);
-      } catch (e) {
-        pushExtra(sid, {
-          type: 'err',
-          content: t('commands.undoFailed', {
-            message: e instanceof Error ? e.message : String(e),
-          }).slice(0, 300),
-        });
-      }
-    })();
-  }, [pushExtra, t]);
-
   const turnInspectChanges = useCallback(() => {
     useDockStore.getState().openAt('changes');
     const ws = useWorkspaceStore.getState();
@@ -2216,12 +2196,10 @@ export default function App() {
                 }}
                 onRootCommand={(arg) => void runRootCommand(arg)}
                 onFocusInput={() => inputFocus.current?.()}
-                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen && !teamSetupOpen}
-                onUndoPatch={turnUndoPatch}
+                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
                 onInspectChanges={turnInspectChanges}
-                onRestoreSnapshot={turnRestoreSnapshot}
               />
-              <TeamBar session={session} root={wsRoot} onManage={() => setTeamSetupOpen(true)} />
+              <TeamBar session={session} root={wsRoot} />
               <InputBar
                 onSend={(t, imgs) => void handleSend(t, imgs)}
                 onAbort={abort}
@@ -2246,27 +2224,18 @@ export default function App() {
                   }
                 }}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onOpenTeam={() => useDockStore.getState().openAt('team')}
               />
             </>
           )}
         </div>
-        <RightDock confirm={askConfirm} onRestoreSnapshot={turnRestoreSnapshot} />
+        <RightDock
+          confirm={askConfirm}
+          onRestoreSnapshot={turnRestoreSnapshot}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
       </div>
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <TeamSetupModal
-        open={teamSetupOpen && Boolean(activeId)}
-        team={session?.team}
-        onClose={() => setTeamSetupOpen(false)}
-        onOpenSettings={() => {
-          setTeamSetupOpen(false);
-          setSettingsOpen(true);
-        }}
-        onSave={(team) => {
-          if (!activeId) return;
-          useSessionStore.getState().setSessionTeam(activeId, team);
-          showToast(team ? t('team.saved') : t('team.cleared'), 'ok');
-        }}
-      />
       <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
       <SnapshotsModal
         open={snapshotsOpen}

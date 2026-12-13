@@ -683,16 +683,6 @@
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
-/* Birincil checkpoint aksiyonu (snapshot geri yükleme). */
-.ghost-btn.accent {
-  border-color: var(--border-strong);
-  color: var(--accent);
-}
-.ghost-btn.accent:hover {
-  color: var(--accent-hover);
-  border-color: var(--accent);
-  background: var(--accent-subtle);
-}
 
 /* ── Tur altlığı (token/maliyet) ── */
 

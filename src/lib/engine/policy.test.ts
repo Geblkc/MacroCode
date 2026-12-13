@@ -324,6 +324,25 @@ describe('Faz C — policy', () => {
     });
   });
 
+  it('delegate: manual modda kullanıcı onaylı, auto-edit/auto-read de otomatik', () => {
+    const args = { tasks: [{ agent: 'w1', task: 'incele' }] };
+    // Ön bulgu: delegate dalı yoktu → bilinmeyen araç sayılıp tamamen reddediliyordu.
+    expect(decideTool('delegate', args, 'manual')).toMatchObject({
+      allowed: true,
+      autoApproved: false,
+    });
+    expect(decideTool('delegate', args, 'auto-edit')).toMatchObject({
+      allowed: true,
+      autoApproved: true,
+    });
+    // auto-read salt-okunur keşif modu: delegate subagent gibi otomatik
+    // (yazabilen worker zaten auto-edit şartından başlarken düşer).
+    expect(decideTool('delegate', args, 'auto-read')).toMatchObject({
+      allowed: true,
+      autoApproved: true,
+    });
+  });
+
   it('exec hiçbir modda otomatik onaylanmaz (O6)', () => {
     const dManual = decideTool('exec', { cmd: 'npm', args: ['--version'] }, 'manual');
     expect(dManual.allowed).toBe(true);

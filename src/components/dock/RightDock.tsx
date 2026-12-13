@@ -15,11 +15,14 @@ import SessionHistoryPanel from '../SessionHistoryPanel';
 import ArtifactsPane from './ArtifactsPane';
 import BrowserPane from './BrowserPane';
 import TerminalPane from './TerminalPane';
+import TeamPane from './team/TeamPane';
 
 interface Props {
   confirm: GitConfirmFn;
   /** Artifacts sekmesinden snapshot geri yükleme (onay akışı App'te). */
   onRestoreSnapshot?: (id: string) => void;
+  /** Takım sekmesindeki model seçiciden ayarları açar. */
+  onOpenSettings?: () => void;
 }
 
 /**
@@ -32,6 +35,7 @@ const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: Translation
   { id: 'browser', labelKey: 'dock.tab.browser', shortKey: 'dock.tab.browser.short' },
   { id: 'terminal', labelKey: 'dock.tab.terminal', shortKey: 'dock.tab.terminal.short' },
   { id: 'context', labelKey: 'dock.tab.context', shortKey: 'dock.tab.context.short' },
+  { id: 'team', labelKey: 'dock.tab.team', shortKey: 'dock.tab.team.short' },
   { id: 'overview', labelKey: 'dock.tab.overview', shortKey: 'dock.tab.overview.short' },
   { id: 'history', labelKey: 'dock.tab.history', shortKey: 'dock.tab.history.short' },
 ];
@@ -41,7 +45,7 @@ const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: Translation
  * ve Oturum geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
  * ve kapatma burada; sekme içerikleri kendi bileşenlerinde kalır.
  */
-export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
+export default function RightDock({ confirm, onRestoreSnapshot, onOpenSettings }: Props) {
   const t = useT();
   const open = useDockStore((s) => s.open);
   const width = useDockStore((s) => s.width);
@@ -175,6 +179,8 @@ export default function RightDock({ confirm, onRestoreSnapshot }: Props) {
           <TerminalPane />
         ) : tab === 'context' ? (
           <ContextPanel />
+        ) : tab === 'team' ? (
+          <TeamPane onOpenSettings={onOpenSettings} />
         ) : tab === 'overview' ? (
           <OverviewPanel />
         ) : (

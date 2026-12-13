@@ -3,7 +3,6 @@ import {
   buildTurns,
   firstAssistantLine,
   findDiffPreview,
-  findSnapshotRef,
   formatDuration,
   hasTools,
   lastTs,
@@ -327,7 +326,7 @@ describe('windowTurns', () => {
   });
 });
 
-describe('findDiffPreview / findSnapshotRef', () => {
+describe('findDiffPreview', () => {
   const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,2 @@', '- eski', '+ yeni', '+ ek'].join(
     '\n',
   );
@@ -336,10 +335,9 @@ describe('findDiffPreview / findSnapshotRef', () => {
   const toolLine = (key: string, name: string, output?: string): L =>
     line(key, 'sys', 1, { name, output, status: 'ok', id: key, args: '' });
 
-  it('aynı turda yama ve snapshot birlikte bulunur', () => {
+  it('yamayı snapshot ile aynı turda bulur', () => {
     const lines = [toolLine('t1', 'propose_patch', patch), toolLine('t2', 'create_snapshot', snap)];
     expect(findDiffPreview(lines)?.path).toBe('src/a.ts');
-    expect(findSnapshotRef(lines)?.id).toBe('abc123');
   });
 
   it('snapshot diff kartını gizlemez', () => {
@@ -361,11 +359,9 @@ describe('findDiffPreview / findSnapshotRef', () => {
       toolLine('t3', 'create_snapshot', 'biçimsiz'),
     ];
     expect(findDiffPreview(lines)).toBeNull();
-    expect(findSnapshotRef(lines)).toBeNull();
   });
 
   it('araç yoksa null döner', () => {
     expect(findDiffPreview([])).toBeNull();
-    expect(findSnapshotRef([])).toBeNull();
   });
 });

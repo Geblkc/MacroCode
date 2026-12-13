@@ -10,6 +10,24 @@ import { t } from '../../i18n/core';
 
 const pending = new Map<string, PendingPatch>();
 
+/**
+ * İçerik hash'i (FNV-1a) — tazelik kontrolü için yeterli; kriptografik değil,
+ * yalnız "dosya öneriden sonra değişti mi" sorusunu cevaplar.
+ */
+export function contentHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** Yama bayat mı: öneri anındaki içerikle güncel içerik aynı değilse evet. */
+export function patchIsStale(patch: PendingPatch, currentContent: string): boolean {
+  return patch.baseHash !== undefined && patch.baseHash !== contentHash(currentContent);
+}
+
 /** Basit satır diff'i: ortak prefix/suffix kırp, ortayı -/+ olarak göster. */
 export function makePreview(path: string, oldText: string, newText: string): string {
   const a = oldText.replace(/\r\n/g, '\n').split('\n');
@@ -50,6 +68,7 @@ export function proposePatch(
     content: newContent,
     preview: makePreview(path, oldContent, newContent),
     createdAt: Date.now(),
+    baseHash: contentHash(oldContent),
     ...(root ? { root } : {}),
   };
   pending.set(p.id, p);
@@ -293,14 +312,33 @@ export async function toolEditFile(
   return `${p.preview}\n\n/// onay için: /apply ${p.id}`;
 }
 
-/** Onaylanmış patch'i uygular (tek kullanımlık id). */
-export async function applyPendingPatch(root: string, id: string): Promise<string> {
+/**
+ * Onaylanmış patch'i uygular (tek kullanımlık id).
+ *
+ * Tazelik kontrolü: yama üretildikten sonra dosya başkası tarafından
+ * değiştirilmişse yama eski içeriğe dayalıdır — sessizce üzerine yazmak
+ * yerine reddedilir; çağıran güncel içeriği okuyup yeniden önermelidir.
+ */
+export async function applyPendingPatch(
+  root: string,
+  id: string,
+  readOld?: (path: string) => Promise<string>,
+): Promise<string> {
   const p = takePending(id);
   if (!p) throw new Error(`bekleyen yama bulunamadı: ${id}`);
   // Faz 10 (D2a): yama başka bir workspace'te üretilmişse uygulanmaz.
   // (Aynı göreli yol yeni kökte farklı bir dosyayı ezebilirdi.)
   if (p.root && root && p.root !== root) {
     throw new Error(`yama farklı workspace için: ${p.root} ≠ ${root} · /root değişti, yama iptal`);
+  }
+  if (p.baseHash !== undefined) {
+    const current = await readOldFileSafe(root, p.path, readOld);
+    if (patchIsStale(p, current)) {
+      throw new Error(
+        `dosya değişti: ${p.path} · yama öneriden sonra başka bir yazmayla güncellendi — ` +
+          'read_file ile güncel içeriği alıp yamayı yeniden öner',
+      );
+    }
   }
   await invokeRust('apply_patch', { root, path: p.path, content: p.content });
   return `/// uygulandı: ${p.path}`;

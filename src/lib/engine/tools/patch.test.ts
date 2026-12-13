@@ -3,7 +3,9 @@ import {
   applyPendingPatch,
   applySearchReplace,
   clearPending,
+  contentHash,
   makePreview,
+  patchIsStale,
   proposePatch,
   toolEditFile,
 } from './patch';
@@ -13,6 +15,50 @@ describe('Faz D — patch', () => {
     const p = makePreview('a.ts', 'line1\nline2\nline3', 'line1\nLINE2\nline3');
     expect(p).toContain('- line2');
     expect(p).toContain('+ LINE2');
+  });
+
+  describe('tazelik kontrolü (baseHash)', () => {
+    it('contentHash deterministiktir, farklı içerikte farklıdır', () => {
+      expect(contentHash('abc')).toBe(contentHash('abc'));
+      expect(contentHash('abc')).not.toBe(contentHash('abd'));
+      expect(contentHash('')).toBe(contentHash(''));
+    });
+
+    it('proposePatch öneri anındaki içeriğin hash ini kaydeder', () => {
+      clearPending();
+      const p = proposePatch('a.ts', 'yeni', 'eski içerik');
+      expect(p.baseHash).toBe(contentHash('eski içerik'));
+      expect(patchIsStale(p, 'eski içerik')).toBe(false);
+      expect(patchIsStale(p, 'başka biri değiştirdi')).toBe(true);
+      // baseHash yoksa kontrol atlanır (eski kayıtlar).
+      expect(patchIsStale({ ...p, baseHash: undefined }, 'herhangi')).toBe(false);
+    });
+
+    it('dosya öneriden sonra değişmişse apply reddedilir', async () => {
+      clearPending();
+      const p = proposePatch('a.ts', 'yeni', 'eski');
+      await expect(applyPendingPatch('/tmp', p.id, async () => 'arada değişti')).rejects.toThrow(
+        /dosya değişti: a\.ts/,
+      );
+    });
+
+    it('yeni dosya yaması: hedef arada oluştuysa apply reddedilir', async () => {
+      clearPending();
+      const p = proposePatch('yeni.ts', 'içerik', '');
+      await expect(applyPendingPatch('/tmp', p.id, async () => 'zaten var')).rejects.toThrow(
+        /dosya değişti/,
+      );
+    });
+
+    it('içerik aynıysa tazelikten geçilir (sonraki Rust hatası yeterli)', async () => {
+      clearPending();
+      const p = proposePatch('a.ts', 'yeni', 'eski');
+      const err = await applyPendingPatch('/tmp', p.id, async () => 'eski').catch(
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).not.toContain('dosya değişti');
+    });
   });
 
   it('onaysız uygulama yok: id tek kullanımlık', async () => {

@@ -105,6 +105,7 @@ export function normalizeTeamSpec(
   if (!spec || !Array.isArray(spec.profiles)) return undefined;
   const max = Math.max(1, opts.maxProfiles ?? MAX_TEAM_PROFILES);
   const seen = new Set<string>();
+  let verifierSeen = false;
   const profiles: AgentProfile[] = [];
   for (const raw of spec.profiles) {
     if (!raw || typeof raw !== 'object') continue;
@@ -114,9 +115,14 @@ export function normalizeTeamSpec(
     const model = String((raw as AgentProfile).model ?? '').trim();
     if (!provider || !model) continue;
     const name = String((raw as AgentProfile).name ?? '').trim() || id;
+    // Rol: takımda en fazla bir verifier; verifier salt-okunura zorlanır
+    // (write/writePaths düşer, build modu ask'e iner) — doğrulayıcı yazarsa
+    // kendi denetlediği işi değiştirme riski doğar.
+    const isVerifier = (raw as AgentProfile).role === 'verifier' && !verifierSeen;
+    if (isVerifier) verifierSeen = true;
     // Faz 2: yalnızca açıkça `write: true` olan profil yazabilir. Yazma
     // olmadan `build` modu kabul edilmez (eski/bozuk kayıt güvenli tarafa düşer).
-    const write = (raw as AgentProfile).write === true;
+    const write = !isVerifier && (raw as AgentProfile).write === true;
     const requested = (raw as AgentProfile).mode;
     const mode: AgentProfile['mode'] = write ? 'build' : requested === 'plan' ? 'plan' : 'ask';
     const systemPrompt = String((raw as AgentProfile).systemPrompt ?? '').trim();
@@ -129,6 +135,7 @@ export function normalizeTeamSpec(
       provider,
       model,
       mode,
+      ...(isVerifier ? { role: 'verifier' as const } : {}),
       ...(write ? { write: true } : {}),
       ...(writePaths ? { writePaths } : {}),
       ...(systemPrompt ? { systemPrompt } : {}),
@@ -143,28 +150,40 @@ export function workerProfiles(spec: TeamSpec | null | undefined): AgentProfile[
   return normalizeTeamSpec(spec)?.profiles ?? [];
 }
 
+/** Takımın doğrulayıcı profili (varsa; normalize sonrası en fazla bir tane). */
+export function verifierProfile(profiles: readonly AgentProfile[]): AgentProfile | undefined {
+  return profiles.find((p) => p.role === 'verifier');
+}
+
 /**
  * Modele verilecek takım listesi. Boşsa boş dize döner (prompt'a eklenmez).
  */
 export function teamRosterPrompt(profiles: readonly AgentProfile[]): string {
   if (profiles.length === 0) return '';
   const writable = profiles.some((p) => p.write);
+  const verifier = verifierProfile(profiles);
   const lines = profiles.map(
     (p) =>
       `- id "${p.id}" — ${p.name} (${p.provider}/${p.model}, ${p.mode}, ${
-        p.write ? 'CAN WRITE' : 'read-only'
+        p.role === 'verifier' ? 'VERIFIER, read-only reviewer' : p.write ? 'CAN WRITE' : 'read-only'
       })${p.write && p.writePaths?.length ? `, scope: ${p.writePaths.join(', ')}` : ''}`,
   );
   return [
     '[TEAM] You can delegate self-contained tasks to these teammates with the `delegate` tool:',
     ...lines,
     writable
-      ? 'Workers marked CAN WRITE may modify files in the workspace. Writes are serialized by a workspace lock; give each writable worker a disjoint file scope so edits do not conflict.'
+      ? 'Workers marked CAN WRITE may modify files in the workspace. Writes to the same file are serialized by a per-file workspace lock and stale patches are rejected; give each writable worker a disjoint file scope so edits do not conflict.'
       : 'Workers are read-only: they cannot write, edit, or execute. Each returns one compact report.',
-    'Read-only tasks run in parallel; write tasks are serialized by the workspace lock.',
+    'Read-only tasks run in parallel; writes to the same file are serialized.',
     writable
-      ? 'For write tasks you MUST pass `files` (workspace-relative paths). Two write tasks in one call that touch the same file are rejected — split them across calls instead.'
+      ? 'For write tasks you MUST pass `files` (workspace-relative paths) — a write task without `files` is rejected. Two write tasks targeting the same file (in one call or across concurrent calls) are rejected — split them across calls instead.'
       : '',
+    verifier
+      ? '[ORCHESTRATION] For substantial tasks follow this loop: (1) split the work and delegate it; ' +
+        `(2) delegate a review task to the verifier "${verifier.id}" — include the user's original request, the acceptance criteria, the changed files, and the worker reports; the verifier reads the files itself and reports findings, it does not trust the reports blindly; ` +
+        '(3) address the findings yourself or with a fix delegation, then re-verify at most once more (max 2 verification rounds); ' +
+        '(4) finish by running the relevant tests yourself and summarizing.'
+      : '[ORCHESTRATION] You remain responsible for verifying delegated results yourself: read the changed files, run the relevant tests, and delegate fixes when needed before your final answer.',
     'Use delegation for broad independent work. You remain responsible for the final synthesis.',
   ].join('\n');
 }
@@ -181,9 +200,14 @@ export function buildWorkerSystemPrompt(
     stripModePrompt(baseSystemPrompt),
     writable ? getModePrompt('build') : getSubagentPrompt(),
     `[TEAM AGENT: ${profile.name} (${profile.id})]`,
+    profile.role === 'verifier'
+      ? "[VERIFIER] You review other agents' work; you never modify files. " +
+        'Do not trust worker reports blindly — read the changed files yourself and check them against the original request and acceptance criteria in your task. ' +
+        'Report findings grouped by severity (blocking / should-fix / minor) with concrete file references; say explicitly when no blocking findings remain.'
+      : '',
     writable
       ? '[WRITE WORKER] You may create/edit files for your assigned task only. ' +
-        'Writes are serialized with other agents by a workspace lock. ' +
+        'Writes to the same file are serialized with other agents by a workspace lock. ' +
         'Never revert or rewrite files outside your task scope; report what you changed.'
       : '',
     writable ? workerScopePrompt(files) : '',
@@ -261,6 +285,8 @@ export function workerApprovalNotice(agentName: string, tools: readonly string[]
 
 /** Worker'ın çalışma modu (`toolsMode`): yazma yoksa `ask`/`plan`, varsa `build`. */
 export function workerToolsMode(profile: AgentProfile): AgentMode {
+  // Verifier asla yazamaz — normalize atlanmış kayıtta bile build'e çıkmaz.
+  if (profile.role === 'verifier') return profile.mode === 'build' ? 'ask' : profile.mode;
   return profile.write === true ? 'build' : profile.mode;
 }
 
@@ -275,6 +301,42 @@ export function taskFileSet(task: DelegateTask): Set<string> | null {
   const files = task.files;
   if (!files || files.length === 0) return null;
   return new Set(files);
+}
+
+/**
+ * Çağrılar/oturumlar arası aktif yazma kapsamı kaydı.
+ *
+ * Aynı `delegate` çağrısı içindeki çakışma `parseDelegateTasks` içinde
+ * reddedilir; bu kayıt ise **başka bir çağrının** (başka oturumun bile)
+ * hâlâ koşan yazma görevlerinin dosyalarını tutar — yeni çağrı parse
+ * edilirken orayla çakışan yazma görevi de reddedilir. Kayıt `runDelegation`
+ * tarafından görev süresince tutulur, bitince bırakılır.
+ */
+const activeTaskFileScopes = new Map<string, number>();
+
+/** Dosyaları aktif kapsama ekler; döndürülen fonksiyon idempotent bırakır. */
+export function registerTaskFileScopes(files: readonly string[]): () => void {
+  for (const f of files) activeTaskFileScopes.set(f, (activeTaskFileScopes.get(f) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    for (const f of files) {
+      const n = (activeTaskFileScopes.get(f) ?? 0) - 1;
+      if (n <= 0) activeTaskFileScopes.delete(f);
+      else activeTaskFileScopes.set(f, n);
+    }
+  };
+}
+
+/** Şu an aktif yazma kapsamındaki dosyalar (sıralı; test/teşhis için). */
+export function getActiveTaskFileScopes(): string[] {
+  return [...activeTaskFileScopes.keys()].sort();
+}
+
+/** Test/oturum kapanışı: aktif kapsam kaydını temizler. */
+export function clearActiveTaskFileScopes(): void {
+  activeTaskFileScopes.clear();
 }
 
 /** A1 — iki görevin dosya kümeleri kesişiyor mu? (boş küme = bilinmiyor → kesişmez) */
@@ -365,26 +427,41 @@ export function parseDelegateTasks(
     // modele gerekçeli hata döner (tekrar denemek koordinatörün kararı).
     const profile = byId.get(agent);
     if (profile?.write === true) {
-      if (!files) {
-        // Boş `files` = kapsam bilinmiyor; çakışma kontrolü yapılamaz (risk).
+      if (!files || files.length === 0) {
+        // Yazma görevi dosya kapsamı bildirmeden koşamaz: çakışma kontrolü
+        // yapılamaz ve kapsam dışı yazma riski doğar (eskiden yalnız uyarı
+        // verilip görev koşuluyordu). Görev reddedilir, model düzeltip
+        // yeniden çağırabilir.
         errors.push(
-          `delegate: write task for "${agent}" has no \`files\` scope — conflict check skipped; ` +
-            'list the files this worker will modify',
+          `delegate: write task for "${agent}" requires \`files\` scope — rejected; ` +
+            'list the workspace-relative files this worker will modify',
         );
-      } else {
-        const clash = tasks.find(
-          (t) => byId.get(t.agentId)?.write === true && tasksConflict(t, next),
+        continue;
+      }
+      // Çağrılar arası çakışma: başka bir delegasyon (başka oturum dahil)
+      // hâlâ aynı dosyaya yazıyorsa bu görev de reddedilir.
+      const activeClash = files.filter((f) => activeTaskFileScopes.has(f));
+      if (activeClash.length > 0) {
+        errors.push(
+          `delegate: write task for "${agent}" rejected — ${activeClash
+            .map((f) => `"${f}"`)
+            .join(', ')} already targeted by an active write task in another ` +
+            'delegation; split the work or delegate it in a later call',
         );
-        if (clash) {
-          const shared = [...(taskFileSet(next) ?? [])].filter((f) => taskFileSet(clash)?.has(f));
-          errors.push(
-            `delegate: write task for "${agent}" rejected — ${shared
-              .map((f) => `"${f}"`)
-              .join(', ')} already targeted by "${clash.agentId}" in this call; ` +
-              'split the work or delegate it in a later call',
-          );
-          continue;
-        }
+        continue;
+      }
+      const clash = tasks.find(
+        (t) => byId.get(t.agentId)?.write === true && tasksConflict(t, next),
+      );
+      if (clash) {
+        const shared = [...(taskFileSet(next) ?? [])].filter((f) => taskFileSet(clash)?.has(f));
+        errors.push(
+          `delegate: write task for "${agent}" rejected — ${shared
+            .map((f) => `"${f}"`)
+            .join(', ')} already targeted by "${clash.agentId}" in this call; ` +
+            'split the work or delegate it in a later call',
+        );
+        continue;
       }
     }
     tasks.push(next);
@@ -418,6 +495,12 @@ export async function runDelegation(
       if (signal?.aborted) {
         return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
       }
+      // Görev süresince dosyalar aktif kapsama girer: eşzamanlı başka bir
+      // delegasyon aynı dosyaya yazma görevi parse edemez (bkz. üstteki kayıt).
+      const releaseScopes =
+        profile.write === true && task.files && task.files.length > 0
+          ? registerTaskFileScopes(task.files)
+          : null;
       try {
         const res = await deps.runWorker({
           profile,
@@ -441,6 +524,8 @@ export async function runDelegation(
           text: `✗ ${error instanceof Error ? error.message : String(error)}`,
           steps: 0,
         };
+      } finally {
+        releaseScopes?.();
       }
     }),
   );

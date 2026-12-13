@@ -570,6 +570,17 @@ export function decideTool(
     // → onay gerektirmez; yalnızca token harcar.
     return { allowed: true, autoApproved: true };
   }
+  if (name === 'delegate') {
+    // Takım delegasyonu: lead'in bölme planı (görev listesi) manuel modda
+    // kullanıcı onay kartına düşer — onaylanmadan hiçbir worker başlamaz.
+    // auto-edit ön-onaylı sayar; auto-read salt-okunur keşif modunda
+    // subagent gibi otomatik geçer (yazabilen worker profili auto-edit
+    // şartından çalışma anında düşer, yazma gerçekleşmez).
+    // NOT: Bu dal önceden yoktu; delegate bilinmeyen araç sayılarak
+    // tamamen reddediliyordu (executeDelegation testleri run-loop'u baypas
+    // ettiği için yakalanmamıştı).
+    return { allowed: true, autoApproved: mode !== 'manual' };
+  }
   if (typeof name === 'string' && name.startsWith('mcp:')) {
     // Faz 5: MCP araçları her zaman manuel onaylıdır (K2 akışı).
     return parseMcpName(name)

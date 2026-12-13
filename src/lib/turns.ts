@@ -326,8 +326,8 @@ export function shortId(id: string, len = 7): string {
  * Turdaki **son** yama önizlemesini bulur.
  *
  * `parsePatchPreview` yalnız `propose_patch`/`edit_file` çıktısını anlar.
- * Tarama geriye doğrudur: aynı turda önce yama sonra snapshot çalışsa bile
- * diff kartı kaybolmaz (iki kart birbirinden bağımsızdır).
+ * Tarama geriye doğrudur: aynı turda sonradan başka araçlar (ör.
+ * `create_snapshot`) çalışsa bile diff kartı kaybolmaz.
  */
 export function findDiffPreview<T extends TurnLine>(lines: readonly T[]): DiffPreview | null {
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -360,20 +360,4 @@ export function windowTurns<T>(
     return { visible: [...items], hidden: 0 };
   }
   return { visible: [...items].slice(items.length - count), hidden: items.length - count };
-}
-
-/**
- * Turdaki **son** snapshot referansını bulur.
- *
- * Snapshot şeridi diff'ten bağımsızdır: turda ikisi de varsa iki kart birlikte
- * çizilir. Yalnız `create_snapshot` çıktısı kabul edilir.
- */
-export function findSnapshotRef<T extends TurnLine>(lines: readonly T[]): SnapshotRef | null {
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const tool = lines[i].tool as { name?: string; output?: string } | null | undefined;
-    if (!tool?.output || tool.name !== 'create_snapshot') continue;
-    const ref = parseSnapshotRef(tool.output);
-    if (ref) return ref;
-  }
-  return null;
 }

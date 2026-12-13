@@ -1,62 +1,42 @@
 import { memo } from 'react';
 import { useT } from '../../lib/i18n';
-import { shortId, type SnapshotRef } from '../../lib/turns';
 import { Icon } from '../icons';
 
 interface Props {
-  /** Son oluşturulan snapshot (gerçek araç çıktısından ayrıştırılmış). */
-  snapshot?: SnapshotRef | null;
-  /** Bekleyen yama sayısı (>0 ise "onay bekliyor" durumu gösterilir). */
-  pendingPatches?: number;
-  onUndo?: () => void;
+  /** Bekleyen yama sayısı. 0 ise şerit çizilmez. */
+  pendingPatches: number;
   onInspect?: () => void;
-  /** Snapshot'ı geri yükle (mevcut onay akışından geçer). */
-  onRestore?: () => void;
 }
 
 /**
- * Checkpoint şeridi — `design/UI.html` `.checkpoint`.
+ * Bekleyen yama şeridi — `design/UI.html` `.checkpoint`.
  *
- * İki gerçek durum:
- * 1. **Snapshot var** → "Değişiklik kaydedildi · snapshot #id · geri alınabilir"
- *    (`create_snapshot` aracının gerçek çıktısından).
- * 2. **Bekleyen yama var** → "Değişiklik onay bekliyor · N yama".
+ * Yalnız **gerçek** onay kuyruğundan beslenir: onay bekleyen
+ * `propose_patch`/`edit_file` çağrısı varsa "Değişiklik onay bekliyor" satırı
+ * çizilir. Hiçbir durum uydurulmaz.
  *
- * Snapshot yoksa ve bekleyen yama yoksa hiçbir şey çizilmez (sahte durum yok).
+ * **Snapshot şeridi kaldırıldı** (kullanıcı isteği): sohbet ilerledikçe her
+ * asistan turunun altında "snapshot #id · geri alınabilir" ibaresi kalıcı
+ * duruyordu. Snapshot geri yükleme artık yalnız `/restore <id>` komutuyla
+ * (ve istenirse Snapshot'lar penceresi / Artifacts paneliyle) yapılır.
  */
-function CheckpointBar({ snapshot, pendingPatches = 0, onUndo, onInspect, onRestore }: Props) {
+function CheckpointBar({ pendingPatches, onInspect }: Props) {
   const t = useT();
 
-  if (!snapshot && pendingPatches === 0) return null;
-
-  const isPending = !snapshot && pendingPatches > 0;
+  if (pendingPatches <= 0) return null;
 
   return (
-    <div className={`checkpoint${isPending ? ' checkpoint-pending' : ''}`}>
+    <div className="checkpoint checkpoint-pending">
       <div className="checkpoint-left">
         <span className="checkpoint-dot" aria-hidden="true">
-          <Icon name={isPending ? 'clock' : 'check'} size="sm" />
+          <Icon name="clock" size="sm" />
         </span>
         <div>
-          <b>{isPending ? t('checkpoint.pending') : t('checkpoint.title')}</b>
-          <span>
-            {isPending
-              ? t('checkpoint.pendingDetail', { count: pendingPatches })
-              : t('checkpoint.detail', { id: shortId(snapshot!.id) })}
-          </span>
+          <b>{t('checkpoint.pending')}</b>
+          <span>{t('checkpoint.pendingDetail', { count: pendingPatches })}</span>
         </div>
       </div>
       <div className="checkpoint-actions">
-        {!isPending && onRestore ? (
-          <button type="button" className="ghost-btn accent" onClick={onRestore}>
-            {t('snapshot.restore')}
-          </button>
-        ) : null}
-        {!isPending && onUndo ? (
-          <button type="button" className="ghost-btn" onClick={onUndo}>
-            {t('checkpoint.undo')}
-          </button>
-        ) : null}
         {onInspect ? (
           <button type="button" className="ghost-btn" onClick={onInspect}>
             {t('checkpoint.inspect')}

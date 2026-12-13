@@ -65,6 +65,7 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
     { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'changes' },
     { id: 'terminal', icon: 'terminal', labelKey: 'rail.terminal', tab: 'terminal' },
     { id: 'context', icon: 'activity', labelKey: 'rail.context', tab: 'context' },
+    { id: 'team', icon: 'users', labelKey: 'rail.team', tab: 'team' },
     { id: 'overview', icon: 'bar-chart', labelKey: 'rail.overview', tab: 'overview' },
     { id: 'history', icon: 'clock', labelKey: 'rail.history', tab: 'history' },
   ];

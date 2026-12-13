@@ -164,6 +164,12 @@ export interface AgentProfile {
    */
   mode: AgentMode;
   /**
+   * Rol: `verifier` ise bu profil yalnız doğrulama yapar — salt-okunur
+   * zorunludur (`write` normalize'da düşürülür), takımda en fazla bir tane
+   * tutulabilir. Yoksa/`worker` ise olağan çalışan profili.
+   */
+  role?: 'verifier';
+  /**
    * Faz 2: worker yazma yetkisi. Yalnızca çalışma alanı onay modu `auto-edit`
    * iken çalışır; yazma çağrıları çalışma alanı kilidiyle sıraya girer.
    */

@@ -115,6 +115,12 @@ export interface PendingPatch {
   preview: string;
   createdAt: number;
   /**
+   * Öneri anındaki dosya içeriğinin hash'i (tazelik kontrolü): apply anında
+   * dosya değişmişse yama eski içeriğe dayalı demektir ve uygulanmaz.
+   * Eski kayıtlarda olmayabilir — yoksa kontrol atlanır.
+   */
+  baseHash?: string;
+  /**
    * Faz 10 (D2a): yamanın üretildiği workspace kökü.
    * `/root` değişirse yama eski köke aittir; yeni köke uygulanmamalı
    * (eskiden aynı göreli yol yeni workspace'te yanlış dosyayı ezdiyordu).

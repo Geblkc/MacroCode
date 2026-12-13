@@ -13,13 +13,12 @@ import {
   TURN_WINDOW,
   buildTurns,
   findDiffPreview,
-  findSnapshotRef,
   formatDuration,
   toolsOf,
   turnDuration,
   windowTurns,
 } from '../lib/turns';
-import type { DiffPreview, SnapshotRef } from '../lib/turns';
+import type { DiffPreview } from '../lib/turns';
 import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { approvalAgentLabel } from '../lib/approvalView';
@@ -59,12 +58,8 @@ interface Props {
   onFocusInput?: () => void;
   /** Ayarlar modalı açıkken Ctrl+F devre dışı (varsayılan: etkin). */
   searchEnabled?: boolean;
-  /** Faz 3: "Geri al" → son yamayı geri alır (App köprüsü). */
-  onUndoPatch?: () => void;
   /** Faz 3: "İncele" → dock'ta Changes sekmesi (App/store köprüsü). */
   onInspectChanges?: () => void;
-  /** Faz 3: snapshot geri yükleme (App onay akışından geçer). */
-  onRestoreSnapshot?: (id: string) => void;
 }
 
 interface ViewLine {
@@ -211,9 +206,7 @@ export default function Terminal({
   showTimestamps,
   onFocusInput,
   searchEnabled = true,
-  onUndoPatch,
   onInspectChanges,
-  onRestoreSnapshot,
 }: Props) {
   const t = useT();
   /**
@@ -538,21 +531,23 @@ export default function Terminal({
     setExpandedToolId(null);
   }, [session?.id]);
 
-  // ── Faz 3 — gerçek veriden diff / checkpoint ──
-  // Her asistan turu kendi kartlarını taşır; böylece kullanıcı yeni mesaj
-  // yazsa da önceki yama/snapshot bilgisi kaybolmaz. İki kart birbirinden
-  // bağımsız ayrıştırılır: turda önce yama sonra snapshot çalışsa da diff
-  // görünür. Kartlar uydurulmaz; yalnız gerçek araç çıktısı ayrıştırılabilirse
-  // çizilir.
+  // ── Faz 3 — gerçek veriden diff ──
+  // Her asistan turu kendi diff kartını taşır; böylece kullanıcı yeni mesaj
+  // yazsa da önceki yama önizlemesi kaybolmaz. Kart uydurulmaz; yalnız gerçek
+  // araç çıktısı ayrıştırılabilirse çizilir.
+  //
+  // Snapshot şeridi kaldırıldı (kullanıcı isteği): "snapshot #id · geri
+  // alınabilir" ibaresi her turda kalıcı duruyordu. Geri yükleme artık yalnız
+  // `/restore <id>` komutuyla yapılır (Snapshot'lar penceresi ve Artifacts
+  // paneli isteğe bağlı yollar olarak kalır).
   const turnArtifacts = useMemo(() => {
-    const map = new Map<string, { diff: DiffPreview | null; snapshot: SnapshotRef | null }>();
+    const map = new Map<string, { diff: DiffPreview | null }>();
     for (const turn of turns) {
       if (turn.role !== 'assistant') continue;
       const tools = toolsOf(turn);
       if (tools.length === 0) continue;
       const diff = findDiffPreview(tools);
-      const snapshot = findSnapshotRef(tools);
-      if (diff || snapshot) map.set(turn.key, { diff, snapshot });
+      if (diff) map.set(turn.key, { diff });
     }
     return map;
   }, [turns]);
@@ -814,24 +809,19 @@ export default function Terminal({
                       );
                     })}
 
-                    {/* Gerçek diff/checkpoint her asistan turunda, yalnız gerçek
-                      araç çıktısından ayrıştırılabildiyse çizilir. Bekleyen
-                      onay şeridi yalnız son turda gösterilir (kuyruk tekildir). */}
+                    {/* Gerçek diff her asistan turunda, yalnız gerçek araç
+                      çıktısından ayrıştırılabildiyse çizilir. Snapshot ibaresi
+                      (kalıcı "geri alınabilir" şeridi) kaldırıldı: geri yükleme
+                      yalnız `/restore <id>` komutuyla yapılır. Bekleyen onay
+                      şeridi yalnız son turda gösterilir (kuyruk tekildir). */}
                     {turn.role === 'assistant' && (artifacts || isLastTurn) ? (
                       <>
                         {artifacts?.diff ? (
                           <DiffCard preview={artifacts.diff} onInspect={onInspectChanges} />
                         ) : null}
-                        {artifacts?.snapshot || (isLastTurn && pendingCountForCheckpoint > 0) ? (
+                        {isLastTurn && pendingCountForCheckpoint > 0 ? (
                           <CheckpointBar
-                            snapshot={artifacts?.snapshot ?? null}
-                            pendingPatches={isLastTurn ? pendingCountForCheckpoint : 0}
-                            onUndo={isLastTurn ? onUndoPatch : undefined}
-                            onRestore={
-                              artifacts?.snapshot && onRestoreSnapshot
-                                ? () => onRestoreSnapshot(artifacts.snapshot!.id)
-                                : undefined
-                            }
+                            pendingPatches={pendingCountForCheckpoint}
                             onInspect={onInspectChanges}
                           />
                         ) : null}
