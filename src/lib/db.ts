@@ -6,6 +6,7 @@ import { isTauri } from './tauri';
 import { logError, redact } from './logger';
 import { errorMessage, isDatabaseBusyError } from './dbErrors';
 import { perfNow, perfRecordDbSave } from './perf';
+import { secureRandomId } from './randomId';
 
 export const DB_URL = 'sqlite:sessions.db';
 export const SESSIONS_TABLE_SQL =
@@ -447,7 +448,7 @@ export type UsageStatus = 'ok' | 'error' | 'rate_limited' | 'timeout' | 'cancell
 export type { UsageEvent } from '../types';
 /** Ateşle-bırak yazım (akışı durdurmaz; hata false döner). */
 export async function appendAudit(e: AuditEntry, provided?: SqlDatabase): Promise<boolean> {
-  const id = `audit-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+  const id = `audit-${secureRandomId()}`;
   // L6/L7: denetim kaydı kalıcı bir log'dur — araç argümanları/sonuçları
   // API anahtarı veya token içerebilir (ör. MCP env). Yazmadan önce redakte et.
   const argsPreview = redact(e.argsPreview) as string;

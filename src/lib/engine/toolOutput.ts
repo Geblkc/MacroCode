@@ -5,6 +5,7 @@
  * bağımsız olmalıdır. UI uyarıları ayrıca i18n katmanından üretilir.
  */
 import policyJson from './toolOutputPolicy.json';
+import { secureRandomId } from '../randomId';
 
 export interface ToolOutputPolicy {
   softMaxChars: number;
@@ -150,14 +151,7 @@ function oneLine(text: string, max: number): string {
 
 /** Rust tarafının ürettiği güvenli artifact adı. */
 export function createToolOutputName(): string {
-  try {
-    const c = globalThis.crypto as unknown as { randomUUID?: () => string } | undefined;
-    if (c?.randomUUID) return `tool-output-${c.randomUUID()}.log`;
-  } catch {
-    // Aşağıdaki fallback'e düşer.
-  }
-  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-  return `tool-output-${id}.log`;
+  return `tool-output-${secureRandomId()}.log`;
 }
 
 function isManagedArtifactName(name: string): boolean {

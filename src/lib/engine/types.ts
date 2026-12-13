@@ -3,6 +3,8 @@
  * UI'dan bağımsız (React/Zustand import yasak).
  */
 
+import { secureRandomId } from '../randomId';
+
 export type Workspace = {
   /** Mutlak kök dizin (ör: /home/user/proj). Rust tarafında jail için kullanılır. */
   root: string;
@@ -121,11 +123,5 @@ export interface PendingPatch {
 }
 
 export function createToolCallId(): string {
-  try {
-    const c = globalThis.crypto as unknown as { randomUUID?: () => string } | undefined;
-    if (c?.randomUUID) return `call-${c.randomUUID()}`;
-  } catch {
-    // düşer
-  }
-  return `call-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+  return `call-${secureRandomId()}`;
 }

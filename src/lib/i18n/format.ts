@@ -21,12 +21,13 @@ export function interpolate(template: string, params?: TranslateParams): string 
  */
 export function selectForm(message: Message, count: number, locale: string): string {
   if (typeof message === 'string') return message;
-  let category = 'other';
-  try {
-    category = new Intl.PluralRules(locale).select(count);
-  } catch {
-    category = count === 1 ? 'one' : 'other';
-  }
+  const category = ((): string => {
+    try {
+      return new Intl.PluralRules(locale).select(count);
+    } catch {
+      return count === 1 ? 'one' : 'other';
+    }
+  })();
   if (category === 'zero' && message.zero !== undefined) return message.zero;
   if (category === 'one') return message.one;
   return message.other;
