@@ -483,7 +483,7 @@ export function highlight(code: string, lang: string): HlToken[][] {
       }
 
       // Noktalama
-      if (/[{}()[\];:,.<>=+\-*/%&|^!~?:]/.test(line[i])) {
+      if (/[{}()[\];,.<>=+\-*/%&|^!~?:]/.test(line[i])) {
         push(line[i], 'hl-pun');
         i += 1;
         continue;

@@ -663,7 +663,7 @@ export default function InputBar({
                   className="composer-icon-btn"
                   title={t('input.attachTitle', { count: MAX_IMAGES })}
                   aria-label={t('input.addImage')}
-                  disabled={streaming || pending.length >= MAX_IMAGES}
+                  disabled={pending.length >= MAX_IMAGES}
                   onClick={() => fileRef.current?.click()}
                 >
                   <Icon name="plus" size="sm" />

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { AgentMode, Message, Provider, Session, SessionCompaction, TeamSpec } from '../types';
 import type { UsageLike } from '../lib/engine/types';
 import { normalizeTeamSpec } from '../lib/engine/team';
+import { secureRandomId } from '../lib/randomId';
 import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
 import { createDeferredSessionStorage } from './sessionPersist';
@@ -11,10 +12,7 @@ import { normalizeScope, pickActiveForScope, scopeOfSession } from '../lib/works
 import { useWorkspaceStore } from './workspace';
 
 export function createId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return secureRandomId();
 }
 
 function uid(): string {
