@@ -2,6 +2,35 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.0] — 2026-12-13
+
+Full notes: [`docs/releases/v1.4.0.md`](docs/releases/v1.4.0.md).
+
+### Added
+- Multi-agent teams with up to four workers (own provider/model/mode) and a
+  read-only verifier role, configured from a persistent Team tab in the right
+  dock or via `/team` commands.
+- Live team monitor: worker phases, individual and global abort, recent runs
+  and write-lock status; approval cards name the requesting agent and show
+  companion mascots.
+- Husky + lint-staged pre-commit hook for Prettier, ESLint and rustfmt.
+
+### Changed
+- Delegation is gated by approval in manual mode; no worker starts before the
+  task list is approved and the task list is rendered as readable text.
+- Writes are serialized per file instead of per workspace, allowing parallel
+  edits to different files; write tasks must declare `files`.
+- Proposed patches record a content hash and are refused when the file
+  changed before application.
+- Snapshot checkpoint banner removed from turns; restore and undo remain
+  through `/restore`, the Snapshots window and the Artifacts panel.
+- Secure random IDs replace `Math.random` fallbacks; CI/release workflows use
+  least-privilege permissions and pinned action SHAs.
+- Dependency upgrades: React 19, Tauri 2.12.2, GitHub Actions v7 and Rust
+  crate updates.
+- All five READMEs play the demo GIF inline; links to unpublished docs were
+  removed.
+
 ## [1.3.5] — 2026-12-10
 
 Full notes: [`docs/releases/v1.3.5.md`](docs/releases/v1.3.5.md).
