@@ -2,6 +2,34 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.1] — 2026-12-14
+
+Full notes: [`docs/releases/v1.4.1.md`](docs/releases/v1.4.1.md).
+
+### Added
+- Settings search now matches individual fields, opens the right tab and
+  sub-panel, scrolls to the field and highlights it.
+- "Open with its folder" action in session history switches workspace and
+  reopens an out-of-scope session.
+- New Advanced settings tab for shell allowlist, exec timeout, agent step
+  limit and audit logging.
+- Reset button for unsaved settings changes; changed tabs are listed in the
+  footer and marked with a dot in the side rail.
+
+### Changed
+- Sessions are scoped to the open folder: the sidebar lists only the current
+  workspace's chats and switching folders returns to that folder's last
+  session or opens a clean one. Nothing is deleted; session history keeps
+  out-of-scope chats reachable.
+- Appearance became the General tab and opens first; the last used tab is
+  remembered, and appearance changes preview live before saving.
+- Team writes follow the approval mode: `auto-edit` writes directly, `manual`
+  writes after the delegate approval, and `auto-read` silently runs writers
+  read-only instead of failing. Manual mode no longer blocks saving.
+- Saving settings is protected against double clicks, shows progress, and
+  disables the close button while running.
+- `Ctrl/Cmd+,` opens settings.
+
 ## [1.4.0] — 2026-12-13
 
 Full notes: [`docs/releases/v1.4.0.md`](docs/releases/v1.4.0.md).
