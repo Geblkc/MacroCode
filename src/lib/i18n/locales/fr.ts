@@ -62,6 +62,7 @@ export const fr: Record<TranslationKey, Message> = {
   'sidebar.searchPlaceholder': 'rechercher…',
   'sidebar.searchAria': 'Rechercher dans les sessions',
   'sidebar.empty': 'aucune session pour le moment',
+  'sidebar.emptyScope': 'aucune session dans ce dossier',
   'sidebar.noMatch': 'aucune correspondance',
   'sidebar.deleteSession': 'supprimer la session',
   'sidebar.deleteSessionAria': 'supprimer la session {name}',
@@ -124,6 +125,13 @@ export const fr: Record<TranslationKey, Message> = {
   'sessionHistory.moveHereAria': 'déplacer la session {name} vers ce dossier',
   'sessionHistory.movedToast': 'Session déplacée vers ce dossier',
   'sessionHistory.movedNoop': 'La session est déjà dans ce dossier',
+  'sessionHistory.openScope': 'ouvrir avec son dossier',
+  'sessionHistory.openScopeAria': 'ouvrir la session {name} en basculant vers son dossier',
+  'sessionHistory.openScopeUnavailable':
+    'Pont de changement de dossier indisponible — session non ouverte',
+  'sessionHistory.openScopeFailed':
+    'Impossible de basculer vers le dossier de la session (dossier absent ou exécution en cours)',
+  'sessionHistory.openScopeToast': 'Basculé vers le dossier de la session',
 
   'scope.chip.title': 'Ces sessions appartiennent au dossier {label}',
   'scope.chip.general': 'général',
@@ -335,22 +343,26 @@ export const fr: Record<TranslationKey, Message> = {
 
   /* ── Paramètres (coquille) ── */
   'settings.title': 'Paramètres',
-  'settings.searchTabs': 'Rechercher un onglet',
+  'settings.searchTabs': 'Rechercher un paramètre',
+  'settings.searchEmpty': 'Aucun paramètre correspondant',
   'settings.dirtyBadge': 'non enregistré',
   'settings.unsavedChanges': 'modifications non enregistrées',
   'settings.allSaved': 'toutes les modifications sont enregistrées',
+  'settings.saving': 'Enregistrement…',
+  'settings.resetChanges': 'Réinitialiser les modifications',
   'settings.tab.providers': 'Fournisseurs',
   'settings.tab.models': 'Modèles',
   'settings.tab.params': 'Paramètres',
   'settings.tab.chat': 'Discussion',
   'settings.tab.mcp': 'MCP',
-  'settings.tab.appearance': 'Apparence & langue',
+  'settings.tab.appearance': 'Général',
+  'settings.tab.advanced': 'Avancé',
   'settings.tab.about': 'À propos',
   'settings.discard.title': 'Modifications non enregistrées',
   'settings.discard.message':
     'Les modifications seront perdues si vous fermez sans enregistrer. Que souhaitez-vous faire ?',
   'settings.discard.save': 'Enregistrer et fermer',
-  'settings.discard.discard': 'Abandonner les modifications',
+  'settings.discard.discard': 'Fermer sans enregistrer',
 
   /* ── Paramètres · Fournisseurs ── */
   'settings.providers.section': 'Fournisseurs',
@@ -944,6 +956,11 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.imported': {
     one: '/// importé : {count} session',
     other: '/// importé : {count} sessions',
+  },
+  'commands.importedOtherScope': {
+    one: "! {count} session se trouve dans un autre dossier — à ouvrir depuis l'historique avec son dossier",
+    other:
+      "! {count} sessions se trouvent dans un autre dossier — à ouvrir depuis l'historique avec leur dossier",
   },
   'commands.fileUnreadable': '✗ fichier illisible',
 
@@ -1631,6 +1648,8 @@ export const fr: Record<TranslationKey, Message> = {
     "« {name} » ({provider}/{model}) ne prend pas en charge l'appel d'outils et ne peut pas être coéquipier.",
   'team.writeNeedsAutoEdit':
     "L'écriture des workers ne fonctionne qu'en mode d'approbation « auto-edit » (mode actuel : {mode}).",
+  'team.writeAutoReadNote':
+    "Le mode d'approbation est « auto-read » (exploration en lecture seule), cet agent n'écrira donc pas pour l'instant ; passez à « manual » ou « auto-edit » pour activer son droit d'écriture (mode actuel : {mode}).",
   'team.lockHeld': "verrou d'écriture",
   'team.lockWaiting': 'verrou en attente',
   'team.lockHint':

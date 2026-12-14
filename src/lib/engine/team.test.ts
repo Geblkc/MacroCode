@@ -21,6 +21,9 @@ import {
   workerScopePrompt,
   workerApprovalNotice,
   workerToolsMode,
+  workerApprovalMode,
+  workerEffectiveMode,
+  workerWriteAllowed,
   type TeamDeps,
 } from './team';
 import { getModePrompt } from './agentModes';
@@ -333,6 +336,64 @@ describe('prompt üretimi', () => {
     expect(notice).toContain('coordinator');
     // Araç listesi verilmezse yine anlaşılır metin.
     expect(workerApprovalNotice('R')).toContain('a tool call');
+  });
+});
+
+describe('manuel mod — yazma izni onay moduna göre çözülür', () => {
+  const writable = profile({ id: 'w', name: 'W', write: true, mode: 'build' });
+
+  it('workerWriteAllowed: manual ve auto-edit açık, auto-read kapalı', () => {
+    expect(workerWriteAllowed(writable, 'manual')).toBe(true);
+    expect(workerWriteAllowed(writable, 'auto-edit')).toBe(true);
+    // auto-read = salt-okunur keşif modu: hiçbir ajan yazamaz.
+    expect(workerWriteAllowed(writable, 'auto-read')).toBe(false);
+  });
+
+  it('workerWriteAllowed: yazma izni olmayan ve verifier profiller kapalı', () => {
+    expect(workerWriteAllowed(profile(), 'auto-edit')).toBe(false);
+    const verifier = { ...writable, role: 'verifier' as const };
+    expect(workerWriteAllowed(verifier, 'auto-edit')).toBe(false);
+    expect(workerWriteAllowed(verifier, 'manual')).toBe(false);
+  });
+
+  it('workerEffectiveMode: manual modda build korunur (delegate onayı yazma iznidir)', () => {
+    expect(workerEffectiveMode(writable, 'manual')).toBe('build');
+    expect(workerEffectiveMode(writable, 'auto-edit')).toBe('build');
+  });
+
+  it('workerEffectiveMode: auto-read modda yazabilen worker ask’e düşer', () => {
+    // Hata değil: sessizce salt-okunur keşif yapar.
+    expect(workerEffectiveMode(writable, 'auto-read')).toBe('ask');
+    // Salt-okunur profiller kendi modlarını korur.
+    expect(workerEffectiveMode(profile({ mode: 'plan' }), 'auto-read')).toBe('plan');
+    expect(workerEffectiveMode(profile({ mode: 'plan' }), 'manual')).toBe('plan');
+  });
+
+  it('buildWorkerSystemPrompt: writable false verilince build bloğu yazılmaz', () => {
+    // auto-read modunda worker "yazabilirsin" talimatı almamalı.
+    const p = buildWorkerSystemPrompt(writable, 'base', ['src/a.ts'], false);
+    expect(p).not.toContain('[WRITE WORKER]');
+    expect(p).not.toContain('[TASK SCOPE]');
+    const yes = buildWorkerSystemPrompt(writable, 'base', ['src/a.ts'], true);
+    expect(yes).toContain('[WRITE WORKER]');
+    expect(yes).toContain('[TASK SCOPE]');
+  });
+
+  it('workerApprovalMode: manual modda yazabilen worker auto-edit ile koşar', () => {
+    // Worker onay isteyemez; delegate onay kartı kullanıcının yazma onayıdır.
+    // Eskiden manual modda worker `team.writeNeedsAutoEdit`/`needs-approval`
+    // ile hata veriyordu — kullanıcının gördüğü "manuel modda ajan hatası".
+    expect(workerApprovalMode(writable, 'manual')).toBe('auto-edit');
+    expect(workerApprovalMode(writable, 'auto-edit')).toBe('auto-edit');
+    // auto-read yazmaz: mod olduğu gibi kalır (worker salt-okunur koşar).
+    expect(workerApprovalMode(writable, 'auto-read')).toBe('auto-read');
+  });
+
+  it('workerApprovalMode: salt-okunur profilin modunu yükseltmez', () => {
+    // Yazma izni olmayan worker manual modda onay isteyemez → mod değişmez
+    // (yazma araçları zaten araç setinde yok).
+    expect(workerApprovalMode(profile(), 'manual')).toBe('manual');
+    expect(workerApprovalMode({ ...writable, role: 'verifier' as const }, 'manual')).toBe('manual');
   });
 });
 

@@ -44,7 +44,9 @@ import {
   workerApprovalNotice,
   teamRosterPrompt,
   workerBlockedTools,
-  workerToolsMode,
+  workerApprovalMode,
+  workerEffectiveMode,
+  workerWriteAllowed,
   type TeamWorkerRequest,
   type TeamWorkerResult,
 } from '../lib/engine/team';
@@ -930,15 +932,13 @@ export function useAgent() {
               }),
             );
           }
-          // Faz 2: yazma yetkisi **yalnızca** `auto-edit` modunda çalışır.
-          // Yazma araçları diğer tüm onay modlarında kullanıcı onayı ister;
-          // worker onay isteyemediği için (üst run'ın içinde koşar) yazma
-          // kapasitesi bu koşul sağlanmadan açılmaz.
-          const writable = profile.write === true && profile.mode === 'build';
-          if (writable && ws.approvalMode !== 'auto-edit') {
-            return fail(t('team.writeNeedsAutoEdit'));
-          }
-          const workerMode = workerToolsMode(profile);
+          // Faz 2: yazma yetkisi onay moduna göre belirlenir. `auto-read`
+          // salt-okunur keşif modudur → worker sessizce salt-okunura düşer
+          // (hata değil). `manual` modda koordinatörün `delegate` çağrısı onay
+          // kartına düşer ve kullanıcının onayı worker'ın yazma izni sayılır;
+          // `auto-edit` ise onaysız yazar. bkz. `team.workerWriteAllowed`.
+          const writable = workerWriteAllowed(profile, ws.approvalMode);
+          const workerMode = workerEffectiveMode(profile, ws.approvalMode);
           // Worker'ın kendi assistant mesajı (metin buraya akar).
           store().addMessage(sessionId, {
             id: assistantId,
@@ -978,7 +978,7 @@ export function useAgent() {
             const budget = subagentContextBudget(profile.model, settings.customModels);
             const ctx = buildSubagentContext(req.history, budget);
             const workerSystemPrompt = [
-              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files),
+              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files, writable),
               projectBlock,
               `[workspace:${ws.label || ws.root}]`,
             ]
@@ -1007,7 +1007,7 @@ export function useAgent() {
                 maxSteps: workerMaxSteps,
                 systemPrompt: workerSystemPrompt || undefined,
                 workspaceRoot: ws.root,
-                approvalMode: ws.approvalMode,
+                approvalMode: workerApprovalMode(profile, ws.approvalMode),
                 signal: ctrl.signal,
                 params: settings.modelParams[profile.model],
                 registry: resolveModels(settings.customModels),

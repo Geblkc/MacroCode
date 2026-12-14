@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeVisited, nextTabIndex, TABS, type TabId } from './types';
+import { dirtyTabs, mergeVisited, nextTabIndex, TABS, type Draft, type TabId } from './types';
 
 describe('nextTabIndex — sekme rayı klavye navigasyonu', () => {
   const count = 6;
@@ -58,5 +58,38 @@ describe('TABS — sekme tanımları', () => {
       expect(tb.icon).toBeTruthy();
       expect(tb.labelKey).toBeTruthy();
     }
+  });
+
+  it('gelişmiş sekmesi vardır ve genel ilk sıradadır', () => {
+    expect(TABS.some((tb) => tb.id === 'advanced')).toBe(true);
+    expect(TABS[0].id).toBe('appearance');
+  });
+});
+
+describe('dirtyTabs — değişen sekmeler', () => {
+  it('değişiklik yoksa boş döner', () => {
+    expect(dirtyTabs({} as Draft, {} as Draft)).toEqual([]);
+  });
+
+  it('fontSize değişince Genel sekmesi işaretlenir', () => {
+    expect(dirtyTabs({ fontSize: 14 } as Draft, { fontSize: 13 } as Draft)).toEqual(['appearance']);
+  });
+
+  it('birden fazla sekmedeki değişikliği doğru sırayla döndürür', () => {
+    const a = { fontSize: 13, customModels: [], auditEnabled: true } as unknown as Draft;
+    const b = {
+      fontSize: 14,
+      customModels: [{ id: 'x' }],
+      auditEnabled: false,
+    } as unknown as Draft;
+    expect(dirtyTabs(b, a)).toEqual(['appearance', 'models', 'advanced']);
+  });
+
+  it('secrets gibi iç içe alanlar da karşılaştırılır', () => {
+    const a = { secrets: { openai: { value: '', hint: '', deleted: false } } } as unknown as Draft;
+    const b = {
+      secrets: { openai: { value: 'sk-1', hint: '', deleted: false } },
+    } as unknown as Draft;
+    expect(dirtyTabs(b, a)).toEqual(['providers']);
   });
 });

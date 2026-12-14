@@ -27,8 +27,8 @@ export default function McpTab(props: Props) {
   const live = mcps.filter((c) => !c.removed);
 
   return (
-    <div>
-      <div className="modal-section-title">{t('settings.mcp.section')}</div>
+    <div id="setting-mcp">
+      <div className="sec-title">{t('settings.mcp.section')}</div>
       <div className="field-note mb-2">{t('settings.mcp.note')}</div>
       <div className="field">
         <label className="field-label">{t('settings.mcp.timeout')}</label>

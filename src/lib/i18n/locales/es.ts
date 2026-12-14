@@ -62,6 +62,7 @@ export const es: Record<TranslationKey, Message> = {
   'sidebar.searchPlaceholder': 'buscar…',
   'sidebar.searchAria': 'Buscar en las sesiones',
   'sidebar.empty': 'todavía no hay sesiones',
+  'sidebar.emptyScope': 'no hay sesiones en esta carpeta',
   'sidebar.noMatch': 'sin coincidencias',
   'sidebar.deleteSession': 'eliminar la sesión',
   'sidebar.deleteSessionAria': 'eliminar la sesión {name}',
@@ -124,6 +125,13 @@ export const es: Record<TranslationKey, Message> = {
   'sessionHistory.moveHereAria': 'mover la sesión {name} a esta carpeta',
   'sessionHistory.movedToast': 'Sesión movida a esta carpeta',
   'sessionHistory.movedNoop': 'La sesión ya está en esta carpeta',
+  'sessionHistory.openScope': 'abrir con su carpeta',
+  'sessionHistory.openScopeAria': 'abrir la sesión {name} cambiando a su carpeta',
+  'sessionHistory.openScopeUnavailable':
+    'Puente de cambio de carpeta no disponible: la sesión no se abrió',
+  'sessionHistory.openScopeFailed':
+    'No se pudo cambiar a la carpeta de la sesión (falta la carpeta o hay una ejecución activa)',
+  'sessionHistory.openScopeToast': 'Se cambió a la carpeta de la sesión',
 
   'scope.chip.title': 'Estas sesiones pertenecen a la carpeta {label}',
   'scope.chip.general': 'general',
@@ -341,21 +349,25 @@ export const es: Record<TranslationKey, Message> = {
 
   /* ── Ajustes (armazón) ── */
   'settings.title': 'Ajustes',
-  'settings.searchTabs': 'Buscar pestañas',
+  'settings.searchTabs': 'Buscar ajustes',
+  'settings.searchEmpty': 'No hay ajustes coincidentes',
   'settings.dirtyBadge': 'sin guardar',
   'settings.unsavedChanges': 'cambios sin guardar',
   'settings.allSaved': 'todos los cambios están guardados',
+  'settings.saving': 'Guardando…',
+  'settings.resetChanges': 'Restablecer cambios',
   'settings.tab.providers': 'Proveedores',
   'settings.tab.models': 'Modelos',
   'settings.tab.params': 'Parámetros',
   'settings.tab.chat': 'Chat',
   'settings.tab.mcp': 'MCP',
-  'settings.tab.appearance': 'Apariencia & idioma',
+  'settings.tab.appearance': 'General',
+  'settings.tab.advanced': 'Avanzado',
   'settings.tab.about': 'Acerca de',
   'settings.discard.title': 'Cambios sin guardar',
   'settings.discard.message': 'Los cambios se perderán si cierras sin guardar. ¿Qué quieres hacer?',
   'settings.discard.save': 'Guardar y cerrar',
-  'settings.discard.discard': 'Descartar cambios',
+  'settings.discard.discard': 'Cerrar sin guardar',
 
   /* ── Ajustes · Proveedores ── */
   'settings.providers.section': 'Proveedores',
@@ -950,6 +962,10 @@ export const es: Record<TranslationKey, Message> = {
   'commands.imported': {
     one: '/// importado: {count} sesión',
     other: '/// importado: {count} sesiones',
+  },
+  'commands.importedOtherScope': {
+    one: '! {count} sesión quedó en otra carpeta: ábrela desde el historial con su carpeta',
+    other: '! {count} sesiones quedaron en otra carpeta: ábrelas desde el historial con su carpeta',
   },
   'commands.fileUnreadable': '✗ no se pudo leer el archivo',
 
@@ -1634,6 +1650,8 @@ export const es: Record<TranslationKey, Message> = {
     '«{name}» ({provider}/{model}) no admite llamadas a herramientas, así que no puede ser compañero de equipo.',
   'team.writeNeedsAutoEdit':
     'La escritura de los workers solo funciona con el modo de aprobación «auto-edit» (modo actual: {mode}).',
+  'team.writeAutoReadNote':
+    'El modo de aprobación es «auto-read» (exploración de solo lectura), así que este agente no escribirá por ahora; cambia a «manual» o «auto-edit» para activar su permiso de escritura (modo actual: {mode}).',
   'team.lockHeld': 'bloqueo de escritura',
   'team.lockWaiting': 'esperando el bloqueo',
   'team.lockHint':

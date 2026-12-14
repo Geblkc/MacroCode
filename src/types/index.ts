@@ -170,8 +170,11 @@ export interface AgentProfile {
    */
   role?: 'verifier';
   /**
-   * Faz 2: worker yazma yetkisi. Yalnızca çalışma alanı onay modu `auto-edit`
-   * iken çalışır; yazma çağrıları çalışma alanı kilidiyle sıraya girer.
+   * Faz 2: worker yazma yetkisi. Geçerli olduğu onay modları `team.ts`
+   * `workerWriteAllowed` içinde tek kaynakta tanımlıdır: `auto-edit` (onaysız)
+   * ve `manual` (koordinatörün `delegate` çağrısı onay kartına düşer, yani
+   * kullanıcının onayı yazma iznidir) açık; `auto-read` salt-okunur keşif
+   * modu olduğu için kapalı. Yazma çağrıları çalışma alanı kilidiyle sıraya girer.
    */
   write?: boolean;
   /**

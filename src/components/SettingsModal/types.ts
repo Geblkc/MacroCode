@@ -6,18 +6,25 @@ import { parseCustomLine } from '../../lib/engine/policy';
 
 export { nextTabIndex } from '../../lib/tabNav';
 
-export type TabId = 'providers' | 'models' | 'params' | 'chat' | 'appearance' | 'mcp' | 'about';
+export type TabId =
+  'appearance' | 'providers' | 'models' | 'params' | 'chat' | 'mcp' | 'advanced' | 'about';
 
 /** Bağlantı testi durumu: beklemede / testte / bağlı / geçersiz / ağ hatası. */
 export type TestConn = 'idle' | 'testing' | 'ok' | 'invalid' | 'terms' | 'network';
 
+/**
+ * Sekme rayı — günlük tercihler önce, teknik/gelişmiş ayarlar sonra.
+ * `advanced` sekmesi tehlikeli sayılabilecek araç ayarlarını (shell allowlist,
+ * timeout, adım sınırı, denetim) sohbet davranışından ayırır.
+ */
 export const TABS: { id: TabId; labelKey: TranslationKey; icon: IconName }[] = [
+  { id: 'appearance', labelKey: 'settings.tab.appearance', icon: 'globe' },
   { id: 'providers', labelKey: 'settings.tab.providers', icon: 'key' },
   { id: 'models', labelKey: 'settings.tab.models', icon: 'cpu' },
   { id: 'params', labelKey: 'settings.tab.params', icon: 'sliders' },
   { id: 'chat', labelKey: 'settings.tab.chat', icon: 'message' },
-  { id: 'appearance', labelKey: 'settings.tab.appearance', icon: 'globe' },
   { id: 'mcp', labelKey: 'settings.tab.mcp', icon: 'activity' },
+  { id: 'advanced', labelKey: 'settings.tab.advanced', icon: 'terminal' },
   { id: 'about', labelKey: 'settings.tab.about', icon: 'info' },
 ];
 
@@ -213,6 +220,64 @@ export function maskLast4(key: string): string {
 /** Kaydet sonrası bu alanda anahtar VAR sayılır mı (girdi veya ipucu, silinmedikçe). */
 export function secretHasValue(s: SecretDraft): boolean {
   return !s.deleted && (s.value.trim().length > 0 || s.hint.length > 0);
+}
+
+/** Hangi `Draft` alanlarının hangi sekmede gösterildiği (dirty rozeti için). */
+const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
+  appearance: ['fontSize', 'contrast', 'uiFont', 'clockFormat', 'showTimestamps', 'language'],
+  providers: ['secrets', 'ollamaUrl', 'baseUrlOverride', 'customs', 'activeEndpointId'],
+  models: ['currentModel', 'customModels', 'disabledModels'],
+  params: ['modelParams', 'fallbackModel', 'prices'],
+  chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],
+  mcp: ['mcps', 'mcpTimeoutMs'],
+  advanced: ['customAllowList', 'execTimeoutMs', 'agentMaxSteps', 'auditEnabled'],
+  about: [],
+};
+
+/**
+ * Taslak ile başlangıç durumu arasında fark olan sekmeleri döndürür.
+ *
+ * Tek geçişte tüm sekmeler için karşılaştırma yapılır; `dirty` göstergesi ve
+ * sekme başına nokta aynı sonuçtan beslenir.
+ */
+export function dirtyTabs(draft: Draft, initial: Draft): TabId[] {
+  const changed: TabId[] = [];
+  for (const id of Object.keys(TAB_FIELDS) as TabId[]) {
+    const fields = TAB_FIELDS[id];
+    if (fields.some((f) => JSON.stringify(draft[f]) !== JSON.stringify(initial[f]))) {
+      changed.push(id);
+    }
+  }
+  return changed;
+}
+
+/** Arama sonucu tıklanınca sekme içi alt panellerin geçmesi gereken olay. */
+export const SETTINGS_FOCUS_EVENT = 'macrocode:settings-focus';
+
+export interface SettingsFocusDetail {
+  tab: TabId;
+  id: string;
+}
+
+const LAST_TAB_KEY = 'macrocode.settings.lastTab';
+
+/** Son açık sekmeyi hatırla (geçersiz/eski değer → varsayılan). */
+export function loadLastTab(): TabId {
+  try {
+    if (typeof localStorage === 'undefined') return 'providers';
+    const raw = localStorage.getItem(LAST_TAB_KEY);
+    return TABS.some((tb) => tb.id === raw) ? (raw as TabId) : 'providers';
+  } catch {
+    return 'providers';
+  }
+}
+
+export function saveLastTab(id: TabId): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_TAB_KEY, id);
+  } catch {
+    // Depolama kapalıysa sekme hatırlama sessizce devre dışı kalır.
+  }
 }
 
 export type { CustomEndpoint };

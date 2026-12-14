@@ -64,6 +64,7 @@ export const tr = {
   'sidebar.searchPlaceholder': 'ara…',
   'sidebar.searchAria': 'Oturumlarda ara',
   'sidebar.empty': 'henüz oturum yok',
+  'sidebar.emptyScope': 'bu klasörde oturum yok',
   'sidebar.noMatch': 'eşleşme yok',
   'sidebar.deleteSession': 'oturumu sil',
   'sidebar.deleteSessionAria': '{name} oturumunu sil',
@@ -126,6 +127,12 @@ export const tr = {
   'sessionHistory.moveHereAria': '{name} oturumunu bu klasöre taşı',
   'sessionHistory.movedToast': 'Oturum bu klasöre taşındı',
   'sessionHistory.movedNoop': 'Oturum zaten bu klasörde',
+  'sessionHistory.openScope': 'klasörüyle aç',
+  'sessionHistory.openScopeAria': '{name} oturumunu kendi klasörüne geçerek aç',
+  'sessionHistory.openScopeUnavailable': 'Klasör değiştirme köprüsü yok — sohbet açılmadı',
+  'sessionHistory.openScopeFailed':
+    'Sohbetin klasörüne geçilemedi (klasör yok veya bir iş çalışıyor)',
+  'sessionHistory.openScopeToast': 'Sohbetin klasörüne geçildi',
 
   'scope.chip.title': 'Bu oturumlar {label} klasörüne bağlı',
   'scope.chip.general': 'genel',
@@ -340,22 +347,26 @@ export const tr = {
 
   /* ── Ayarlar modalı (kabuk) ── */
   'settings.title': 'Ayarlar',
-  'settings.searchTabs': 'Sekme ara',
+  'settings.searchTabs': 'Ayar ara',
+  'settings.searchEmpty': 'Eşleşen ayar yok',
   'settings.dirtyBadge': 'kaydedilmemiş',
   'settings.unsavedChanges': 'kaydedilmemiş değişiklikler',
   'settings.allSaved': 'tüm değişiklikler kaydedildi',
+  'settings.saving': 'Kaydediliyor…',
+  'settings.resetChanges': 'Değişiklikleri sıfırla',
   'settings.tab.providers': 'Sağlayıcılar',
   'settings.tab.models': 'Modeller',
   'settings.tab.params': 'Parametreler',
   'settings.tab.chat': 'Sohbet',
   'settings.tab.mcp': 'MCP',
-  'settings.tab.appearance': 'Görünüm & Dil',
+  'settings.tab.appearance': 'Genel',
+  'settings.tab.advanced': 'Gelişmiş',
   'settings.tab.about': 'Hakkında',
   'settings.discard.title': 'Kaydedilmemiş değişiklikler',
   'settings.discard.message':
     'Değişiklikler kaydedilmeden kapatılırsa kaybolur. Ne yapmak istersin?',
   'settings.discard.save': 'Kaydet ve kapat',
-  'settings.discard.discard': 'Değişiklikleri iptal et',
+  'settings.discard.discard': 'Kaydetmeden kapat',
 
   /* ── Ayarlar · Sağlayıcılar ── */
   'settings.providers.section': 'Sağlayıcılar',
@@ -923,6 +934,10 @@ export const tr = {
   'commands.imported': {
     one: '/// içe aktarıldı: {count} session',
     other: '/// içe aktarıldı: {count} session',
+  },
+  'commands.importedOtherScope': {
+    one: '! {count} sohbet başka klasörde açıldı — Oturum geçmişinden klasörüyle açabilirsin',
+    other: '! {count} sohbet başka klasörde açıldı — Oturum geçmişinden klasörüyle açabilirsin',
   },
   'commands.fileUnreadable': '✗ dosya okunamadı',
 
@@ -1512,8 +1527,8 @@ export const tr = {
   'context.tasks': 'Görevler',
   'context.tasksProgress': '{done}/{total} tamamlandı',
   'context.noTasks': 'Henüz görev yok. Agent plan/todo oluşturduğunda burada listelenir.',
-  'context.files': 'Agent’ın değiştirdiği dosyalar',
-  'context.noFiles': 'Agent henüz dosya değiştirmedi.',
+  'context.files': 'Oturumda değişen dosyalar',
+  'context.noFiles': 'Oturumda henüz değişen dosya yok.',
   'context.copyPath': 'Yolu kopyala',
   'context.times': '{times}× işlem',
   'context.toolFallback': 'araç',
@@ -1585,6 +1600,8 @@ export const tr = {
     '“{name}” ({provider}/{model}) araç çağrısını desteklemiyor; takım üyesi olamaz.',
   'team.writeNeedsAutoEdit':
     'Yazma yetkisi yalnızca onay modu “auto-edit” iken çalışır (şu anki mod: {mode}).',
+  'team.writeAutoReadNote':
+    'Onay modu “auto-read” (salt-okunur keşif) olduğu için bu ajan şimdilik yazmaz; “manual” veya “auto-edit” moduna geçince yazma izni etkinleşir (şu anki mod: {mode}).',
   'team.lockHeld': 'yazma kilidi',
   'team.lockWaiting': 'kilit bekliyor',
   'team.lockHint': 'Aynı dosyaya yazan ajanlar sıraya girer; farklı dosyalar paralel yazılabilir.',

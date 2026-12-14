@@ -485,7 +485,9 @@ export default function Terminal({
   // Boş oturum → karşılama ekranı.
   // Görev listesi artık sohbette çizilmez (sağ dock → Özet sekmesinde);
   // bu yüzden boşluk kararı yalnız satır ve onay kuyruğuna bakar.
-  const isEmpty = !!session && view.length === 0 && (pending ?? []).length === 0;
+  // Oturum hiç yoksa da karşılama gösterilir: kapsam geçişi sonrası "oturum
+  // yok" sistem satırı yerine temiz bir başlangıç ekranı görünür.
+  const isEmpty = (!session || view.length === 0) && (pending ?? []).length === 0;
 
   // ── Faz 3 — turn gruplama (saf motor) ──
   // Görünüm satırları konuşma turlarına bölünür; içerik/memo/arama bozulmaz.

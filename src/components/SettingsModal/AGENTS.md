@@ -1,3 +1,5 @@
-Ayarlar penceresinin sekmeleri (sağlayıcılar, modeller, görünüm, parametreler, MCP, hakkında) ve yardımcı modülleri.
+Ayarlar penceresinin sekmeleri (Genel, sağlayıcılar, modeller, parametreler, sohbet, MCP, gelişmiş, hakkında) ve yardımcı modülleri.
 
-Sekmeler `tabs.test.ts` ile test edilir. Yeni ayar eklerken `store/settings.ts`, ilgili i18n anahtarları ve testler birlikte güncellenmelidir; API anahtarları yalnızca keychain'de saklanır.
+Soldaki arama yalnızca sekme etiketini değil ayarları da arar (`search.ts` dizini); sonuç tıklanınca ilgili sekme açılır ve hedef alan vurgulanır. Sekme rayı klavye ile gezilir ve son açık sekme hatırlanır.
+
+Sekmeler `tabs.test.ts`, arama `search.test.ts` ile test edilir. Yeni ayar eklerken `store/settings.ts`, `types.ts` içindeki `TAB_FIELDS`, `search.ts` dizini, ilgili i18n anahtarları ve testler birlikte güncellenmelidir; API anahtarları yalnızca keychain'de saklanır.

@@ -1,6 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSessionArchived, useSessionStore } from '../store/session';
-import { useSessionSummaries, countOutside, type SessionSummary } from '../store/sessionSummaries';
+import {
+  useSessionSummaries,
+  countOutside,
+  selectSummariesInScope,
+  type SessionSummary,
+} from '../store/sessionSummaries';
 import { useSettingsStore, clampSidebarWidth } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { getModel } from '../lib/providers';
@@ -135,7 +140,21 @@ function Sidebar({
   // Arşivlenmiş oturumlar sidebar'da gösterilmez; Oturum geçmişinde durur.
   const activeSessions = useMemo(() => sessions.filter((s) => !isSessionArchived(s)), [sessions]);
 
-  /** Karar 1a: kapsam dışındaki sohbetler GİZLENMEZ, yalnız ipucu verilir. */
+  /**
+   * **Kapsam kararı (güncel):** Sidebar yalnız açık klasörün sohbetlerini
+   * listeler. Klasör değişince liste o klasörün sohbetlerine döner; başka
+   * klasörün oturumu gizlenir (silinmez — `db.saveSessionsToDb` tüm listeyi
+   * yazmaya devam eder) ve o klasöre geri dönüldüğünde yeniden görünür.
+   *
+   * Kaçış kapısı korunur: "N sohbet başka klasörde" ipucu → Oturum geçmişi
+   * (kapsam filtresi + "bu klasöre taşı" + klasörü değiştirerek açma).
+   */
+  const scopedSessions = useMemo(
+    () => selectSummariesInScope(activeSessions, wsRoot, activeId),
+    [activeSessions, wsRoot, activeId],
+  );
+
+  /** Karar 1a (korunur): kapsam dışındaki sohbetler yalnız ipucuyla bildirilir. */
   const outsideCount = useMemo(
     () => countOutside(activeSessions, wsRoot),
     [activeSessions, wsRoot],
@@ -186,20 +205,20 @@ function Sidebar({
       if (e.key !== 'F2' || e.defaultPrevented || editingId) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-      const active = activeSessions.find((s) => s.id === activeId);
+      const active = scopedSessions.find((s) => s.id === activeId);
       if (!active) return;
       e.preventDefault();
       startRename(active.id, active.name);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId, activeSessions, editingId, startRename]);
+  }, [activeId, scopedSessions, editingId, startRename]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr');
-    if (!q) return activeSessions;
-    return activeSessions.filter((s) => s.name.toLocaleLowerCase('tr').includes(q));
-  }, [activeSessions, query]);
+    if (!q) return scopedSessions;
+    return scopedSessions.filter((s) => s.name.toLocaleLowerCase('tr').includes(q));
+  }, [scopedSessions, query]);
 
   const groups = useMemo(() => groupSessions(filtered), [filtered]);
 
@@ -292,7 +311,11 @@ function Sidebar({
       <div className="side-list">
         {groups.length === 0 && (
           <div className="sidebar-empty">
-            {activeSessions.length === 0 ? t('sidebar.empty') : t('sidebar.noMatch')}
+            {scopedSessions.length === 0
+              ? wsRoot
+                ? t('sidebar.emptyScope')
+                : t('sidebar.empty')
+              : t('sidebar.noMatch')}
           </div>
         )}
         {groups.map((g) => (

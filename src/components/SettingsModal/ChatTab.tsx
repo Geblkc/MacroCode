@@ -6,7 +6,6 @@ import Switch from '../Switch';
 import ModelPicker from '../ModelPicker';
 import type { Draft } from './types';
 import { modelView } from './modelList';
-import { allowListIssues } from './types';
 
 interface Props {
   draft: Draft;
@@ -17,10 +16,10 @@ interface Props {
 
 /**
  * Sohbet davranışı: system prompt, özetleyici model, düşünme bloğu,
- * prompt önbelleği, shell allowlist ve denetim kaydı.
+ * prompt önbelleği.
  *
- * Görünüm ayarları (yazı boyutu, kontrast, saat) `AppearanceTab`'e taşındı —
- * önceden burada ve `LangTab`'da **iki kez** tanımlıydı.
+ * Görünüm ayarları `AppearanceTab`'e, araç/güvenlik ayarları (shell
+ * allowlist, timeout, denetim) `AdvancedTab`'e taşındı.
  */
 export default function ChatTab({ draft, patch, onOpenProviders }: Props) {
   const t = useT();
@@ -28,18 +27,13 @@ export default function ChatTab({ draft, patch, onOpenProviders }: Props) {
   const view = useMemo(() => modelView(draft), [draft]);
   const summarizerKnown =
     !draft.summarizerModel || view.all.some((m) => m.id === draft.summarizerModel);
-  // Geçersiz allowlist satırları motor tarafında yok sayılır — kullanıcıya bildir.
-  const badAllowLines = useMemo(
-    () => allowListIssues(draft.customAllowList),
-    [draft.customAllowList],
-  );
 
   return (
     <div>
-      <div className="sec">
+      <div className="sec" id="setting-behavior">
         <div className="sec-title">{t('settings.chat.behaviorSection')}</div>
 
-        <div className="field">
+        <div className="field" id="setting-systemPrompt">
           <label className="field-label">{t('settings.chat.systemPrompt')}</label>
           <textarea
             className="input input-area-lg"
@@ -80,7 +74,7 @@ export default function ChatTab({ draft, patch, onOpenProviders }: Props) {
           </select>
         </div>
 
-        <div className="field">
+        <div className="field" id="setting-summarizer">
           <label className="field-label">{t('settings.chat.summarizerModel')}</label>
           {/* Faz 7: native <select> yerine Titlebar ile aynı model dropdown'ı. */}
           <ModelPicker
@@ -98,10 +92,10 @@ export default function ChatTab({ draft, patch, onOpenProviders }: Props) {
         </div>
       </div>
 
-      <div className="sec">
+      <div className="sec" id="setting-answer">
         <div className="sec-title">{t('settings.chat.answerSection')}</div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-thinking">
           <Switch
             checked={draft.showThinking}
             onChange={(v) => patch({ showThinking: v })}
@@ -110,83 +104,13 @@ export default function ChatTab({ draft, patch, onOpenProviders }: Props) {
           <span>{t('settings.chat.thinkingBlockNote')}</span>
         </div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-cache">
           <Switch
             checked={draft.cachePrompts}
             onChange={(v) => patch({ cachePrompts: v })}
             label={t('settings.chat.cachePrompts')}
           />
           <span>{t('settings.chat.cachePromptsNote')}</span>
-        </div>
-      </div>
-
-      <div className="sec">
-        <div className="sec-title">{t('settings.chat.toolsSection')}</div>
-
-        <div className="field">
-          <label className="field-label">{t('settings.chat.allowList')}</label>
-          <textarea
-            className="input input-area-md"
-            value={draft.customAllowList.join('\n')}
-            spellCheck={false}
-            rows={2}
-            placeholder={'docker ps\nhtop'}
-            onChange={(e) => patch({ customAllowList: e.target.value.split('\n') })}
-          />
-          <span className="field-note">{t('settings.chat.allowListNote')}</span>
-          {badAllowLines.length > 0 ? (
-            <div className="form-err">
-              {t('settings.chat.allowListInvalid', {
-                count: badAllowLines.length,
-                lines: badAllowLines.slice(0, 3).join(', '),
-              })}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="field">
-          <label className="field-label">{t('settings.chat.execTimeout')}</label>
-          <input
-            className="input"
-            type="number"
-            min={1}
-            max={600}
-            step={1}
-            value={Math.round(draft.execTimeoutMs / 1000)}
-            onChange={(e) =>
-              patch({
-                execTimeoutMs: Math.max(1, Math.min(600, Number(e.target.value) || 300)) * 1000,
-              })
-            }
-          />
-          <span className="field-note">{t('settings.chat.execTimeoutNote')}</span>
-        </div>
-
-        <div className="field">
-          <label className="field-label">{t('settings.chat.agentMaxSteps')}</label>
-          <input
-            className="input"
-            type="number"
-            min={0}
-            max={200}
-            step={1}
-            value={draft.agentMaxSteps}
-            onChange={(e) =>
-              patch({
-                agentMaxSteps: Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0))),
-              })
-            }
-          />
-          <span className="field-note">{t('settings.chat.agentMaxStepsNote')}</span>
-        </div>
-
-        <div className="checkrow">
-          <Switch
-            checked={draft.auditEnabled}
-            onChange={(v) => patch({ auditEnabled: v })}
-            label={t('settings.chat.audit')}
-          />
-          <span>{t('settings.chat.auditNote')}</span>
         </div>
       </div>
     </div>

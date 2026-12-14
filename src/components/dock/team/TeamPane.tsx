@@ -216,12 +216,12 @@ export default function TeamPane({ onOpenSettings }: Props) {
   };
 
   const save = () => {
-    // Faz 2: yazma izni yalnızca `auto-edit` modunda çalışır — kaydetmeye izin
-    // verme, çünkü kullanıcı "kaydettim ama worker hata veriyor" durumu yaşar.
-    if (drafts.some((d) => d.write) && approvalMode !== 'auto-edit') {
-      setError(t('team.writeNeedsAutoEdit', { mode: approvalMode }));
-      return;
-    }
+    // Faz 2: yazma izni onay moduna bağlıdır ama kaydetmeyi ENGELLEMEZ.
+    // `manual` modda koordinatörün `delegate` çağrısı onay kartına düşer ve
+    // kullanıcının onayı worker'ın yazma izni sayılır; `auto-read` salt-okunur
+    // keşif modudur → worker orada salt-okunura düşer (hata vermez).
+    // Eskiden burada `auto-edit` dışındaki modlarda kayıt reddediliyordu;
+    // kullanıcı "kaydettim ama worker hata veriyor" durumuna düşüyordu.
     if (drafts.filter((d) => d.role === 'verifier').length > 1) {
       setError(t('team.oneVerifier'));
       return;
@@ -459,9 +459,9 @@ export default function TeamPane({ onOpenSettings }: Props) {
                           <span>{t('team.write')}</span>
                         </label>
                         <span className="team-muted">{t('team.writeHint')}</span>
-                        {draft.write && approvalMode !== 'auto-edit' ? (
-                          <span className="team-setup-error">
-                            {t('team.writeNeedsAutoEdit', { mode: approvalMode })}
+                        {draft.write && approvalMode === 'auto-read' ? (
+                          <span className="team-muted">
+                            {t('team.writeAutoReadNote', { mode: approvalMode })}
                           </span>
                         ) : null}
                       </div>

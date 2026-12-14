@@ -18,7 +18,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
   const t = useT();
   return (
     <div>
-      <div className="sec">
+      <div className="sec" id="setting-appearance-view">
         <div className="sec-title">{t('settings.appearance.viewSection')}</div>
 
         <div className="field">
@@ -39,7 +39,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
           </div>
         </div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-contrast">
           <Switch
             checked={draft.contrast === 'high'}
             onChange={(v) => patch({ contrast: v ? 'high' : 'normal' })}
@@ -48,7 +48,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
           <span>{t('settings.appearance.highContrastNote')}</span>
         </div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-uifont">
           <Switch
             checked={draft.uiFont === 'inter'}
             onChange={(v) => patch({ uiFont: v ? 'inter' : 'mono' })}
@@ -61,7 +61,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
           </span>
         </div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-clock">
           <Switch
             checked={draft.clockFormat === '12h'}
             onChange={(v) => patch({ clockFormat: v ? '12h' : '24h' })}
@@ -77,7 +77,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
           </span>
         </div>
 
-        <div className="checkrow">
+        <div className="checkrow" id="setting-timestamps">
           <Switch
             checked={draft.showTimestamps}
             onChange={(v) => patch({ showTimestamps: v })}
@@ -87,7 +87,7 @@ export default function AppearanceTab({ draft, patch }: Props) {
         </div>
       </div>
 
-      <div className="sec">
+      <div className="sec" id="setting-language">
         <div className="sec-title">{t('settings.appearance.langSection')}</div>
 
         <div className="field">

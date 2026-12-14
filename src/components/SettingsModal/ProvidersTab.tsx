@@ -196,7 +196,7 @@ export default function ProvidersTab(props: Props) {
   return (
     <div>
       {/* ── Bulut sağlayıcıları ── */}
-      <div className="sec">
+      <div className="sec" id="setting-cloud">
         <div className="sec-title">
           {t('settings.providers.cloudSection')}
           <button className="mini-btn" onClick={props.onTestAll} disabled={anyTesting}>
@@ -234,7 +234,7 @@ export default function ProvidersTab(props: Props) {
       </div>
 
       {/* ── Yerel sağlayıcı ── */}
-      <div className="sec">
+      <div className="sec" id="setting-local">
         <div className="sec-title">{t('settings.providers.localSection')}</div>
         <div className="field-note mb-2">{t('settings.providers.localNote')}</div>
         <div className="cards2">
@@ -322,7 +322,7 @@ export default function ProvidersTab(props: Props) {
       </div>
 
       {/* ── Özel taban URL ── */}
-      <div className="sec">
+      <div className="sec" id="setting-baseurl">
         <div className="sec-title">{t('settings.providers.customUrl')}</div>
         <div className="field-note mb-2">{t('settings.providers.customUrlSectionNote')}</div>
         {OVERRIDABLE.map((p) => {
@@ -365,7 +365,7 @@ export default function ProvidersTab(props: Props) {
       </div>
 
       {/* ── Özel uçlar ── */}
-      <div className="sec">
+      <div className="sec" id="setting-custom">
         <div className="sec-title">{t('settings.providers.customSection')}</div>
         <div className="field-note mb-2">{t('settings.providers.customNote')}</div>
         {activeEp ? (

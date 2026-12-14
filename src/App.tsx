@@ -39,7 +39,7 @@ import { migrateLegacyToolOutputs } from './lib/engine/toolOutput';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
-import { sameScope, scopeSwitchBlock } from './lib/workspaceScope';
+import { sameScope, scopeSwitchBlock, isInScope, scopeOfSession } from './lib/workspaceScope';
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
 import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
@@ -470,11 +470,11 @@ export default function App() {
    * UI rozetleri de buraya bağlanır (sessionId verilmezse aktif session).
    */
   const applyRoot = useCallback(
-    async (raw: string, sessionId: string) => {
+    async (raw: string, sessionId: string, opts: { silent?: boolean } = {}): Promise<boolean> => {
       const check = validateRootInput(raw);
       if (!check.ok) {
-        pushExtra(sessionId, { type: 'err', content: t(check.key) });
-        return;
+        if (!opts.silent) pushExtra(sessionId, { type: 'err', content: t(check.key) });
+        return false;
       }
       // Karar 3: çalışan iş veya bekleyen onay varken kapsam değiştirilmez.
       // Aynı klasörün yeniden uygulanması gerçek bir geçiş değildir → serbest.
@@ -487,18 +487,21 @@ export default function App() {
           0,
         );
         if (scopeSwitchBlock({ streaming, pendingApprovals })) {
-          pushExtra(sessionId, { type: 'warn', content: t('workspace.switchBlocked') });
-          return;
+          if (!opts.silent)
+            pushExtra(sessionId, { type: 'warn', content: t('workspace.switchBlocked') });
+          return false;
         }
       }
       // Varlık kontrolü: Rust jail list_dir üzerinden (olmayan / dosya → hata).
       const exists = await checkRootExists(check.root);
       if (!exists) {
-        pushExtra(sessionId, {
-          type: 'err',
-          content: t('commands.workspaceNotFound', { path: check.root }),
-        });
-        return;
+        if (!opts.silent) {
+          pushExtra(sessionId, {
+            type: 'err',
+            content: t('commands.workspaceNotFound', { path: check.root }),
+          });
+        }
+        return false;
       }
       // Kapsam geçişi: skill'ler ev dizinde (`~/.macrocode/skills`) yaşadığı için
       // registry burada temizlenmez — aynı küme tüm projelerde geçerlidir.
@@ -506,14 +509,48 @@ export default function App() {
       // Eski artifact'ler ilk fırsatta temp konumuna taşınır; geçişi bloklamaz.
       void migrateLegacyToolOutputs(check.root).catch(() => {});
       // Kapsam geçişi: o klasörün son aktif oturumuna dönülür (varsa).
-      // Oturum oluşturulmaz — kullanıcı isterse "Yeni oturum" açar.
-      useSessionStore.getState().activateScope(check.root);
-      pushExtra(sessionId, {
-        type: 'sys',
-        content: t('commands.workspaceSet', { label: check.label, path: check.root }),
-      });
+      // Oturum yoksa temiz bir oturum açılır — eski klasörün sohbeti ekranda
+      // kalmaz ("klasör değişince oturumlar temizlensin"), o klasöre ait
+      // geçmiş silinmez (DB tüm oturumları yazmaya devam eder).
+      useSessionStore.getState().ensureActiveForScope(check.root);
+      if (!opts.silent) {
+        // Bilgi satırı **yeni** aktif oturuma yazılır: eski klasörün oturumu
+        // artık gizli (sidebar kapsamı) — oraya yazılan satır görünmez olurdu.
+        const afterSwitch = useSessionStore.getState().activeSessionId ?? sessionId;
+        pushExtra(afterSwitch, {
+          type: 'sys',
+          content: t('commands.workspaceSet', { label: check.label, path: check.root }),
+        });
+      }
+      return true;
     },
     [t, pushExtra, pendingBySession],
+  );
+
+  /**
+   * Oturum geçmişinden kapsam dışı bir sohbeti **kendi klasörüne geçerek**
+   * açar (kaçış kapısı köprüsü).
+   *
+   * Klasör değişimi `applyRoot` üzerinden yapılır: doğrulama (yol biçimi +
+   * gerçekten var mı) ve karar 3 geçiş kilidi (streaming / bekleyen onay)
+   * aynı tek yoldan uygulanır. Sohbetin kapsamı boş (klasörsüz eski kayıt) ise
+   * geçiş gerekmez — yalnız açılır.
+   *
+   * `false` → geçiş yapılamadı (klasör yok, iş çalışıyor); panel uyarı gösterir.
+   */
+  const openSessionInScope = useCallback(
+    async (sessionId: string): Promise<boolean> => {
+      const target = useSessionStore.getState().sessions.find((s) => s.id === sessionId) ?? null;
+      if (!target) return false;
+      const scope = scopeOfSession(target);
+      if (!scope || isInScope(target, useWorkspaceStore.getState().root)) return true;
+      const ok = await applyRoot(scope, sessionId, { silent: true });
+      if (!ok) return false;
+      // Kapsam geçişi aktif oturumu değiştirmiş olabilir: hedefi yeniden aç.
+      useSessionStore.getState().setActiveSession(sessionId);
+      return true;
+    },
+    [applyRoot],
   );
 
   const runRootCommand = useCallback(
@@ -551,7 +588,13 @@ export default function App() {
       // (c) `off` → workspace kaldır (agent modu kapanır).
       if (arg === 'off') {
         ws.clearWorkspace();
-        pushExtra(sessionId, { type: 'sys', content: t('commands.workspaceCleared') });
+        // Kapsam terki de bir geçiştir: genel kovanın son oturumuna dön,
+        // yoksa temiz oturum aç (klasörün sohbeti ekranda kalmaz).
+        useSessionStore.getState().ensureActiveForScope('');
+        pushExtra(useSessionStore.getState().activeSessionId ?? sessionId, {
+          type: 'sys',
+          content: t('commands.workspaceCleared'),
+        });
         return;
       }
       // (d) `1..5` → son klasörlerden hızlı geçiş.
@@ -1648,6 +1691,15 @@ export default function App() {
       } catch {
         // DB okunamazsa localStorage degeri kullanilir.
       }
+      // Kapsam hizalaması (açılış): aktif oturum açık klasörün kapsamında
+      // değilse o klasörün son sohbetine dönülür; kapsam boşsa temiz oturum
+      // açılır. Böylece boot'ta hiçbir zaman gizli (başka klasörün) sohbeti
+      // chat gövdesinde görünmez. Oturum **silinmez** — DB'de kalır.
+      try {
+        useSessionStore.getState().ensureActiveForScope(useWorkspaceStore.getState().root);
+      } catch {
+        // Hizalama hatası boot'u durdurmaz; aşağıdaki "oturum yoksa aç" yedeği var.
+      }
       // Faz 9 P9.0: boot sonrası DB senkronizasyonu.
       // Yazma yalnızca *state değişince* tetiklendiği için (debounce persister),
       // DB boş/eskiyse localStorage'daki oturumlar bir state değişikliği olana
@@ -1896,16 +1948,30 @@ export default function App() {
         return s;
       });
       const lastImported = fresh[fresh.length - 1];
+      const scope = useWorkspaceStore.getState().root;
       useSessionStore.setState((s) => ({
         sessions: [...s.sessions, ...fresh],
-        // Arşivlenmiş yedek aktif oturum yapılmaz.
+        // Kapsam kararı: yalnız **açık klasörün** sohbeti aktif yapılır.
+        // Kapsam dışı/arşivli yedek otomatik açılmaz — aksi halde kullanıcı
+        // sidebar'da görünmeyen bir sohbette (gizli bağlamda) çalışmaya
+        // başlardı. Bu sohbetler Oturum geçmişinden klasörüyle açılabilir.
         activeSessionId:
-          lastImported && !isSessionArchived(lastImported) ? lastImported.id : s.activeSessionId,
+          lastImported && !isSessionArchived(lastImported) && isInScope(lastImported, scope)
+            ? lastImported.id
+            : s.activeSessionId,
       }));
       pushExtra(sessionId, {
         type: 'sys',
         content: t('commands.imported', { count: fresh.length }),
       });
+      // Kapsam dışına düşen yedek varsa dürüst bildirim (veri gizlenmez).
+      const outside = fresh.filter((s) => !isSessionArchived(s) && !isInScope(s, scope)).length;
+      if (outside > 0) {
+        pushExtra(useSessionStore.getState().activeSessionId ?? sessionId, {
+          type: 'warn',
+          content: t('commands.importedOtherScope', { count: outside }),
+        });
+      }
     },
     [pushExtra, t],
   );
@@ -1977,6 +2043,12 @@ export default function App() {
       }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
+      // Ctrl/Cmd+, → ayarlar (masaüstü uygulamalarının alışılmış kısayolu).
+      if (e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
       // Ctrl+C: metin seçiliyse kopyalamaya bırak; seçim yok ve akış
       // sürüyorsa iptal et (terminal davranışı — Faz 4).
       if (e.key.toLowerCase() === 'c' && !e.shiftKey) {
@@ -1988,8 +2060,12 @@ export default function App() {
       }
       if (e.key === 'Tab') {
         const { sessions, activeSessionId, setActiveSession } = useSessionStore.getState();
-        // Arşivdeki oturumlarda gezinme durmaz (sidebar'da da gösterilmezler).
-        const available = sessions.filter((s) => !isSessionArchived(s));
+        // Gezinme iki kapıdan geçer: arşivdeki oturumlar atlanır (sidebar'da da
+        // gösterilmez) ve **yalnız açık klasörün** sohbetleri dolaşılır — aksi
+        // halde klavye kullanıcısı, listede görünmeyen başka klasörün sohbetine
+        // "atlayarak" gizli bir bağlamda çalışmaya başlardı.
+        const scope = useWorkspaceStore.getState().root;
+        const available = sessions.filter((s) => !isSessionArchived(s) && isInScope(s, scope));
         if (available.length < 2) return;
         e.preventDefault();
         const idx = available.findIndex((s) => s.id === activeSessionId);
@@ -2233,6 +2309,7 @@ export default function App() {
           confirm={askConfirm}
           onRestoreSnapshot={turnRestoreSnapshot}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSessionInScope={openSessionInScope}
         />
       </div>
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

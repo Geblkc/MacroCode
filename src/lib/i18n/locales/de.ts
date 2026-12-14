@@ -62,6 +62,7 @@ export const de: Record<TranslationKey, Message> = {
   'sidebar.searchPlaceholder': 'suchen…',
   'sidebar.searchAria': 'Sitzungen durchsuchen',
   'sidebar.empty': 'noch keine Sitzung',
+  'sidebar.emptyScope': 'keine Sitzung in diesem Ordner',
   'sidebar.noMatch': 'keine Treffer',
   'sidebar.deleteSession': 'Sitzung löschen',
   'sidebar.deleteSessionAria': 'Sitzung {name} löschen',
@@ -128,6 +129,13 @@ export const de: Record<TranslationKey, Message> = {
   'sessionHistory.moveHereAria': 'Sitzung {name} in diesen Ordner verschieben',
   'sessionHistory.movedToast': 'Sitzung in diesen Ordner verschoben',
   'sessionHistory.movedNoop': 'Sitzung ist bereits in diesem Ordner',
+  'sessionHistory.openScope': 'mit ihrem Ordner öffnen',
+  'sessionHistory.openScopeAria': 'Sitzung {name} durch Wechsel in ihren Ordner öffnen',
+  'sessionHistory.openScopeUnavailable':
+    'Ordnerwechsel nicht verfügbar — Sitzung wurde nicht geöffnet',
+  'sessionHistory.openScopeFailed':
+    'Wechsel in den Sitzungsordner nicht möglich (Ordner fehlt oder ein Lauf ist aktiv)',
+  'sessionHistory.openScopeToast': 'In den Sitzungsordner gewechselt',
 
   'scope.chip.title': 'Diese Sitzungen gehören zum Ordner {label}',
   'scope.chip.general': 'allgemein',
@@ -339,22 +347,26 @@ export const de: Record<TranslationKey, Message> = {
 
   /* ── Einstellungen (Rahmen) ── */
   'settings.title': 'Einstellungen',
-  'settings.searchTabs': 'Tabs durchsuchen',
+  'settings.searchTabs': 'Einstellungen durchsuchen',
+  'settings.searchEmpty': 'Keine passenden Einstellungen',
   'settings.dirtyBadge': 'ungespeichert',
   'settings.unsavedChanges': 'ungespeicherte Änderungen',
   'settings.allSaved': 'alle Änderungen gespeichert',
+  'settings.saving': 'Wird gespeichert…',
+  'settings.resetChanges': 'Änderungen zurücksetzen',
   'settings.tab.providers': 'Anbieter',
   'settings.tab.models': 'Modelle',
   'settings.tab.params': 'Parameter',
   'settings.tab.chat': 'Chat',
   'settings.tab.mcp': 'MCP',
-  'settings.tab.appearance': 'Darstellung & Sprache',
+  'settings.tab.appearance': 'Allgemein',
+  'settings.tab.advanced': 'Erweitert',
   'settings.tab.about': 'Über',
   'settings.discard.title': 'Ungespeicherte Änderungen',
   'settings.discard.message':
     'Änderungen gehen verloren, wenn du ohne Speichern schließt. Was möchtest du tun?',
   'settings.discard.save': 'Speichern und schließen',
-  'settings.discard.discard': 'Änderungen verwerfen',
+  'settings.discard.discard': 'Ohne Speichern schließen',
 
   /* ── Einstellungen · Anbieter ── */
   'settings.providers.section': 'Anbieter',
@@ -946,6 +958,11 @@ export const de: Record<TranslationKey, Message> = {
   'commands.imported': {
     one: '/// importiert: {count} Sitzung',
     other: '/// importiert: {count} Sitzungen',
+  },
+  'commands.importedOtherScope': {
+    one: '! {count} Sitzung liegt in einem anderen Ordner — im Sitzungsverlauf mit ihrem Ordner öffnen',
+    other:
+      '! {count} Sitzungen liegen in einem anderen Ordner — im Sitzungsverlauf mit ihrem Ordner öffnen',
   },
   'commands.fileUnreadable': '✗ Datei konnte nicht gelesen werden',
 
@@ -1624,6 +1641,8 @@ export const de: Record<TranslationKey, Message> = {
     '„{name}“ ({provider}/{model}) unterstützt keine Tool-Aufrufe und kann kein Teammitglied sein.',
   'team.writeNeedsAutoEdit':
     'Worker-Schreibrechte greifen nur im Freigabemodus „auto-edit“ (aktueller Modus: {mode}).',
+  'team.writeAutoReadNote':
+    'Der Freigabemodus ist „auto-read“ (schreibgeschützte Erkundung), daher schreibt dieser Agent vorerst nicht; wechsle zu „manual“ oder „auto-edit“, um die Schreibrechte zu aktivieren (aktueller Modus: {mode}).',
   'team.lockHeld': 'Schreibsperre',
   'team.lockWaiting': 'Sperre wird erwartet',
   'team.lockHint':

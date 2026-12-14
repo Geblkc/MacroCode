@@ -8,11 +8,20 @@
  *
  * Faz 1 kapsamı: worker'lar varsayılan olarak **salt-okunur** (`plan`/`ask`).
  * Faz 2: `write: true` profiller `build` modunda çalışır; yazma çağrıları
- * çalışma alanı yazma kilidiyle sıraya girer (`writeLock.ts`). Yazma yalnızca
- * oturumun onay modu `auto-edit` iken açılır (worker onay isteyemez).
+ * çalışma alanı yazma kilidiyle sıraya girer (`writeLock.ts`).
+ *
+ * Yazma izninin onay moduyla ilişkisi (`workerWriteAllowed`):
+ * - `auto-edit` → açık (onaysız yazma; esas kullanım).
+ * - `manual` → açık. Koordinatörün `delegate` çağrısı bu modda **onay kartına**
+ *   düşer (`policy.ts` `delegate` dalı) ve kullanıcı görev listesini + hedef
+ *   dosyaları görüp onaylar. Yani kullanıcının onayı worker'ın yazma iznidir.
+ *   (Önceden burada sert bir ret vardı: kullanıcı "kaydettim ama worker hata
+ *   veriyor" durumuna düşüyordu.)
+ * - `auto-read` → **kapalı**. Bu mod açıkça "salt-okunur keşif" modudur, yazma
+ *   araçları orada zaten hiçbir ajanda çalışmaz (`policy.ts` B.7).
  */
 import type { AgentProfile, AgentMode, Provider, TeamSpec } from '../../types';
-import type { AgentEvent } from './types';
+import type { AgentEvent, ApprovalMode } from './types';
 import type { AgentHistoryItem } from './agent';
 import { PROVIDER_IDS } from '../providers';
 import { getModePrompt, getSubagentPrompt, stripModePrompt } from './agentModes';
@@ -194,8 +203,14 @@ export function buildWorkerSystemPrompt(
   baseSystemPrompt: string | undefined,
   /** A1 — `delegate` çağrısındaki dosya niyeti (yazma kapsamı notu). */
   files?: readonly string[],
+  /**
+   * Worker'ın bu koşuda gerçekten yazabildiği mi (onay modu `auto-read` ise
+   * `false`). Verilmezse profilin kendi modundan türetilir — eski çağıranlar
+   * bozulmaz.
+   */
+  writableOverride?: boolean,
 ): string {
-  const writable = profile.write === true && profile.mode === 'build';
+  const writable = writableOverride ?? (profile.write === true && profile.mode === 'build');
   return [
     stripModePrompt(baseSystemPrompt),
     writable ? getModePrompt('build') : getSubagentPrompt(),
@@ -288,6 +303,60 @@ export function workerToolsMode(profile: AgentProfile): AgentMode {
   // Verifier asla yazamaz — normalize atlanmış kayıtta bile build'e çıkmaz.
   if (profile.role === 'verifier') return profile.mode === 'build' ? 'ask' : profile.mode;
   return profile.write === true ? 'build' : profile.mode;
+}
+
+/**
+ * Bu profilin yazma yetkisi verilen onay modunda gerçekten çalışıp
+ * çalışamayacağı.
+ *
+ * `auto-read` salt-okunur keşif modudur: yazma hiçbir ajanda çalışmaz, bu
+ * yüzden yazabilen bir worker orada **sessizce** salt-okunura düşer
+ * (`workerToolsMode` yerine `ask` kullanılır). `manual` ve `auto-edit`
+ * modlarında yazma açıktır — `manual` modda koordinatörün `delegate`
+ * çağrısı onay kartına düşer ve kullanıcının onayı yazma izni sayılır
+ * (`policy.ts` `delegate` dalı).
+ */
+export function workerWriteAllowed(profile: AgentProfile, approvalMode: ApprovalMode): boolean {
+  if (profile.role === 'verifier') return false;
+  if (profile.write !== true) return false;
+  return approvalMode !== 'auto-read';
+}
+
+/**
+ * Worker'ın o anki onay moduna göre **etkin** çalışma modu.
+ *
+ * Yazma izni olmayan profiller kendi modlarında (`ask`/`plan`) kalır. Yazma
+ * izni verilmiş bir profil `auto-read` modunda `build` modalinde çalışırsa
+ * yazma araçları `policy` tarafından reddedilir; bunu modelin keşfetmesi
+ * yerine burada `ask`e indiriyoruz (prompt ile sunulan araç seti tutarlı
+ * olsun).
+ */
+export function workerEffectiveMode(profile: AgentProfile, approvalMode: ApprovalMode): AgentMode {
+  const mode = workerToolsMode(profile);
+  if (mode === 'build' && !workerWriteAllowed(profile, approvalMode)) return 'ask';
+  return mode;
+}
+
+/**
+ * Worker koşusuna verilecek **onay modu**.
+ *
+ * Worker onay isteyemez (üst run'ın tool çağrısı içinde koşar). Bu yüzden
+ * `manual` modda yazma araçları `policy` tarafından onaya düşer ve worker
+ * `needs-approval` ile hataya düşerdi — kullanıcının gördüğü "manuel modda
+ * ajan hatası" tam olarak buydu.
+ *
+ * Çözüm: `delegate` çağrısı **zaten** `manual` modda onay kartına düşer ve
+ * kart görev listesini + hedef dosyaları gösterir (`approvalDetail.ts`).
+ * Kullanıcı planı onayladığında worker'ın yazmaları da onaylanmış sayılır;
+ * koşu `auto-edit` ile başlar. Diğer modlar olduğu gibi geçer
+ * (`auto-read` zaten yazmaz, `auto-edit` onaysız yazar).
+ */
+export function workerApprovalMode(
+  profile: AgentProfile,
+  approvalMode: ApprovalMode,
+): ApprovalMode {
+  if (approvalMode === 'manual' && workerWriteAllowed(profile, approvalMode)) return 'auto-edit';
+  return approvalMode;
 }
 
 /**

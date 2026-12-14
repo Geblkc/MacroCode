@@ -144,7 +144,18 @@ export default function ModelDropdown({
 
   return (
     <>
-      <div className="dropdown-backdrop" onClick={onClose} />
+      <div
+        className="dropdown-backdrop"
+        onClick={(e) => {
+          // Panel bir <label> içinde render edilebilir (form alanları). Etiketin
+          // varsayılan davranışı tıklamayı tetikleyici butona iletip paneli
+          // yeniden açtığı için burada engellenir; aksi halde dışarı tıklama
+          // paneli kapatmaz.
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
+      />
       <div
         className={`model-dropdown${anchor === 'field' ? ' anchor-field' : ''}${
           anchor === 'composer' ? ' anchor-composer' : ''

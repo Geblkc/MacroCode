@@ -62,6 +62,7 @@ export const en: Record<TranslationKey, Message> = {
   'sidebar.searchPlaceholder': 'search…',
   'sidebar.searchAria': 'Search sessions',
   'sidebar.empty': 'no sessions yet',
+  'sidebar.emptyScope': 'no sessions in this folder',
   'sidebar.noMatch': 'no matches',
   'sidebar.deleteSession': 'delete session',
   'sidebar.deleteSessionAria': 'delete session {name}',
@@ -124,6 +125,12 @@ export const en: Record<TranslationKey, Message> = {
   'sessionHistory.moveHereAria': 'move session {name} to this folder',
   'sessionHistory.movedToast': 'Session moved to this folder',
   'sessionHistory.movedNoop': 'Session is already in this folder',
+  'sessionHistory.openScope': 'open with its folder',
+  'sessionHistory.openScopeAria': 'open session {name} by switching to its folder',
+  'sessionHistory.openScopeUnavailable': 'Folder switching bridge unavailable — session not opened',
+  'sessionHistory.openScopeFailed':
+    'Could not switch to the session folder (missing folder or a run is active)',
+  'sessionHistory.openScopeToast': 'Switched to the session folder',
 
   'scope.chip.title': 'These sessions belong to the {label} folder',
   'scope.chip.general': 'general',
@@ -332,22 +339,26 @@ export const en: Record<TranslationKey, Message> = {
 
   /* ── Settings shell ── */
   'settings.title': 'Settings',
-  'settings.searchTabs': 'Search tabs',
+  'settings.searchTabs': 'Search settings',
+  'settings.searchEmpty': 'No matching settings',
   'settings.dirtyBadge': 'unsaved',
   'settings.unsavedChanges': 'unsaved changes',
   'settings.allSaved': 'all changes saved',
+  'settings.saving': 'Saving…',
+  'settings.resetChanges': 'Reset changes',
   'settings.tab.providers': 'Providers',
   'settings.tab.models': 'Models',
   'settings.tab.params': 'Parameters',
   'settings.tab.chat': 'Chat',
   'settings.tab.mcp': 'MCP',
-  'settings.tab.appearance': 'Appearance & language',
+  'settings.tab.appearance': 'General',
+  'settings.tab.advanced': 'Advanced',
   'settings.tab.about': 'About',
   'settings.discard.title': 'Unsaved changes',
   'settings.discard.message':
     'Changes will be lost if you close without saving. What would you like to do?',
   'settings.discard.save': 'Save and close',
-  'settings.discard.discard': 'Discard changes',
+  'settings.discard.discard': 'Close without saving',
 
   /* ── Settings · Providers ── */
   'settings.providers.section': 'Providers',
@@ -924,6 +935,11 @@ export const en: Record<TranslationKey, Message> = {
   'commands.imported': {
     one: '/// imported: {count} session',
     other: '/// imported: {count} sessions',
+  },
+  'commands.importedOtherScope': {
+    one: '! {count} session landed in another folder — open it from session history with its folder',
+    other:
+      '! {count} sessions landed in another folder — open them from session history with their folder',
   },
   'commands.fileUnreadable': '✗ file could not be read',
 
@@ -1594,6 +1610,8 @@ export const en: Record<TranslationKey, Message> = {
     '“{name}” ({provider}/{model}) does not support tool calling, so it cannot be a teammate.',
   'team.writeNeedsAutoEdit':
     'Worker writes only run while the approval mode is “auto-edit” (current mode: {mode}).',
+  'team.writeAutoReadNote':
+    'The approval mode is “auto-read” (read-only discovery), so this agent will not write for now; switch to “manual” or “auto-edit” to enable its write permission (current mode: {mode}).',
   'team.lockHeld': 'write lock',
   'team.lockWaiting': 'lock waiting',
   'team.lockHint':

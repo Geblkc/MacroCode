@@ -178,6 +178,108 @@
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+.tab-btn-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sekme rayı: normal sekmeler tek bir flex kolonunda. */
+.side-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Değişikliği olan sekme işareti. */
+.tab-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--col-warn);
+  flex-shrink: 0;
+}
+
+/* ── Ayar arama sonuçları ── */
+
+.side-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.search-hit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.search-hit:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+.search-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.search-hit > svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+.search-hit-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-hit-tab {
+  flex-shrink: 0;
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+.side-empty {
+  padding: var(--sp-3) 9px;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+/* Aramadan gelen ayar alanı kısa süre vurgulanır. */
+@keyframes setting-hit-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-subtle);
+  }
+  30% {
+    box-shadow: 0 0 0 4px var(--accent-subtle);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.setting-hit {
+  animation: setting-hit-pulse 1.3s var(--ease-out);
+  border-radius: var(--r-sm);
+}
 
 .modal-content {
   flex: 1;
@@ -281,6 +383,16 @@
 }
 .modal-foot .sp {
   flex: 1;
+}
+.modal-foot .hint-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 46ch;
+}
+.modal-close:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ── Bölümler ── */

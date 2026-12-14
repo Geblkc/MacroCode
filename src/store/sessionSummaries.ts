@@ -97,6 +97,33 @@ export function selectSessionSummaries(sessions: Session[], scope?: string): Ses
 }
 
 /**
+ * Özet listesini kapsama göre süzer (SAF, sıra korunur).
+ *
+ * Sidebar artık **yalnız açık klasörün** sohbetlerini listeler; başka
+ * klasörün sohbeti o alana sızmaz. `SessionSummary.workspace` zaten kanonik
+ * kapsamı taşıdığı için tam `Session` nesnesine abone olmak gerekmez.
+ *
+ * Arşiv süzmesi **çağıranın** işidir (Sidebar önce arşivi atar): bu yardımcı
+ * yalnız kapsam karşılaştırması yapar.
+ *
+ * `pinnedId` — **aktif oturum sabitlemesi**: kullanıcı Oturum geçmişinden
+ * kapsam dışı bir sohbeti açtığında (ör. klasörsüz eski kayıt) o sohbet
+ * Sidebar'da görünmeye devam eder; aksi halde chat gövdesinde açık ama listede
+ * olmayan bir sohbet kalırdı ("neredeyim?" hissi). Kapsam geçişi aktif oturumu
+ * zaten kapsama taşıdığı için bu istisna normal akışta devreye girmez.
+ */
+export function selectSummariesInScope(
+  summaries: readonly SessionSummary[],
+  scope: string,
+  pinnedId?: string | null,
+): SessionSummary[] {
+  const key = scopeKey(scope);
+  return summaries.filter(
+    (s) => scopeKey(s.workspace) === key || (!!pinnedId && s.id === pinnedId),
+  );
+}
+
+/**
  * Kapsam dışında kalan (arşivsiz) oturum sayısı — Sidebar ipucu için.
  *
  * Özetlerden hesaplanır: Sidebar zaten özete abone, ek bir store aboneliği

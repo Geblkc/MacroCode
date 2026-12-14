@@ -117,7 +117,7 @@ export default function AboutTab() {
 
   return (
     <div>
-      <div className="sec">
+      <div className="sec" id="setting-about">
         <div className="about-row">
           <img className="about-logo" src="/macrocode-logo.svg" alt="" aria-hidden="true" />
           <div>
@@ -174,7 +174,7 @@ export default function AboutTab() {
         </div>
       </div>
 
-      <div className="sec">
+      <div className="sec" id="setting-update">
         <div className="sec-title">{t('update.title')}</div>
         <div className="row mb-2">
           <span className="info-key">{t('update.currentVersion')}</span>

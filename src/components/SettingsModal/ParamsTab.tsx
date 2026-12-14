@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PROVIDER_DEFS, PROVIDER_IDS, getCapabilitiesForModel } from '../../lib/providers';
 import { useT } from '../../lib/i18n';
 import Segmented from '../Segmented';
 import type { ModelParams } from '../../types';
-import type { Draft } from './types';
+import type { Draft, SettingsFocusDetail } from './types';
+import { SETTINGS_FOCUS_EVENT } from './types';
 import { filterModels, modelView } from './modelList';
 
 interface Props {
@@ -23,6 +24,17 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
   const [priceQuery, setPriceQuery] = useState('');
   const [priceProvider, setPriceProvider] = useState('');
   const [priceLimit, setPriceLimit] = useState(60);
+
+  // Arama sonucu bu sekmedeki bir alana gidiyorsa doğru alt sekmeyi aç.
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      const d = (e as CustomEvent<SettingsFocusDetail>).detail;
+      if (!d || d.tab !== 'params') return;
+      setSub(d.id === 'params.prices' ? 'prices' : 'model');
+    };
+    window.addEventListener(SETTINGS_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(SETTINGS_FOCUS_EVENT, onFocus);
+  }, []);
 
   const view = modelView(draft);
   const priceRows = filterModels(view.visible, priceQuery, priceProvider);
@@ -78,7 +90,7 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
       />
 
       <div hidden={sub !== 'model'}>
-        <div className="sec">
+        <div className="sec" id="setting-params-model">
           <div className="sec-title">{t('settings.params.modelSection')}</div>
           <div className="field-note mb-2">
             {t('settings.params.paramsNote', { model: draft.currentModel || '—' })}
@@ -153,7 +165,7 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
           </span>
         </div>
 
-        <div className="sec">
+        <div className="sec" id="setting-fallback">
           <div className="sec-title">{t('settings.params.fallback')}</div>
           <div className="field-note mb-2">{t('settings.params.fallbackNote')}</div>
           <label className="field">
@@ -185,7 +197,7 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
       </div>
 
       <div hidden={sub !== 'prices'}>
-        <div className="sec">
+        <div className="sec" id="setting-prices">
           <div className="sec-title">{t('settings.params.priceSection')}</div>
           <div className="field-note mb-2">{t('settings.params.priceNote')}</div>
 

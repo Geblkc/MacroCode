@@ -509,6 +509,82 @@ describe('Workspace kapsamı — oturum damgası ve aktif seçim', () => {
   });
 });
 
+describe('Kapsam geçişi — ensureActiveForScope (klasör değişince oturumlar tazelenir)', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+    useWorkspaceStore.setState({
+      root: '',
+      label: '',
+      approvalMode: 'manual',
+      recent: [],
+      activeByScope: {},
+      approvalModeByScope: {},
+    });
+  });
+
+  it('kapsam boşken TEMİZ bir oturum açar ve onu damgalar', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const before = useSessionStore.getState().sessions.length;
+    const id = useSessionStore.getState().ensureActiveForScope('/p/b');
+    const st = useSessionStore.getState();
+    expect(st.activeSessionId).toBe(id);
+    expect(st.sessions).toHaveLength(before + 1);
+    expect(st.sessions.find((s) => s.id === id)?.workspace).toBe('/p/b');
+    expect(st.sessions.find((s) => s.id === id)?.messages).toEqual([]);
+  });
+
+  it('kapsamın hatırlanan oturumuna döner (klasöre geri dönüş)', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const a = useSessionStore.getState().createSession();
+    // Başka klasöre geç: yeni kapsam boş → yeni oturum açılır.
+    useWorkspaceStore.getState().setWorkspace('/p/b', 'b');
+    const bSessionId = useSessionStore.getState().ensureActiveForScope('/p/b');
+    expect(useSessionStore.getState().activeSessionId).toBe(bSessionId);
+    // A klasörüne dön → A'nın son oturumu geri gelir, YENİ oturum açılmaz.
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const countBefore = useSessionStore.getState().sessions.length;
+    const back = useSessionStore.getState().ensureActiveForScope('/p/a');
+    expect(back).toBe(a.id);
+    expect(useSessionStore.getState().sessions).toHaveLength(countBefore);
+  });
+
+  it('aktif oturum zaten kapsamdaysa dokunmaz (referans korunur)', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const a = useSessionStore.getState().createSession();
+    const before = useSessionStore.getState().sessions;
+    const id = useSessionStore.getState().ensureActiveForScope('/p/a/');
+    expect(id).toBe(a.id);
+    expect(useSessionStore.getState().sessions).toBe(before);
+  });
+
+  it('arşivlenmiş hatırlanan kayıt geri getirilmez; yeni oturum açılır', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const a = useSessionStore.getState().createSession();
+    useSessionStore.getState().deleteSession(a.id);
+    const id = useSessionStore.getState().ensureActiveForScope('/p/a');
+    expect(id).not.toBe(a.id);
+    expect(useSessionStore.getState().sessions.find((s) => s.id === id)?.workspace).toBe('/p/a');
+  });
+
+  it('argümansız çağrı açık klasörün kapsamını kullanır', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const a = useSessionStore.getState().createSession();
+    useWorkspaceStore.getState().clearWorkspace();
+    const general = useSessionStore.getState().ensureActiveForScope();
+    expect(useSessionStore.getState().sessions.find((s) => s.id === general)?.workspace).toBe('');
+    // Klasöre dönüş: A oturumu geri gelir.
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    expect(useSessionStore.getState().ensureActiveForScope()).toBe(a.id);
+  });
+
+  it('createSession verilen kapsamı damgalar (açık kökten bağımsız)', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const s = useSessionStore.getState().createSession('/p/z/');
+    expect(s.workspace).toBe('/p/z');
+    expect(useSessionStore.getState().activeSessionId).toBe(s.id);
+  });
+});
+
 describe('Faz 1 — takım tanımı ve ajan etiketleri', () => {
   beforeEach(() => {
     useSessionStore.setState({ sessions: [], activeSessionId: null });

@@ -53,7 +53,27 @@ function previewOf(session: Session): string {
   return first ? first.content.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
 }
 
-export default function SessionHistoryPanel() {
+/**
+ * Kapsam süzgeci — "diğerleri" seçilince başka klasörlerin sohbetleri görünür
+ * ve buradan elle taşınabilir ya da klasörü değiştirilerek açılabilir.
+ */
+function inScopeOf(session: Session, wsRoot: string): boolean {
+  return scopeKey(scopeOfSession(session)) === scopeKey(wsRoot);
+}
+
+interface Props {
+  /**
+   * Kapsam dışı bir sohbeti **kendi klasörüne geçerek** açar (App köprüsü).
+   *
+   * Kapsam kararı gereği Sidebar yalnız açık klasörün sohbetlerini gösterir;
+   * bu köprü "gizlenen sohbet kaybolmasın" kaçış kapısını tamamlar: kullanıcı
+   * geçmişten bir sohbeti seçtiğinde uygulama o sohbetin klasörüne geçer.
+   * `false` dönerse (klasör yok / çalışan iş var) panel uyarı gösterir.
+   */
+  onOpenSessionInScope?: (sessionId: string) => Promise<boolean>;
+}
+
+export default function SessionHistoryPanel({ onOpenSessionInScope }: Props = {}) {
   const t = useT();
   const sessions = useSessionStore((s) => s.sessions);
   const activeId = useSessionStore((s) => s.activeSessionId);
@@ -96,11 +116,39 @@ export default function SessionHistoryPanel() {
   const pendingPurge = sessions.find((s) => s.id === pendingPurgeId) ?? null;
 
   const doRestore = (session: Session) => {
+    // Kapsam dışı sohbet: önce o sohbetin klasörüne geçilir, sonra açılır.
+    // Aksi halde sohbet açılır ama çalıştırma kapıları (Adım 7) reddederdi.
+    if (!inScopeOf(session, wsRoot)) {
+      void openInScope(session);
+      return;
+    }
     const store = useSessionStore.getState();
     if (isSessionArchived(session)) store.restoreSession(session.id);
     else store.setActiveSession(session.id);
     showToast(t('sessionHistory.restoreToast'), 'ok');
     // Panel açık kalır: kullanıcı listede gezinmeye devam edebilir.
+  };
+
+  /**
+   * Kapsam dışı sohbeti kendi klasörüne geçerek açar (**kaçış kapısı**).
+   *
+   * Klasör artık yoksa veya çalışan bir iş varsa geçiş yapılmaz; kullanıcıya
+   * sebep söylenir ve "bu klasöre taşı" aksiyonu önerilir (veri gizlenmez).
+   */
+  const openInScope = async (session: Session) => {
+    if (!onOpenSessionInScope) {
+      showToast(t('sessionHistory.openScopeUnavailable'), 'info');
+      return;
+    }
+    const ok = await onOpenSessionInScope(session.id);
+    if (!ok) {
+      showToast(t('sessionHistory.openScopeFailed'), 'err');
+      return;
+    }
+    const store = useSessionStore.getState();
+    if (isSessionArchived(session)) store.restoreSession(session.id);
+    else store.setActiveSession(session.id);
+    showToast(t('sessionHistory.openScopeToast'), 'ok');
   };
 
   const doPurge = () => {
@@ -230,15 +278,26 @@ export default function SessionHistoryPanel() {
                 </div>
                 <div className="history-actions">
                   {!inScope ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => doMove(s)}
-                      title={t('sessionHistory.moveHereAria', { name: s.name })}
-                      aria-label={t('sessionHistory.moveHereAria', { name: s.name })}
-                    >
-                      <Icon name="folder" size="sm" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void openInScope(s)}
+                        title={t('sessionHistory.openScopeAria', { name: s.name })}
+                        aria-label={t('sessionHistory.openScopeAria', { name: s.name })}
+                      >
+                        <Icon name="chevron-right" size="sm" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => doMove(s)}
+                        title={t('sessionHistory.moveHereAria', { name: s.name })}
+                        aria-label={t('sessionHistory.moveHereAria', { name: s.name })}
+                      >
+                        <Icon name="folder" size="sm" />
+                      </button>
+                    </>
                   ) : null}
                   <button
                     type="button"

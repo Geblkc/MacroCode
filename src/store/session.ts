@@ -8,7 +8,13 @@ import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
 import { createDeferredSessionStorage } from './sessionPersist';
 import { normalizeAgentMode } from '../lib/engine/agentModes';
-import { normalizeScope, pickActiveForScope, scopeOfSession } from '../lib/workspaceScope';
+import {
+  normalizeScope,
+  pickActiveForScope,
+  sameScope,
+  scopeKey,
+  scopeOfSession,
+} from '../lib/workspaceScope';
 import { useWorkspaceStore } from './workspace';
 
 export function createId(): string {
@@ -85,7 +91,15 @@ interface SessionStore {
    */
   usageRevision: number;
 
-  createSession: () => Session;
+  /**
+   * Yeni oturum açar ve aktif yapar.
+   *
+   * `scope` verilmezse **açık klasörün** kapsamı damgalanır (mevcut davranış).
+   * Verilirse o kapsam damgalanır — kapsam geçişinin hemen ardından oturum
+   * açan yollar (`ensureActiveForScope`) yarış durumunda bile doğru klasöre
+   * damga vurur.
+   */
+  createSession: (scope?: string) => Session;
   /** Oturumu arşive taşır (kalıcı silmez; geçmişten geri yüklenebilir). */
   deleteSession: (id: string) => void;
   /** Arşivdeki oturumu geri getirir ve aktif oturum yapar. */
@@ -103,6 +117,23 @@ interface SessionStore {
    * oluşturmaz** (klasör değiştirmek sohbet açmamalı).
    */
   activateScope: (scope?: string) => string | null;
+  /**
+   * Kapsam geçişinin **tek yazma yolu**: aktif oturumu kapsamla uyumlu hale
+   * getirir.
+   *
+   * Sıra:
+   *  1. Aktif oturum zaten bu kapsamda ve arşivsiz → hiçbir şey yapılmaz
+   *     (durum referansı korunur, gereksiz render yok).
+   *  2. Kapsamın hatırlanan / en yeni oturumu varsa → aktif yapılır
+   *     ("geri dönünce görünsün").
+   *  3. Kapsamda hiç sohbet yoksa → **yeni, BOŞ oturum** açılır
+   *     ("klasör değişince oturumlar temizlensin"): eski klasörün sohbeti
+   *     ekranda kalmaz, o klasöre ait geçmiş DB'de korunur.
+   *
+   * Oturum oluşturma kararı burada verilir çünkü `activateScope` saf kalmalı
+   * (mevcut testler ve `/root` bilgi akışı ona bağlı).
+   */
+  ensureActiveForScope: (scope?: string) => string;
   /**
    * Oturumu başka bir workspace kapsamına taşır (karar 1a: **elle** taşıma).
    *
@@ -216,12 +247,14 @@ export const useSessionStore = create<SessionStore>()(
       streamingSessions: {},
       usageRevision: 0,
 
-      createSession: () => {
+      createSession: (scopeInput) => {
         const settings = useSettingsStore.getState();
         // Workspace damgası: sohbet, açıldığı anda hangi klasördeyse ona bağlanır.
         // Kök yoksa `''` (genel kova) — alan yine de **yazılır** (yeni oturumun
         // kapsamı bellidir; sonradan `/root` verilirse kullanıcı geçmişten taşır).
-        const scope = normalizeScope(useWorkspaceStore.getState().root);
+        // Çağıran açıkça kapsam verdiyse o kazanır (klasör geçişinin hemen
+        // ardından açılan oturum yanlış klasöre damgalanmasın).
+        const scope = normalizeScope(scopeInput ?? useWorkspaceStore.getState().root);
         const session: Session = {
           id: uid(),
           name: defaultName(),
@@ -349,6 +382,26 @@ export const useSessionStore = create<SessionStore>()(
         if (next && next !== s.activeSessionId) set({ activeSessionId: next });
         // Kapsamda sohbet yoksa `null`: oturum OLUŞTURULMAZ (App karar verir).
         return next;
+      },
+
+      ensureActiveForScope: (scopeInput) => {
+        const ws = useWorkspaceStore.getState();
+        const scope = normalizeScope(scopeInput ?? ws.root);
+        const s = get();
+        // 1) Aktif oturum zaten bu kapsamda ve arşivsiz → dokunma.
+        const active = s.sessions.find((sess) => sess.id === s.activeSessionId);
+        if (active && !isSessionArchived(active) && sameScope(scopeOfSession(active), scope)) {
+          return active.id;
+        }
+        // 2) Kapsamın hatırlanan / en yeni oturumu.
+        const remembered = ws.activeByScope[scopeKey(scope)] ?? null;
+        const next = pickActiveForScope(s.sessions, scope, remembered);
+        if (next) {
+          if (next !== s.activeSessionId) set({ activeSessionId: next });
+          return next;
+        }
+        // 3) Kapsam boş → temiz bir oturum aç (eski klasörün sohbeti ekranda kalmasın).
+        return get().createSession(scope).id;
       },
 
       addMessage: (sessionId, message) =>

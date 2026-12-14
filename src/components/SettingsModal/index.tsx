@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -32,8 +33,10 @@ import ModelsTab from './ModelsTab';
 import ParamsTab from './ParamsTab';
 import ChatTab from './ChatTab';
 import McpTab from './McpTab';
+import AdvancedTab from './AdvancedTab';
 import AppearanceTab from './AppearanceTab';
 import AboutTab from './AboutTab';
+import { searchSettings, type SettingEntry } from './search';
 import { Icon } from '../icons';
 import type {
   CustomDraft,
@@ -45,13 +48,18 @@ import type {
   TestConn,
 } from './types';
 import {
+  SETTINGS_FOCUS_EVENT,
   TABS,
+  dirtyTabs,
   emptySecret,
+  loadLastTab,
   maskLast4,
   mergeVisited,
   nextTabIndex,
   parseEnvText,
+  saveLastTab,
   serializeEnv,
+  type SettingsFocusDetail,
 } from './types';
 import ConfirmDialog from '../ConfirmDialog';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -129,8 +137,9 @@ function blankDraft(): Draft {
 
 export default function SettingsModal({ open, onClose }: Props) {
   const t = useT();
-  const [tab, setTab] = useState<TabId>('providers');
+  const [tab, setTab] = useState<TabId>(loadLastTab);
   const [tabQuery, setTabQuery] = useState('');
+  const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [initial, setInitial] = useState<Draft>(blankDraft);
   const [show, setShow] = useState<Record<string, boolean>>({});
@@ -149,7 +158,7 @@ export default function SettingsModal({ open, onClose }: Props) {
    * Ziyaret edilmiş sekmeler. Sekmeler bir kez mount olup gizlenir — arama
    * metni, süzgeç ve keşif sonuçları sekme değiştirince kaybolmaz.
    */
-  const [visited, setVisited] = useState<TabId[]>(['providers']);
+  const [visited, setVisited] = useState<TabId[]>([tab]);
   const modalRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const onTrapKeyDown = useFocusTrap(modalRef, open);
@@ -252,6 +261,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     setMcpFound({});
     setFormError(null);
     setConfirmClose(false);
+    setSaving(false);
     void (async () => {
       // Tauri'de ipucu keystore'dan (`key_hint` tam değeri dönmez);
       // tarayıcı-dev'de bellekten maskelenir.
@@ -300,12 +310,41 @@ export default function SettingsModal({ open, onClose }: Props) {
     contentRef.current?.scrollTo({ top: 0 });
   }, [open, tab]);
 
+  // Görünüm ayarları için canlı önizleme: taslak değiştikçe CSS değişkenleri
+  // anında uygulanır; kapatma/iptalde store'daki kayıtlı değerlere dönülür.
+  useEffect(() => {
+    if (!open) return;
+    const root = document.documentElement;
+    return () => {
+      const s = useSettingsStore.getState();
+      root.style.setProperty('--font-size', `${s.fontSize}px`);
+      root.setAttribute('data-contrast', s.contrast);
+      root.setAttribute('data-uifont', s.uiFont);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const root = document.documentElement;
+    root.style.setProperty('--font-size', `${draft.fontSize}px`);
+    root.setAttribute('data-contrast', draft.contrast);
+    root.setAttribute('data-uifont', draft.uiFont);
+  }, [open, draft.fontSize, draft.contrast, draft.uiFont]);
+
+  const changedTabs = useMemo(() => dirtyTabs(draft, initial), [draft, initial]);
+  const searchHits = useMemo(
+    () => (tabQuery.trim() ? searchSettings(tabQuery, t) : []),
+    [tabQuery, t],
+  );
+
   if (!open) return null;
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const changedSet = new Set(changedTabs);
+  const dirty = changedTabs.length > 0;
 
   /** Kaydedilmemiş değişiklik varsa onay ister, yoksa doğrudan kapatır. */
   const requestClose = () => {
+    if (saving) return;
     if (dirty) setConfirmClose(true);
     else onClose();
   };
@@ -314,7 +353,40 @@ export default function SettingsModal({ open, onClose }: Props) {
   const selectTab = (id: TabId) => {
     setTab(id);
     setVisited((v) => mergeVisited(v, id));
+    saveLastTab(id);
   };
+
+  /** Footer için sekme etiketi. */
+  const tabLabel = (id: TabId) => {
+    const tb = TABS.find((x) => x.id === id);
+    return tb ? t(tb.labelKey) : id;
+  };
+
+  /** Arama sonucuna tıkla: sekmeye geç, kaydır ve alanı kısa süre vurgula. */
+  const goToResult = (hit: SettingEntry) => {
+    selectTab(hit.tab);
+    setTabQuery('');
+    window.requestAnimationFrame(() => {
+      // Alt sekmeli paneller (Modeller, Parametreler) hedefi görünür yapsın.
+      const detail: SettingsFocusDetail = { tab: hit.tab, id: hit.id };
+      window.dispatchEvent(new CustomEvent<SettingsFocusDetail>(SETTINGS_FOCUS_EVENT, { detail }));
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(hit.anchor);
+        if (!el) return;
+        el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        el.classList.add('setting-hit');
+        window.setTimeout(() => el.classList.remove('setting-hit'), 1400);
+      });
+    });
+  };
+
+  /** Taslaktaki tüm değişiklikleri geri alır (canlı önizleme de eski haline döner). */
+  const resetChanges = () => {
+    setDraft(JSON.parse(JSON.stringify(initial)) as Draft);
+    setFormError(null);
+  };
+
+  const searching = tabQuery.trim().length > 0;
 
   /** Arama süzgeci sekmeleri gizliyorsa aktif sekme her zaman görünür kalır. */
   const visibleTabs = TABS.filter((tb) => {
@@ -623,7 +695,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     st.setModelsDevCatalog(st.modelsDevCatalog);
   };
 
-  const save = async () => {
+  const persistDraft = async () => {
     // MCP doğrulama (id'ler keystore kuralına uymalı: mcp_<slug>).
     const keptMcps = draft.mcps.filter((c) => !c.removed);
     const usedMcpIds = new Set<string>();
@@ -909,6 +981,20 @@ export default function SettingsModal({ open, onClose }: Props) {
     onClose();
   };
 
+  /**
+   * Kaydetme sarmalayıcısı — çift tıklamayı engeller, buton metnini
+   * "Kaydediliyor…" durumuna geçirir. Hata durumunda modal açık kalır.
+   */
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await persistDraft();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="modal-overlay" onClick={requestClose}>
       <div
@@ -942,6 +1028,7 @@ export default function SettingsModal({ open, onClose }: Props) {
             <button
               className="modal-close"
               onClick={requestClose}
+              disabled={saving}
               aria-label={t('common.close')}
               title={t('common.close')}
             >
@@ -950,35 +1037,70 @@ export default function SettingsModal({ open, onClose }: Props) {
           </div>
         </div>
         <div className="modal-body">
-          <div className="modal-tabs" role="tablist" aria-label={t('settings.title')}>
+          <div className="modal-tabs">
             <div className="side-search">
               <Icon name="search" size="sm" />
               <input
                 value={tabQuery}
                 onChange={(e) => setTabQuery(e.target.value)}
-                placeholder={t('common.search')}
+                placeholder={t('settings.searchTabs')}
                 aria-label={t('settings.searchTabs')}
                 spellCheck={false}
                 autoComplete="off"
               />
             </div>
-            {visibleTabs.map((tb) => (
-              <button
-                key={tb.id}
-                id={`settings-tab-${tb.id}`}
-                role="tab"
-                aria-controls={`settings-panel-${tb.id}`}
-                aria-selected={tab === tb.id}
-                tabIndex={tab === tb.id ? 0 : -1}
-                data-autofocus={tab === tb.id ? '' : undefined}
-                className={`tab-btn${tab === tb.id ? ' active' : ''}`}
-                onClick={() => selectTab(tb.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, tb.id)}
-              >
-                <Icon name={tb.icon} size="sm" />
-                {t(tb.labelKey)}
-              </button>
-            ))}
+            {searching ? (
+              <div className="side-results" aria-live="polite">
+                {searchHits.length === 0 ? (
+                  <div className="side-empty">{t('settings.searchEmpty')}</div>
+                ) : (
+                  searchHits.map((hit) => {
+                    const tabDef = TABS.find((tb) => tb.id === hit.tab);
+                    return (
+                      <button
+                        key={hit.id}
+                        className="search-hit"
+                        onClick={() => goToResult(hit)}
+                        title={tabDef ? t(tabDef.labelKey) : undefined}
+                      >
+                        <Icon name={tabDef?.icon ?? 'search'} size="sm" />
+                        <span className="search-hit-label">{t(hit.labelKey)}</span>
+                        <span className="search-hit-tab">
+                          {tabDef ? t(tabDef.labelKey) : hit.tab}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              <div className="side-tabs" role="tablist" aria-label={t('settings.title')}>
+                {visibleTabs.map((tb) => (
+                  <button
+                    key={tb.id}
+                    id={`settings-tab-${tb.id}`}
+                    role="tab"
+                    aria-controls={`settings-panel-${tb.id}`}
+                    aria-selected={tab === tb.id}
+                    tabIndex={tab === tb.id ? 0 : -1}
+                    data-autofocus={tab === tb.id ? '' : undefined}
+                    className={`tab-btn${tab === tb.id ? ' active' : ''}`}
+                    onClick={() => selectTab(tb.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, tb.id)}
+                  >
+                    <Icon name={tb.icon} size="sm" />
+                    <span className="tab-btn-label">{t(tb.labelKey)}</span>
+                    {tb.id !== 'about' && changedSet.has(tb.id) ? (
+                      <span
+                        className="tab-dirty"
+                        title={t('settings.unsavedChanges')}
+                        aria-label={t('settings.unsavedChanges')}
+                      />
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="modal-content" ref={contentRef}>
             {visited.includes('providers') && (
@@ -1069,6 +1191,11 @@ export default function SettingsModal({ open, onClose }: Props) {
                 />
               </TabPanel>
             )}
+            {visited.includes('advanced') && (
+              <TabPanel id="advanced" active={tab === 'advanced'}>
+                <AdvancedTab draft={draft} patch={patch} />
+              </TabPanel>
+            )}
             {visited.includes('about') && (
               <TabPanel id="about" active={tab === 'about'}>
                 <AboutTab />
@@ -1078,19 +1205,31 @@ export default function SettingsModal({ open, onClose }: Props) {
         </div>
         <div className="modal-foot">
           {dirty ? (
-            <span className="hint">
+            <span className="hint" title={t('settings.unsavedChanges')}>
               <span className="dot" />
-              {t('settings.unsavedChanges')}
+              <span className="hint-text">
+                {t('settings.unsavedChanges')}
+                {changedTabs.length > 0 ? ` · ${changedTabs.map(tabLabel).join(', ')}` : ''}
+              </span>
             </span>
           ) : (
             <span className="hint">{t('settings.allSaved')}</span>
           )}
           <span className="sp" />
-          <button className="btn" onClick={requestClose}>
+          {dirty ? (
+            <button className="mini-btn" onClick={resetChanges} disabled={saving}>
+              {t('settings.resetChanges')}
+            </button>
+          ) : null}
+          <button className="btn" onClick={requestClose} disabled={saving}>
             {t('common.cancel')}
           </button>
-          <button className="btn btn-primary" disabled={!dirty} onClick={() => void save()}>
-            {t('common.save')}
+          <button
+            className="btn btn-primary"
+            disabled={!dirty || saving}
+            onClick={() => void save()}
+          >
+            {saving ? t('settings.saving') : t('common.save')}
           </button>
         </div>
       </div>
@@ -1108,6 +1247,7 @@ export default function SettingsModal({ open, onClose }: Props) {
         }}
         onCancel={() => {
           setConfirmClose(false);
+          setTabQuery('');
           onClose();
         }}
       />

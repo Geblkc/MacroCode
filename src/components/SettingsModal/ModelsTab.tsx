@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   PROVIDER_DEFS,
   PROVIDER_IDS,
@@ -14,7 +14,8 @@ import { useT } from '../../lib/i18n';
 import { useSettingsStore } from '../../store/settings';
 import type { TranslationKey } from '../../lib/i18n/locales/tr';
 import type { CustomModel, DiscoveredModel, ModelCapabilities, Provider } from '../../types';
-import type { Draft } from './types';
+import type { Draft, SettingsFocusDetail } from './types';
+import { SETTINGS_FOCUS_EVENT } from './types';
 import { filterModels, modelView } from './modelList';
 
 interface Props {
@@ -111,6 +112,17 @@ export default function ModelsTab(props: Props) {
   });
   const [localErr, setLocalErr] = useState<string | null>(null);
 
+  // Arama sonucu bu sekmedeki bir alana gidiyorsa doğru alt sekmeyi aç.
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      const d = (e as CustomEvent<SettingsFocusDetail>).detail;
+      if (!d || d.tab !== 'models') return;
+      setSub(d.id === 'models.live' ? 'catalog' : d.id === 'models.add' ? 'manual' : 'list');
+    };
+    window.addEventListener(SETTINGS_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(SETTINGS_FOCUS_EVENT, onFocus);
+  }, []);
+
   const view = modelView(draft);
   const filteredAll = filterModels(view.visible, listQuery, listProvider);
 
@@ -178,7 +190,7 @@ export default function ModelsTab(props: Props) {
 
       {/* ── Liste ── */}
       <div hidden={sub !== 'list'}>
-        <div className="sec">
+        <div className="sec" id="setting-default-model">
           <div className="sec-title">{t('settings.models.default')}</div>
           {draft.activeEndpointId ? (
             <div className="field-note mb-2">{t('settings.models.endpointActiveNote')}</div>
@@ -326,7 +338,7 @@ export default function ModelsTab(props: Props) {
 
       {/* ── Katalog & keşif ── */}
       <div hidden={sub !== 'catalog'}>
-        <div className="sec">
+        <div className="sec" id="setting-live">
           <div className="sec-title">
             {t('settings.models.liveSection')}
             <button
@@ -535,7 +547,7 @@ export default function ModelsTab(props: Props) {
 
       {/* ── Elle ekle ── */}
       <div hidden={sub !== 'manual'}>
-        <div className="sec">
+        <div className="sec" id="setting-add-model">
           <div className="sec-title">{t('settings.models.addCustom')}</div>
           <div className="field-note mb-2">{t('settings.models.addCustomNote')}</div>
 

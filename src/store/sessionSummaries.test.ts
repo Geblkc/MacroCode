@@ -4,6 +4,7 @@ import {
   __resetSessionSummaryCache,
   countOutside,
   selectSessionSummaries,
+  selectSummariesInScope,
   summarizeSession,
 } from './sessionSummaries';
 
@@ -155,5 +156,31 @@ describe('Workspace kapsamı — özet ve süzme', () => {
     const summaries = selectSessionSummaries([mk('a', { workspace: '/p/a' })]);
     expect(countOutside(summaries, '/p/a/')).toBe(0);
     expect(countOutside(summaries, 'C:/X')).toBe(1);
+  });
+
+  it('selectSummariesInScope yalnız açık klasörün oturumlarını döndürür', () => {
+    const list = [
+      mk('a', { workspace: '/p/a' }),
+      mk('b'),
+      mk('c', { workspace: '/p/b' }),
+      mk('d', { workspace: '/p/a/', deletedAt: 7 }),
+    ];
+    const summaries = selectSessionSummaries(list);
+    const scoped = selectSummariesInScope(summaries, '/p/a');
+    // Kapsam yazımı farklı olsa da aynı klasör sayılır; arşiv süzmesi çağıranın işi.
+    expect(scoped.map((s) => s.id)).toEqual(['a', 'd']);
+    expect(scoped[1].deletedAt).toBe(7);
+    // Genel kova ayrı bir kapsamdır.
+    expect(selectSummariesInScope(summaries, '').map((s) => s.id)).toEqual(['b']);
+    expect(selectSummariesInScope(summaries, '/p/yok')).toEqual([]);
+  });
+
+  it('selectSummariesInScope aktif oturumu sabitler (gizli sohbet ekranda kalmasın)', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b', { workspace: '/p/b' })];
+    const summaries = selectSessionSummaries(list);
+    // Kapsam dışı ama aktif → listede görünür (kullanıcı nerede olduğunu görsün).
+    expect(selectSummariesInScope(summaries, '/p/a', 'b').map((s) => s.id)).toEqual(['a', 'b']);
+    // Aktif oturum zaten kapsamdaysa liste değişmez.
+    expect(selectSummariesInScope(summaries, '/p/a', 'a').map((s) => s.id)).toEqual(['a']);
   });
 });

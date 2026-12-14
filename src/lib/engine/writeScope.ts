@@ -59,7 +59,8 @@ export function isPathInWriteScope(writePaths: readonly string[], target: string
  *
  * Not: `exec` için yalnız `cwd` denetlenir. Komutun kendi argümanlarıyla
  * kapsam dışına yazması bu katmanda tam engellenemez; `exec` worker'larda
- * zaten yalnız `auto-edit` modunda açıktır ve `policy` jail'i geçerlidir.
+ * zaten hiçbir onay modunda açık değildir (`workerBlockedTools`) ve `policy`
+ * jail'i geçerlidir.
  */
 export function writeScopeViolation(
   writePaths: readonly string[] | undefined,

@@ -23,6 +23,11 @@ interface Props {
   onRestoreSnapshot?: (id: string) => void;
   /** Takım sekmesindeki model seçiciden ayarları açar. */
   onOpenSettings?: () => void;
+  /**
+   * Kapsam dışı bir sohbeti **kendi klasörüne geçerek** açar.
+   * `false` → geçiş yapılamadı (klasör yok / çalışan iş var); panel uyarır.
+   */
+  onOpenSessionInScope?: (sessionId: string) => Promise<boolean>;
 }
 
 /**
@@ -45,7 +50,12 @@ const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: Translation
  * ve Oturum geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
  * ve kapatma burada; sekme içerikleri kendi bileşenlerinde kalır.
  */
-export default function RightDock({ confirm, onRestoreSnapshot, onOpenSettings }: Props) {
+export default function RightDock({
+  confirm,
+  onRestoreSnapshot,
+  onOpenSettings,
+  onOpenSessionInScope,
+}: Props) {
   const t = useT();
   const open = useDockStore((s) => s.open);
   const width = useDockStore((s) => s.width);
@@ -184,7 +194,7 @@ export default function RightDock({ confirm, onRestoreSnapshot, onOpenSettings }
         ) : tab === 'overview' ? (
           <OverviewPanel />
         ) : (
-          <SessionHistoryPanel />
+          <SessionHistoryPanel onOpenSessionInScope={onOpenSessionInScope} />
         )}
       </div>
     </aside>

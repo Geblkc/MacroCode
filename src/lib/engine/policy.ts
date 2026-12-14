@@ -574,8 +574,11 @@ export function decideTool(
     // Takım delegasyonu: lead'in bölme planı (görev listesi) manuel modda
     // kullanıcı onay kartına düşer — onaylanmadan hiçbir worker başlamaz.
     // auto-edit ön-onaylı sayar; auto-read salt-okunur keşif modunda
-    // subagent gibi otomatik geçer (yazabilen worker profili auto-edit
-    // şartından çalışma anında düşer, yazma gerçekleşmez).
+    // subagent gibi otomatik geçer (yazabilen worker profili o modda zaten
+    // salt-okunura düşer, yazma gerçekleşmez — `team.workerEffectiveMode`).
+    // Kullanıcının karttaki onayı yazabilen worker'ların yazma iznidir:
+    // worker koşusu `team.workerApprovalMode` ile `auto-edit` onay modunu alır
+    // (worker onay isteyemez).
     // NOT: Bu dal önceden yoktu; delegate bilinmeyen araç sayılarak
     // tamamen reddediliyordu (executeDelegation testleri run-loop'u baypas
     // ettiği için yakalanmamıştı).
