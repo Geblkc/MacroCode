@@ -302,8 +302,8 @@
 
 .tl-btn {
   position: relative;
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   padding: 0;
   border: none;
   background: transparent;
@@ -689,6 +689,12 @@
 .model-item.active {
   color: var(--accent);
 }
+/* Klavye imleci (aktif modelden ayrı, görünür vurgu) */
+.model-item.cursor {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .model-item .mid {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -794,8 +800,8 @@
 }
 
 .icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--r-sm);
   display: grid;
   place-items: center;
@@ -1115,8 +1121,28 @@
   pointer-events: auto;
 }
 .session-actions .icon-btn {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+}
+
+/* Oturum ana eylem düğmesi (satır semantiği: role=button div kaldırıldı). */
+.session-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.session-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .side-foot {
@@ -1148,8 +1174,10 @@
   cursor: col-resize;
   z-index: 5;
 }
-.side-resize:hover {
+.side-resize:hover,
+.side-resize:focus-visible {
   background: var(--accent-line);
+  outline: none;
 }
 
 .sidebar.collapsed .new-task-label,
@@ -1176,6 +1204,10 @@
 .sidebar.collapsed .session-item {
   justify-content: center;
   padding: 8px 0;
+}
+.sidebar.collapsed .session-main {
+  flex: none;
+  justify-content: center;
 }
 .sidebar.collapsed .side-foot {
   align-items: center;
@@ -1534,7 +1566,8 @@
   padding: 6px 4px 0;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-faint);
+  /* Bağlam/maliyet bilgi taşır — dekoratif faint (2.6:1) yerine AA tertiary. */
+  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
   min-height: 16px;
 }
@@ -1597,8 +1630,8 @@
 .composer-icon-btn {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   padding: 0;
   border: 1px solid transparent;
@@ -1745,10 +1778,10 @@
 }
 .pending-remove {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 16px;
-  height: 16px;
+  top: -8px;
+  right: -8px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--bg-raised);
   border: 1px solid var(--border-default);
@@ -1767,9 +1800,20 @@
 
 /* ── Duyarlılık ── */
 
+/* Dar pencerede workspace chip'i gizleme: klasör seçimi kaybolmasın,
+   yalnızca üst sınır daraltılır. */
 @media (max-width: 1180px) {
   .workspace-chip {
+    max-width: 170px;
+  }
+}
+@media (max-width: 920px) {
+  .workspace-chip-label {
     display: none;
+  }
+  .workspace-chip {
+    max-width: none;
+    padding: 0 7px;
   }
 }
 
@@ -1793,8 +1837,9 @@
 }
 
 @media (max-width: 1000px) {
+  /* Genişliği dikte etme — kullanıcının sürüklediği değeri 220px ile sınırla. */
   .sidebar {
-    width: 200px;
+    width: min(var(--sidebar-w, 240px), 220px);
   }
 }
 

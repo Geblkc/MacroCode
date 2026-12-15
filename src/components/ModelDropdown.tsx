@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PROVIDER_DEFS } from '../lib/providers';
 import type { Model, Provider } from '../types';
 import { useT } from '../lib/i18n';
@@ -88,6 +88,10 @@ export default function ModelDropdown({
 
   // Düz liste (klavye gezinmesi için).
   const flat = useMemo(() => groups.flatMap(([, ms]) => ms), [groups]);
+  // Satır-indeks haritası: render'da flat.indexOf O(n²) olmasın (büyük kataloglar).
+  const flatIndex = useMemo(() => new Map(flat.map((m, i) => [m, i] as const)), [flat]);
+  const cursorSafe = Math.min(cursor, Math.max(0, flat.length - 1));
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   // Bilinmeyen değer satırı: listede yoksa görünür (tekrar satırı önlenir).
   const extraVisible = extra && !models.some((m) => m.id === extra.id) ? extra : null;
@@ -101,12 +105,18 @@ export default function ModelDropdown({
     }
   }, [open]);
 
-  // İmleç görünür olduğunda listeye kaydır.
+  // İmleç görünür olduğunda YALNIZ liste kapsayıcısını kaydır
+  // (scrollIntoView arka plandaki terminali de kaydırıyordu).
   useEffect(() => {
     if (!open) return;
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-idx="${cursor}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
-  }, [cursor, open]);
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>(`[data-idx="${cursorSafe}"]`);
+    if (!list || !el) return;
+    const lRect = list.getBoundingClientRect();
+    const eRect = el.getBoundingClientRect();
+    if (eRect.top < lRect.top) list.scrollTop -= lRect.top - eRect.top;
+    else if (eRect.bottom > lRect.bottom) list.scrollTop += eRect.bottom - lRect.bottom;
+  }, [cursorSafe, open]);
 
   if (!open) return null;
 
@@ -130,7 +140,7 @@ export default function ModelDropdown({
       // Paneldeki butonlarda Enter'in native tıklaması devrede kalsın.
       if ((e.target as HTMLElement).closest('button')) return;
       e.preventDefault();
-      const m = flat[cursor];
+      const m = flat[cursorSafe];
       if (m) {
         onSelect(m);
         onClose();
@@ -168,8 +178,13 @@ export default function ModelDropdown({
           <Icon name="search" size="sm" />
           <input
             ref={searchRef}
+            id={`${uid}-search`}
             className="model-search"
             type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${uid}-list`}
+            aria-activedescendant={flat.length > 0 ? `${uid}-opt-${cursorSafe}` : undefined}
             placeholder={t('titlebar.searchPlaceholder')}
             value={query}
             spellCheck={false}
@@ -180,7 +195,7 @@ export default function ModelDropdown({
             }}
           />
         </div>
-        <div className="model-dropdown-list" ref={listRef}>
+        <div className="model-dropdown-list" id={`${uid}-list`} ref={listRef}>
           {clear ? (
             <button
               className="model-item model-item-clear"
@@ -214,15 +229,16 @@ export default function ModelDropdown({
                 <div className="model-group-title">{PROVIDER_DEFS[p as Provider]?.label ?? p}</div>
                 {ms.map((m) => {
                   const caps = m.capabilities;
-                  const idx = flat.indexOf(m);
+                  const idx = flatIndex.get(m) ?? 0;
                   return (
                     <button
                       key={m.id}
+                      id={`${uid}-opt-${idx}`}
                       role="option"
                       aria-selected={m.id === activeModel}
                       data-idx={idx}
                       className={`model-item${m.id === activeModel ? ' active' : ''}${
-                        idx === cursor ? ' cursor' : ''
+                        idx === cursorSafe ? ' cursor' : ''
                       }`}
                       title={m.description || m.name}
                       onMouseEnter={() => setCursor(idx)}

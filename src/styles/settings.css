@@ -1043,3 +1043,41 @@ input[type='number'] {
 .snapshot-id {
   font-family: var(--font-mono);
 }
+
+/* ── Dar pencere: ayarlar modalı ── */
+@media (max-width: 900px) {
+  .modal-tabs {
+    width: 150px;
+  }
+  .cards2 {
+    grid-template-columns: 1fr;
+  }
+  .search-hit-tab {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .modal-body {
+    flex-direction: column;
+  }
+  .modal-tabs {
+    width: auto;
+    flex-shrink: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    max-height: 168px;
+  }
+  .side-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    white-space: nowrap;
+  }
+  .modal-content {
+    padding: var(--sp-4);
+  }
+  .modal-foot .hint-text {
+    max-width: 24ch;
+  }
+}

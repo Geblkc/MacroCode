@@ -16,8 +16,11 @@ import { composerMetaParts } from '../lib/composerMeta';
 import { formatCost, formatTokens } from '../lib/pricing';
 import { listSkills } from '../lib/engine/skills';
 import type { AgentMode } from '../types';
+import { toast } from '../lib/toast';
 
 interface Props {
+  /** Taslaklar oturum bazlı tutulur: geçişte başka oturuma mesaj sızmaz. */
+  sessionId?: string | null;
   onSend: (text: string, images: string[]) => void;
   onAbort: () => void;
   onClear: () => void;
@@ -70,7 +73,22 @@ function downscaleImage(file: File): Promise<string> {
   });
 }
 
+/** Oturum bazlı composer taslakları (modül düzeyi: görünüm değişiminde unmount olsa da yaşar). */
+interface ComposerDraft {
+  value: string;
+  pending: string[];
+}
+const composerDrafts = new Map<string, ComposerDraft>();
+function loadComposerDraft(key: string): ComposerDraft {
+  return composerDrafts.get(key) ?? { value: '', pending: [] };
+}
+function saveComposerDraft(key: string, draft: ComposerDraft): void {
+  if (!draft.value && draft.pending.length === 0) composerDrafts.delete(key);
+  else composerDrafts.set(key, draft);
+}
+
 export default function InputBar({
+  sessionId,
   onSend,
   onAbort,
   onClear,
@@ -86,8 +104,30 @@ export default function InputBar({
 }: Props) {
   const t = useT();
   const agentActivity = useActiveAgentActivity();
-  const [value, setValue] = useState('');
-  const [pending, setPending] = useState<string[]>([]);
+  const draftKey = sessionId ?? '__no-session__';
+  const activeDraftKeyRef = useRef(draftKey);
+  const [value, setValueState] = useState(() => loadComposerDraft(draftKey).value);
+  const [pending, setPendingState] = useState<string[]>(() => loadComposerDraft(draftKey).pending);
+  const setValue = useCallback((next: string | ((prev: string) => string)) => {
+    setValueState((prev) => {
+      const v = typeof next === 'function' ? next(prev) : next;
+      saveComposerDraft(activeDraftKeyRef.current, {
+        value: v,
+        pending: loadComposerDraft(activeDraftKeyRef.current).pending,
+      });
+      return v;
+    });
+  }, []);
+  const setPending = useCallback((next: string[] | ((prev: string[]) => string[])) => {
+    setPendingState((prev) => {
+      const p = typeof next === 'function' ? next(prev) : next;
+      saveComposerDraft(activeDraftKeyRef.current, {
+        value: loadComposerDraft(activeDraftKeyRef.current).value,
+        pending: p,
+      });
+      return p;
+    });
+  }, []);
   const [attachErr, setAttachErr] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [cmdIdx, setCmdIdx] = useState(0);
@@ -165,21 +205,25 @@ export default function InputBar({
     setMentionIdx(0);
     setMentionDismissed(false);
   }, [mentionQuery]);
-  // Seçili satır görünür kalsın (cmd menüsüyle aynı kaydırma davranışı).
-  useEffect(() => {
-    if (!mentionOpen) return;
-    menuRef.current
-      ?.querySelector(`[data-mention-i="${mentionIdx}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [mentionIdx, mentionOpen]);
+  // Seçili satırı yalnız menü listesinin içinde kaydır (scrollIntoView pencereyi/
+  // terminali de kaydırıyordu). menuRef liste kapsayıcısına bağlıdır.
+  const scrollOptionIntoView = useCallback((attr: 'data-cmd-i' | 'data-mention-i', idx: number) => {
+    const list = menuRef.current;
+    const el = list?.querySelector<HTMLElement>(`[${attr}="${idx}"]`);
+    if (!list || !el) return;
+    const lRect = list.getBoundingClientRect();
+    const eRect = el.getBoundingClientRect();
+    if (eRect.top < lRect.top) list.scrollTop -= lRect.top - eRect.top;
+    else if (eRect.bottom > lRect.bottom) list.scrollTop += eRect.bottom - lRect.bottom;
+  }, []);
 
-  // Seçili satır görünür kalsın (klavye gezinmesinde listelerin dışına taşmaz).
   useEffect(() => {
-    if (!cmdOpen) return;
-    menuRef.current
-      ?.querySelector(`[data-cmd-i="${cmdIdx}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [cmdIdx, cmdOpen]);
+    if (mentionOpen) scrollOptionIntoView('data-mention-i', mentionIdx);
+  }, [mentionIdx, mentionOpen, scrollOptionIntoView]);
+
+  useEffect(() => {
+    if (cmdOpen) scrollOptionIntoView('data-cmd-i', cmdIdx);
+  }, [cmdIdx, cmdOpen, scrollOptionIntoView]);
 
   /** Tamamlama metni: komut + argüman alanı varsa boşluk bırakılır. */
   const fillOf = useCallback((c: CommandSpec) => `/${c.name}${c.args ? ' ' : ''}`, []);
@@ -212,7 +256,16 @@ export default function InputBar({
   const submit = useCallback(
     (raw?: string) => {
       const text = (raw ?? value).trim();
-      if ((!text && pending.length === 0) || streaming || agentBlocked) return;
+      if (!text && pending.length === 0) return;
+      // Engellenen gönderim sessiz yutulmaz — nedenini bildir, taslak kalsın.
+      if (streaming) {
+        toast.info(t('input.busy'));
+        return;
+      }
+      if (agentBlocked) {
+        toast.info(t('approval.pending'));
+        return;
+      }
       // `/effort` (ve yaygın yazımları) mesaj olarak gönderilmez: efor menüsü açılır.
       if (text && isEffortCommand(text)) {
         setValue('');
@@ -228,7 +281,7 @@ export default function InputBar({
       onSend(text, pending);
       requestAnimationFrame(() => areaRef.current?.focus());
     },
-    [value, pending, streaming, agentBlocked, push, onSend],
+    [value, pending, streaming, agentBlocked, push, onSend, t, setValue, setPending],
   );
 
   /** Öneriden seçim: zorunlu argümanlı komutlar tamamlanır, diğerleri doğrudan gönderilir. */
@@ -245,7 +298,7 @@ export default function InputBar({
       }
       setDismissed(true);
     },
-    [fillOf, submit],
+    [fillOf, submit, setValue],
   );
 
   /**
@@ -266,7 +319,7 @@ export default function InputBar({
         if (el) el.selectionStart = el.selectionEnd = next.length;
       });
     },
-    [value],
+    [value, setValue],
   );
 
   /**
@@ -295,7 +348,7 @@ export default function InputBar({
         setAttachErr(t('input.imageFailed'));
       }
     },
-    [pending.length, t],
+    [pending.length, t, setPending],
   );
 
   // ── Sürükle-bırak (Faz 5): yalnız dosya sürükleme vurgulanır. ──
@@ -328,10 +381,13 @@ export default function InputBar({
       e.preventDefault();
       dragDepthRef.current = 0;
       setDragOver(false);
-      if (streaming) return; // buton gizliyken kabul edilmediği gibi
+      if (streaming) {
+        setAttachErr(t('input.busy'));
+        return;
+      }
       void attachImages(e.dataTransfer.files);
     },
-    [streaming, attachImages],
+    [streaming, attachImages, t],
   );
 
   const moveHistory = useCallback(
@@ -343,8 +399,25 @@ export default function InputBar({
         if (el) el.selectionStart = el.selectionEnd = next.length;
       });
     },
-    [move],
+    [move, setValue],
   );
+
+  // Oturum değişimi: eski taslağı sakla, yeni oturumunkini yükle (render sırasında
+  // ayarlama — boyamadan önce yeniden render edilir, yanıp sönme olmaz).
+  if (activeDraftKeyRef.current !== draftKey) {
+    saveComposerDraft(activeDraftKeyRef.current, { value, pending });
+    activeDraftKeyRef.current = draftKey;
+    const loaded = loadComposerDraft(draftKey);
+    setValueState(loaded.value);
+    setPendingState(loaded.pending);
+    setCmdIdx(0);
+    setDismissed(false);
+    setMentionIdx(0);
+    setMentionDismissed(false);
+    setAttachErr(null);
+    setDragOver(false);
+    dragDepthRef.current = 0;
+  }
 
   const canSend = (value.trim().length > 0 || pending.length > 0) && !streaming && !agentBlocked;
   const hasPending = (pendingCount ?? 0) > 0;
@@ -367,15 +440,16 @@ export default function InputBar({
         )}
         {cmdOpen && (
           <div
+            id="cmd-menu"
             className="cmd-menu"
             role="listbox"
             aria-label={t('input.slashMenuAria')}
-            ref={menuRef}
           >
-            <div className="cmd-menu-list">
+            <div className="cmd-menu-list" ref={menuRef}>
               {cmdSuggestions.map((c, i) => (
                 <div
                   key={c.name}
+                  id={`cmd-opt-${i}`}
                   data-cmd-i={i}
                   role="option"
                   aria-selected={i === cmdIdx}
@@ -401,16 +475,17 @@ export default function InputBar({
         )}
         {mentionOpen && (
           <div
+            id="mention-menu"
             className="cmd-menu mention-menu"
             role="listbox"
             aria-label={t('input.mentionAria')}
-            ref={menuRef}
           >
-            <div className="cmd-menu-list">
+            <div className="cmd-menu-list" ref={menuRef}>
               {mentionSkills.length > 0 ? (
                 mentionSkills.map((s, i) => (
                   <div
                     key={s.name}
+                    id={`mention-opt-${i}`}
                     data-mention-i={i}
                     role="option"
                     aria-selected={i === mentionIdx}
@@ -479,6 +554,15 @@ export default function InputBar({
               spellCheck={false}
               autoComplete="off"
               aria-label={t('input.ariaLabel')}
+              aria-expanded={cmdOpen || mentionOpen}
+              aria-controls={cmdOpen ? 'cmd-menu' : mentionOpen ? 'mention-menu' : undefined}
+              aria-activedescendant={
+                cmdOpen
+                  ? `cmd-opt-${Math.min(cmdIdx, cmdSuggestions.length - 1)}`
+                  : mentionOpen && mentionSkills.length > 0
+                    ? `mention-opt-${Math.min(mentionIdx, mentionSkills.length - 1)}`
+                    : undefined
+              }
               placeholder={
                 agentActivity
                   ? `${t(agentActivityLabelKey(agentActivity.phase))}…`
@@ -502,7 +586,10 @@ export default function InputBar({
                 }
                 if (imgs.length === 0) return;
                 e.preventDefault();
-                if (streaming) return;
+                if (streaming) {
+                  setAttachErr(t('input.busy'));
+                  return;
+                }
                 void attachImages(imgs);
               }}
               onKeyDown={(e) => {
@@ -512,21 +599,23 @@ export default function InputBar({
                 // K2: boş girişte Enter onayla / Esc reddet (döngü kırılmaz).
                 // M1: Enter yalnız TEK bekleyende onaylar; çoklu bekleyende
                 // toplu onay tuşu yok (kart üzerindeki "Tümünü onayla" kullanılır).
-                if (hasPending && value.trim() === '') {
+                // Esc de aynı kurala bağlıdır VE açık öneri menüsünü kapatma
+                // önceliğini çalmaz: menü açıkken Esc önce menüyü kapatır.
+                // Çoklu bekleyende Esc toplu reddetme YAPMAZ — toplu ret karta
+                // ait açık "Tümünü reddet" düğmesinden olur (yanlışlıkla basılan
+                // Esc tüm işi çöpe atıyordu).
+                if (!cmdOpen && !mentionOpen && hasPending && e.key === 'Escape') {
+                  e.preventDefault();
+                  if ((pendingCount ?? 0) <= 1) onReject?.();
+                  else toast.info(t('approval.bulkHint', { count: pendingCount ?? 0 }));
+                  return;
+                }
+                if (!cmdOpen && !mentionOpen && hasPending && value.trim() === '') {
                   if (e.key === 'Enter' && !e.shiftKey && (pendingCount ?? 0) <= 1) {
                     e.preventDefault();
                     onApprove?.();
                     return;
                   }
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    onReject?.();
-                    return;
-                  }
-                } else if (hasPending && e.key === 'Escape') {
-                  e.preventDefault();
-                  onReject?.();
-                  return;
                 }
                 // Faz 12 — mention önerisi: açıkken temel girişin tuşlarını devralır.
                 if (mentionOpen) {
@@ -650,8 +739,14 @@ export default function InputBar({
                   değiştirirse onayın hangi modda çalışacağı belirsizleşir.
                   `streaming` kontrolü tek başına yetmez — run geri
                   yüklenemese bile kart DB'den gelebiliyor. */}
-              {!streaming && modeChangeAllowed && onModeChange && (
-                <ModeSelector mode={mode} onChange={onModeChange} disabled={!modeChangeAllowed} />
+              {/* Akış sırasında gizlenmez (düzen kayması + mod görünmezliği);
+                  devre dışı kalır — mod sonraki gönderimde geçerli, koşan turda değil. */}
+              {onModeChange && (
+                <ModeSelector
+                  mode={mode}
+                  onChange={onModeChange}
+                  disabled={!modeChangeAllowed || streaming}
+                />
               )}
               <ChatModelSelector onOpenSettings={onOpenSettings} onDone={focusInput} />
               <EffortSelector

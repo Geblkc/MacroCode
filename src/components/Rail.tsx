@@ -89,7 +89,6 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
         className={`rail-btn${active ? ' active' : ''}`}
         aria-label={label}
         aria-pressed={item.tab || item.id === 'tasks' ? active : undefined}
-        title={label}
         onClick={() => {
           if (item.tab) {
             toggleAt(item.tab);
@@ -124,7 +123,6 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
         className="rail-btn"
         aria-label={sidebarLabel}
         aria-pressed={!sidebarCollapsed}
-        title={sidebarLabel}
         onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
       >
         <Icon name="panel" size="sm" className="rail-ico" />
@@ -136,7 +134,6 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
         type="button"
         className="rail-btn"
         aria-label={t('rail.settings')}
-        title={t('rail.settings')}
         onClick={onOpenSettings}
       >
         <Icon name="settings" size="sm" className="rail-ico" />

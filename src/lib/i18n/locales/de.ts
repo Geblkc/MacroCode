@@ -148,6 +148,10 @@ export const de: Record<TranslationKey, Message> = {
     'Diese Chats wurden in anderen Ordnern geöffnet; verschiebe sie im Sitzungsverlauf',
 
   'sidebar.clearView': 'Ansicht leeren',
+  'sidebar.confirmClearTitle': 'Ansicht leeren?',
+  'sidebar.confirmClearMessage':
+    'Nachrichten in dieser Sitzung werden ausgeblendet (nicht gelöscht; nach Neuladen wieder sichtbar).',
+  'sidebar.confirmClearOk': 'Leeren',
   'sidebar.exportJson': 'Aktive Sitzung als JSON herunterladen',
   'sidebar.exportJsonAria': 'JSON exportieren',
   'sidebar.importJson': 'JSON-Sicherung importieren',
@@ -192,6 +196,7 @@ export const de: Record<TranslationKey, Message> = {
   /* ── Eingabeleiste ── */
   'input.placeholder': 'Nachricht schreiben… / für Befehle',
   'input.placeholderWaiting': 'warte auf Antwort…',
+  'input.busy': 'Nicht gesendet: Antwort läuft noch — bitte erneut versuchen.',
   'input.send': 'Senden',
   'input.stop': 'Stopp',
   'input.addImage': 'Bild hinzufügen',

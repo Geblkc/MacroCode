@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import Titlebar from './components/Titlebar';
 import Sidebar from './components/Sidebar';
 import Terminal from './components/Terminal';
 import InputBar from './components/InputBar';
-import SettingsModal from './components/SettingsModal';
-import StatsScreen from './components/StatsScreen';
 import ConfirmDialog from './components/ConfirmDialog';
-import SnapshotsModal from './components/SnapshotsModal';
-import RightDock from './components/dock/RightDock';
 import Rail from './components/Rail';
 import type { WorkspaceView } from './components/Rail';
-import AgentManager from './components/AgentManager';
+
+// Ağır yüzeyler ilk ihtiyaçta yüklenir (başlangıç paketi tek chunk olmasın).
+const SettingsModal = lazy(() => import('./components/SettingsModal'));
+const StatsScreen = lazy(() => import('./components/StatsScreen'));
+const SnapshotsModal = lazy(() => import('./components/SnapshotsModal'));
+const RightDock = lazy(() => import('./components/dock/RightDock'));
+const AgentManager = lazy(() => import('./components/AgentManager'));
 import TeamBar from './components/TeamBar';
 import ToastHost from './components/Toast';
 import { showToast } from './lib/toast';
@@ -227,6 +229,7 @@ export default function App() {
   const contrast = useSettingsStore((s) => s.contrast);
   const uiFont = useSettingsStore((s) => s.uiFont);
   const wsRoot = useWorkspaceStore((s) => s.root);
+  const dockOpen = useDockStore((s) => s.open);
 
   /**
    * Workspace değişince Git durumunu bir kez tespit et — panel kapalıyken de
@@ -1814,6 +1817,9 @@ export default function App() {
       } catch {
         // Kontrol hatası boot'u durdurmaz.
       }
+      // Boot tamamlandı — fresh olmasa da bayrağı kaldır (AgentManager
+      // yükleniyor durumu dolu geçmişli açılışta sonsuz kalıyordu).
+      setBooted(true);
       const fresh = st.sessions.length <= 1 && sess.messages.length === 0;
       if (!fresh) return;
       const id = sess.id;
@@ -2017,7 +2023,10 @@ export default function App() {
       // Shift+Tab mod döngüsü: ask → plan → build (Alt ile geriye).
       // `Ctrl+Shift+Tab` oturum gezinmesine aittir; burada yalnız modifiersız
       // Shift+Tab yakalanır. Streaming/bekleyen onay varken mod kilitlidir.
-      if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      // Kapsam: yalnız composer alanındayken — aksi halde Shift+Tab'ın normal
+      // geriye odak gezintisi her yerde kırılıyor.
+      const inComposer = e.target instanceof HTMLElement && e.target.closest('.inputbar-field');
+      if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.metaKey && inComposer) {
         const { activeSessionId, sessions, setAgentMode } = useSessionStore.getState();
         if (!activeSessionId) return;
         const activeSession = sessions.find((s) => s.id === activeSessionId);
@@ -2053,6 +2062,15 @@ export default function App() {
       // sürüyorsa iptal et (terminal davranışı — Faz 4).
       if (e.key.toLowerCase() === 'c' && !e.shiftKey) {
         if (window.getSelection()?.toString()) return;
+        // Textarea/input içindeki seçim DOM Selection'da görünmez — kopyayı koru.
+        const ae = document.activeElement;
+        if (
+          (ae instanceof HTMLTextAreaElement || ae instanceof HTMLInputElement) &&
+          ae.selectionStart !== null &&
+          ae.selectionEnd !== null &&
+          ae.selectionStart !== ae.selectionEnd
+        )
+          return;
         if (!streaming) return;
         e.preventDefault();
         abort();
@@ -2088,14 +2106,37 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsOpen, statsOpen, snapshotsOpen, confirmReq, streaming, pendingBySession, abort, t]);
 
+  // Composer dışına bırakılan dosya webview'de varsayılan açılışı tetiklemesin
+  // (InputBar'ın kendi drop işleyicisi baloncuk sırasında önce çalışır).
+  useEffect(() => {
+    const prevent = (e: DragEvent) => e.preventDefault();
+    window.addEventListener('dragover', prevent);
+    window.addEventListener('drop', prevent);
+    return () => {
+      window.removeEventListener('dragover', prevent);
+      window.removeEventListener('drop', prevent);
+    };
+  }, []);
+
   // Faz 2: memo'lu Sidebar'ın prop kimlikleri streaming sırasında
   // değişmesin (aksi halde memo anlamsız kalır).
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const openStats = useCallback(() => setStatsOpen(true), []);
   const openHistory = useCallback(() => useDockStore.getState().toggleAt('history'), []);
   const sidebarClear = useCallback(() => {
-    if (activeId) clearView(activeId);
-  }, [activeId, clearView]);
+    if (!activeId) return;
+    // İkon tek tıkla görünümü temizlemesin — geri alınamaz algısı + kazara tıklama.
+    void (async () => {
+      const ok = await askConfirm({
+        title: t('sidebar.confirmClearTitle'),
+        message: t('sidebar.confirmClearMessage'),
+        confirmLabel: t('sidebar.confirmClearOk'),
+        cancelLabel: t('common.cancel'),
+        initialFocus: 'cancel',
+      });
+      if (ok) clearView(activeId);
+    })();
+  }, [activeId, clearView, askConfirm, t]);
   const requestDelete = useCallback(
     (id: string, name: string) => {
       setConfirmReq({
@@ -2229,23 +2270,25 @@ export default function App() {
         />
         <div className="main-col">
           {view === 'agents' ? (
-            <AgentManager
-              pendingBySession={pendingBySession}
-              onOpenSession={(id) => {
-                useSessionStore.getState().setActiveSession(id);
-                setView('chat');
-              }}
-              onAbort={abortSession}
-              onInspectArtifacts={(id) => {
-                useSessionStore.getState().setActiveSession(id);
-                useDockStore.getState().openAt('artifacts');
-              }}
-              onNewAgent={() => {
-                useSessionStore.getState().createSession();
-                setView('chat');
-              }}
-              loading={!booted}
-            />
+            <Suspense fallback={null}>
+              <AgentManager
+                pendingBySession={pendingBySession}
+                onOpenSession={(id) => {
+                  useSessionStore.getState().setActiveSession(id);
+                  setView('chat');
+                }}
+                onAbort={abortSession}
+                onInspectArtifacts={(id) => {
+                  useSessionStore.getState().setActiveSession(id);
+                  useDockStore.getState().openAt('artifacts');
+                }}
+                onNewAgent={() => {
+                  useSessionStore.getState().createSession();
+                  setView('chat');
+                }}
+                loading={!booted}
+              />
+            </Suspense>
           ) : (
             <>
               <Terminal
@@ -2272,11 +2315,12 @@ export default function App() {
                 }}
                 onRootCommand={(arg) => void runRootCommand(arg)}
                 onFocusInput={() => inputFocus.current?.()}
-                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen}
+                searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen && confirmReq === null}
                 onInspectChanges={turnInspectChanges}
               />
               <TeamBar session={session} root={wsRoot} />
               <InputBar
+                sessionId={activeId}
                 onSend={(t, imgs) => void handleSend(t, imgs)}
                 onAbort={abort}
                 onClear={() => {
@@ -2305,24 +2349,40 @@ export default function App() {
             </>
           )}
         </div>
-        <RightDock
-          confirm={askConfirm}
-          onRestoreSnapshot={turnRestoreSnapshot}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenSessionInScope={openSessionInScope}
-        />
+        {dockOpen && (
+          <Suspense fallback={null}>
+            <RightDock
+              confirm={askConfirm}
+              onRestoreSnapshot={turnRestoreSnapshot}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSessionInScope={openSessionInScope}
+            />
+          </Suspense>
+        )}
       </div>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
-      <SnapshotsModal
-        open={snapshotsOpen}
-        root={wsRoot}
-        onClose={() => setSnapshotsOpen(false)}
-        onMessage={(text, kind) => {
-          if (activeId) pushExtra(activeId, { type: kind ?? 'sys', content: text });
-        }}
-        confirm={askConfirm}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        </Suspense>
+      )}
+      {statsOpen && (
+        <Suspense fallback={null}>
+          <StatsScreen open={statsOpen} onClose={() => setStatsOpen(false)} />
+        </Suspense>
+      )}
+      {snapshotsOpen && (
+        <Suspense fallback={null}>
+          <SnapshotsModal
+            open={snapshotsOpen}
+            root={wsRoot}
+            onClose={() => setSnapshotsOpen(false)}
+            onMessage={(text, kind) => {
+              if (activeId) pushExtra(activeId, { type: kind ?? 'sys', content: text });
+            }}
+            confirm={askConfirm}
+          />
+        </Suspense>
+      )}
       <ConfirmDialog
         open={confirmReq !== null}
         title={confirmReq?.title ?? ''}

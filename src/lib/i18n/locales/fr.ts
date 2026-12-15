@@ -144,6 +144,10 @@ export const fr: Record<TranslationKey, Message> = {
     'Ces discussions ont été ouvertes dans d’autres dossiers ; déplacez-les depuis l’historique',
 
   'sidebar.clearView': 'Effacer la vue',
+  'sidebar.confirmClearTitle': 'Effacer la vue ?',
+  'sidebar.confirmClearMessage':
+    'Les messages de cette session seront masqués (non supprimés ; ils réapparaissent après rechargement).',
+  'sidebar.confirmClearOk': 'Effacer',
   'sidebar.exportJson': 'Télécharger la session active en JSON',
   'sidebar.exportJsonAria': 'Exporter en JSON',
   'sidebar.importJson': 'Importer une sauvegarde JSON',
@@ -188,6 +192,7 @@ export const fr: Record<TranslationKey, Message> = {
   /* ── Barre de saisie ── */
   'input.placeholder': 'Écrivez un message… / pour les commandes',
   'input.placeholderWaiting': 'en attente d’une réponse…',
+  'input.busy': 'Non envoyé : réponse en cours — réessaie quand elle se termine.',
   'input.send': 'Envoyer',
   'input.stop': 'Arrêter',
   'input.addImage': 'Ajouter une image',

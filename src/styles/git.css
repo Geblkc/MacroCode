@@ -342,14 +342,16 @@
   gap: 0;
   flex-shrink: 0;
   opacity: 0;
+  pointer-events: none;
 }
 .git-file:hover .git-row-actions,
 .git-file:focus-within .git-row-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 .git-row-actions .icon-btn {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
 }
 
 .git-clean {
@@ -601,13 +603,16 @@
   right: var(--sp-2);
   top: 6px;
   opacity: 0;
+  pointer-events: none;
 }
-.git-commit-item:hover .git-commit-actions {
+.git-commit-item:hover .git-commit-actions,
+.git-commit-item:focus-within .git-commit-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 .git-commit-actions .icon-btn {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
 }
 
 .git-commit-detail {

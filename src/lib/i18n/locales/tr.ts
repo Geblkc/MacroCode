@@ -145,6 +145,10 @@ export const tr = {
     'Bu sohbetler başka klasörlerde açıldı; Oturum geçmişinden taşıyabilirsin',
 
   'sidebar.clearView': 'Görünümü temizle',
+  'sidebar.confirmClearTitle': 'Görünüm temizlensin mi?',
+  'sidebar.confirmClearMessage':
+    'Bu oturumdaki mesajlar gizlenecek (silinmezler; sayfayı yenileseniz geri gelirler).',
+  'sidebar.confirmClearOk': 'Temizle',
   'sidebar.exportJson': 'aktif oturumu JSON olarak indir',
   'sidebar.exportJsonAria': 'JSON dışa aktar',
   'sidebar.importJson': 'JSON yedeğini içe aktar',
@@ -189,6 +193,7 @@ export const tr = {
   /* ── Giriş çubuğu ── */
   'input.placeholder': 'Mesajını yaz… / ile komutlar',
   'input.placeholderWaiting': 'yanıt bekleniyor…',
+  'input.busy': 'Gönderilmedi: yanıt sürüyor, bitince tekrar dene.',
   'input.send': 'Gönder',
   'input.stop': 'Dur',
   'input.addImage': 'Görsel ekle',

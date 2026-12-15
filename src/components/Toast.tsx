@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { dismissToast, subscribeToasts, type ToastItem } from '../lib/toast';
+import {
+  dismissToast,
+  pauseToast,
+  resumeToast,
+  subscribeToasts,
+  type ToastItem,
+} from '../lib/toast';
 import { Icon } from './icons';
 import { useT } from '../lib/i18n';
 
@@ -19,7 +25,14 @@ export default function ToastHost() {
   return (
     <div className="toast-host" role="status" aria-live="polite">
       {items.map((item) => (
-        <div key={item.id} className={`toast toast-${item.kind}`}>
+        <div
+          key={item.id}
+          className={`toast toast-${item.kind}`}
+          onMouseEnter={() => pauseToast(item.id)}
+          onMouseLeave={() => resumeToast(item.id)}
+          onFocus={() => pauseToast(item.id)}
+          onBlur={() => resumeToast(item.id)}
+        >
           <Icon
             name={item.kind === 'ok' ? 'check' : item.kind === 'err' ? 'alert-triangle' : 'info'}
             size="sm"

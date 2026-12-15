@@ -51,9 +51,10 @@ describe('yazı boyutu ölçeği', () => {
     }
   });
 
-  it('13px tabanda eski px ölçeğini birebir üretir', () => {
-    // Regresyon koruması: çarpanlar 13px tabanda 10/11/12/13/15/18/24 px
-    // vermeli. Aksi halde "sadece ayar eklendi, görünüm kaydı" olur.
+  it('13px tabanda beklenen px ölçeğini üretir', () => {
+    // Regresyon koruması: çarpanlar 13px tabanda 11/11/12/13/15/18/24 px
+    // vermeli. --fs-2xs okunabilirlik için 0.77 → 0.85'e çıkarıldı
+    // (10px etiketler bilgi taşıyan meta metinlerinde kullanılıyordu).
     const base = 13;
     const factor = (token: string): number => {
       const line = global.split('\n').find((l) => l.trim().startsWith(`${token}:`)) as string;
@@ -61,7 +62,7 @@ describe('yazı boyutu ölçeği', () => {
       return m ? Number(m[1]) : NaN;
     };
     const rounded = (t: string) => Math.round(base * factor(t));
-    expect(rounded('--fs-2xs')).toBe(10);
+    expect(rounded('--fs-2xs')).toBe(11);
     expect(rounded('--fs-xs')).toBe(11);
     expect(rounded('--fs-sm')).toBe(12);
     expect(rounded('--fs-lg')).toBe(15);
@@ -82,6 +83,17 @@ describe('yazı boyutu ölçeği', () => {
         });
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('font ve vurgu tokenları kökte tanımlıdır (mono modu serif’e düşmez)', () => {
+    // Regresyon: --font-mono yalnızca inter bloğunda tanımlıyken mono modda
+    // tüm uygulama tarayıcı serif'ine düşüyordu; --accent-strong tanımsız
+    // olduğu için switch ON durumu görünmezdi.
+    expect(global).toMatch(/--font-mono:\s*'JetBrains Mono'/);
+    expect(global).toMatch(/--font-ui:\s*'JetBrains Mono'/);
+    expect(global).toMatch(/--accent-strong:/);
+    const interBlock = global.slice(global.indexOf("[data-uifont='inter']"));
+    expect(interBlock).not.toMatch(/--font-mono:/);
   });
 
   it('yüksek kontrast küçük puntoyu büyütürken ayarı korur', () => {

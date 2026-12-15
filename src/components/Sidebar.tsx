@@ -6,7 +6,7 @@ import {
   selectSummariesInScope,
   type SessionSummary,
 } from '../store/sessionSummaries';
-import { useSettingsStore, clampSidebarWidth } from '../store/settings';
+import { useSettingsStore, clampSidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { getModel } from '../lib/providers';
 import { showToast } from '../lib/toast';
@@ -217,8 +217,14 @@ function Sidebar({
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr');
     if (!q) return scopedSessions;
-    return scopedSessions.filter((s) => s.name.toLocaleLowerCase('tr').includes(q));
-  }, [scopedSessions, query]);
+    // Ad + model adı/id/sağlayıcı birlikte aranır (ad-only sürprizi yok).
+    return scopedSessions.filter((s) => {
+      const m = getModel(s.model || currentModel, customModels);
+      const hay =
+        `${s.name} ${s.model ?? ''} ${m?.name ?? ''} ${m?.provider ?? ''}`.toLocaleLowerCase('tr');
+      return hay.includes(q);
+    });
+  }, [scopedSessions, query, currentModel, customModels]);
 
   const groups = useMemo(() => groupSessions(filtered), [filtered]);
 
@@ -244,6 +250,22 @@ function Sidebar({
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+    },
+    [sidebarWidth, setSidebarWidth],
+  );
+
+  // Klavyeyle yeniden boyutlandırma (separator odaklanabilir).
+  const onResizeKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const step = e.shiftKey ? 40 : 10;
+      let next: number | null = null;
+      if (e.key === 'ArrowRight') next = sidebarWidth + step;
+      else if (e.key === 'ArrowLeft') next = sidebarWidth - step;
+      else if (e.key === 'Home') next = SIDEBAR_MIN;
+      else if (e.key === 'End') next = SIDEBAR_MAX;
+      if (next === null) return;
+      e.preventDefault();
+      setSidebarWidth(clampSidebarWidth(next));
     },
     [sidebarWidth, setSidebarWidth],
   );
@@ -330,63 +352,57 @@ function Sidebar({
               return (
                 <div
                   key={s.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-current={active}
                   className={`session-item${active ? ' active' : ''}${editing ? ' editing' : ''}`}
-                  onClick={() => {
-                    if (!editing) store().setActiveSession(s.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (editing) return;
-                    if (e.key === 'F2') {
-                      e.preventDefault();
-                      startRename(s.id, s.name);
-                      return;
-                    }
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      store().setActiveSession(s.id);
-                    }
-                  }}
-                  onDoubleClick={() => {
-                    if (!editing) startRename(s.id, s.name);
-                  }}
-                  title={`${t('sidebar.messageCount', { name: s.name, count: s.count })} · ${t('sidebar.renameSession')}`}
+                  title={s.name}
                 >
-                  <span className={`session-dot${active ? ' on' : ''}`} aria-hidden="true" />
                   {editing ? (
-                    <span className="session-body">
-                      <input
-                        ref={renameRef}
-                        className="session-rename"
-                        value={renameValue}
-                        maxLength={60}
-                        title={t('sidebar.renameKeys')}
-                        aria-label={t('sidebar.renameAria', { name: s.name })}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onBlur={() => {
-                          if (skipBlurRef.current) {
-                            skipBlurRef.current = false;
-                            return;
-                          }
-                          commitRename();
-                        }}
-                        onKeyDown={(e) => {
-                          e.stopPropagation();
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            commitRename();
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            cancelRename();
-                          }
-                        }}
-                      />
-                    </span>
-                  ) : (
                     <>
+                      <span className={`session-dot${active ? ' on' : ''}`} aria-hidden="true" />
+                      <span className="session-body">
+                        <input
+                          ref={renameRef}
+                          className="session-rename"
+                          value={renameValue}
+                          maxLength={60}
+                          title={t('sidebar.renameKeys')}
+                          aria-label={t('sidebar.renameAria', { name: s.name })}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onBlur={() => {
+                            if (skipBlurRef.current) {
+                              skipBlurRef.current = false;
+                              return;
+                            }
+                            commitRename();
+                          }}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitRename();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              cancelRename();
+                            }
+                          }}
+                        />
+                      </span>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="session-main"
+                      aria-current={active}
+                      onClick={() => store().setActiveSession(s.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'F2') {
+                          e.preventDefault();
+                          startRename(s.id, s.name);
+                        }
+                      }}
+                      onDoubleClick={() => startRename(s.id, s.name)}
+                    >
+                      <span className={`session-dot${active ? ' on' : ''}`} aria-hidden="true" />
                       <span className="session-body">
                         <span className="session-name">{s.name}</span>
                         <span className="session-meta">
@@ -419,7 +435,7 @@ function Sidebar({
                           {t('sidebar.messageCountShort', { count: s.count })}
                         </span>
                       </span>
-                    </>
+                    </button>
                   )}
                   <span className="session-actions">
                     <button
@@ -542,9 +558,14 @@ function Sidebar({
       <div
         className="side-resize"
         role="separator"
+        tabIndex={0}
         aria-orientation="vertical"
         aria-label={t('sidebar.resize')}
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        aria-valuenow={sidebarWidth}
         onPointerDown={onResizeDown}
+        onKeyDown={onResizeKeyDown}
       />
     </aside>
   );

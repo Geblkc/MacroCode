@@ -48,6 +48,12 @@
   --accent-line: rgba(0, 230, 118, 0.3);
   --accent-glow: rgba(0, 230, 118, 0.07);
   --accent-ink: #04150c;
+  --accent-strong: #00c563;
+  /* Geriye dönük takma adlar (team/agent CSS'leri bunları bekliyordu) */
+  --surface-2: var(--bg-overlay);
+  --danger: #b45454;
+  --ok: #5aa87a;
+  --tracking-ui: 0;
 
   /* ── Anlamsal renkler (rol/kanal) — prototip paleti ── */
   --col-user: #7aa2ff;
@@ -74,6 +80,10 @@
   --sh-3: 0 32px 80px -16px rgba(0, 0, 0, 0.85);
   --sh-glow: 0 0 0 1px var(--accent-line), 0 0 20px -6px var(--accent);
 
+  /* ── Font aileleri (mono = JetBrains; inter modu yalnızca --font-ui'yi ezer) ── */
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-ui: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
   /* ── Tipografi ──
      `--font-size` kullanıcı ayarıdır (Ayarlar → Görünüm, 11–20 px; App.tsx
      kök elemana satır içi yazar). Ölçek **tüm** `--fs-*` token'larına yayılır:
@@ -83,7 +93,7 @@
      13 → 10 / 11 / 12 / 13 / 15 / 18 / 24 px. */
   --fs-base: 13px;
   --font-size: var(--fs-base);
-  --fs-2xs: calc(var(--font-size) * 0.77);
+  --fs-2xs: calc(var(--font-size) * 0.85);
   --fs-xs: calc(var(--font-size) * 0.85);
   --fs-sm: calc(var(--font-size) * 0.92);
   --fs-md: var(--font-size);
@@ -160,7 +170,7 @@
 
 /* Arayüz kabuğu için sans fontu (JetBrains Mono yerine) */
 [data-uifont='inter'] {
-  --font-mono: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Yalnızca kabuk (font-ui) sans olur; kod/terminal --font-mono ile JetBrains kalır. */
   --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 

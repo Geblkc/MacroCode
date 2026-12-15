@@ -15,6 +15,8 @@ import type { GitConfirmFn } from './types';
 
 interface Props {
   confirm: GitConfirmFn;
+  /** Gizli pane mount'ta kalırken polling'i durdur (varsayılan: aktif). */
+  active?: boolean;
 }
 
 const POLL_MS = 6000;
@@ -23,7 +25,7 @@ const POLL_MS = 6000;
  * Git içeriği — dock kabuğu (`RightDock`) içinde render edilir.
  * Panel başlığı, kapatma ve yeniden boyutlandırma dock'a aittir.
  */
-export default function GitPanel({ confirm }: Props) {
+export default function GitPanel({ confirm, active = true }: Props) {
   const t = useT();
   const root = useWorkspaceStore((s) => s.root);
 
@@ -44,8 +46,9 @@ export default function GitPanel({ confirm }: Props) {
   const push = useGitStore((s) => s.push);
   const init = useGitStore((s) => s.init);
 
-  // Görünürken ilk yükleme + periyodik yenileme.
+  // Görünürken ilk yükleme + periyodik yenileme (gizli pane'de polling yok).
   useEffect(() => {
+    if (!active) return;
     void refresh(root);
     const tick = () => {
       if (document.visibilityState === 'visible') void refresh(root);
@@ -59,7 +62,7 @@ export default function GitPanel({ confirm }: Props) {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [root, refresh]);
+  }, [root, refresh, active]);
 
   const fail = (e: unknown) => {
     const err = asGitError(e);

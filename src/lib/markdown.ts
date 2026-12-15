@@ -412,6 +412,12 @@ function renderInline(doc: Document, parent: HTMLElement, text: string): void {
         a.textContent = t.text;
         a.rel = 'noreferrer noopener';
         a.target = '_blank';
+        // Tauri'de sistem tarayıcısında aç (düz _blank webview'de tanımsız pencere açar).
+        a.addEventListener('click', (e) => {
+          if (!('__TAURI_INTERNALS__' in window)) return;
+          e.preventDefault();
+          void import('./openExternal').then((m) => m.openExternal(t.href));
+        });
         parent.appendChild(a);
         break;
       }
@@ -498,6 +504,9 @@ function renderBlocks(doc: Document, parent: HTMLElement, blocks: MdBlock[]): vo
         break;
       }
       case 'table': {
+        // Geniş tablo sohbeti yatay taşırmasın diye kaydırılabilir sarmalayıcı.
+        const wrap = doc.createElement('div');
+        wrap.className = 'md-table-wrap';
         const table = doc.createElement('table');
         const thead = doc.createElement('thead');
         const tr = doc.createElement('tr');
@@ -519,7 +528,8 @@ function renderBlocks(doc: Document, parent: HTMLElement, blocks: MdBlock[]): vo
           tbody.appendChild(r);
         }
         table.appendChild(tbody);
-        parent.appendChild(table);
+        wrap.appendChild(table);
+        parent.appendChild(wrap);
         break;
       }
     }

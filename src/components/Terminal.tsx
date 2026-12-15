@@ -366,6 +366,16 @@ export default function Terminal({
     setShowJump(!stuck && el.scrollHeight > el.clientHeight + 40);
   };
 
+  // Yeni onay kartı geldiğinde alta kaydır: kart uzun geçmişin altında
+  // görünmez kalıp agent'ın sessizce beklemesine yol açıyordu.
+  const prevPendingCountRef = useRef(0);
+  useEffect(() => {
+    const n = pending?.length ?? 0;
+    const prev = prevPendingCountRef.current;
+    prevPendingCountRef.current = n;
+    if (n > prev && n > 0) scrollToBottom();
+  }, [pending, scrollToBottom]);
+
   // Satırlar değiştikçe (streaming/yeni mesaj) alta yapışmayı korur.
   // Faz 3: kare başına en fazla bir kez ölç/scroll (her delta'da zorunlu
   // layout yerine rAF'a birleştirilir).
@@ -413,7 +423,13 @@ export default function Terminal({
   const hits = useMemo(
     () =>
       findHits(
-        view.map((l) => ({ key: l.key, text: l.content })),
+        // Araç çıktısı ve reasoning metni de aranabilir olsun (vurgu yine satır bazlı).
+        view.map((l) => ({
+          key: l.key,
+          text: [l.content, l.reasoning ?? '', l.tool?.output ?? '', l.tool?.args ?? '']
+            .filter(Boolean)
+            .join('\n'),
+        })),
         query,
       ),
     [view, query],
@@ -523,14 +539,44 @@ export default function Terminal({
     else el.scrollTop += el.scrollHeight - prev;
   }, [visibleTurnCount]);
 
-  /** Açık araç kartı (kompakt satıra tıklanınca tam kart açılır). */
-  const [expandedToolId, setExpandedToolId] = useState<string | null>(null);
-  const toggleTool = useCallback((id: string) => {
-    setExpandedToolId((prev) => (prev === id ? null : id));
-  }, []);
-  // Oturum değişince açık kart sıfırlanır (eski oturumun aracı görünmesin).
+  // Arama eşleşmesi gizli (pencere dışı) turdaysa pencereyi o tura kadar genişlet;
+  // genişletme commit olunca hedefe kaydır (önceden scrollToKey sessizce no-op'tu).
+  const pendingSearchKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    setExpandedToolId(null);
+    if (!searchOpen || curHit < 0) return;
+    const key = hits[curHit].key;
+    const turnIdx = turns.findIndex((turn) =>
+      turn.segments.some((seg) =>
+        seg.kind === 'line' ? seg.line.key === key : seg.lines.some((l) => l.key === key),
+      ),
+    );
+    if (turnIdx < 0) return;
+    const needed = turns.length - turnIdx;
+    if (needed > visibleTurnCount) {
+      pendingSearchKeyRef.current = key;
+      setVisibleTurnCount(needed);
+    }
+  }, [searchOpen, curHit, hits, turns, visibleTurnCount]);
+  useLayoutEffect(() => {
+    const key = pendingSearchKeyRef.current;
+    if (!key) return;
+    pendingSearchKeyRef.current = null;
+    scrollToKey(key);
+  }, [visibleTurnCount, scrollToKey]);
+
+  /** Açık araç kartları — birden çok kart aynı anda açık kalabilir (karşılaştırma). */
+  const [expandedToolIds, setExpandedToolIds] = useState<ReadonlySet<string>>(new Set());
+  const toggleTool = useCallback((id: string) => {
+    setExpandedToolIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  // Oturum değişince açık kartlar sıfırlanır (eski oturumun aracı görünmesin).
+  useEffect(() => {
+    setExpandedToolIds(new Set());
   }, [session?.id]);
 
   // ── Faz 3 — gerçek veriden diff ──
@@ -691,10 +737,14 @@ export default function Terminal({
                   .map((k) => rowMarks(k))
                   .find(Boolean);
 
-                // Turun metin gövdesi: kopyalama ve yeniden deneme buradan beslenir.
-                const primary = turn.segments.find((seg) => seg.kind === 'line');
-                const primaryLine = primary && primary.kind === 'line' ? primary.line : undefined;
-                const canCopy = !!primaryLine?.content?.trim();
+                // Turun metin gövdesi: kopyalama TÜM metin segmentlerini kapsar
+                // (araç satırları arasındaki ikinci metin de dahil — yalnız ilk
+                // segmenti kopyalamak yanıtı sessizce kırpıyordu).
+                const textParts = turn.segments.flatMap((seg) =>
+                  seg.kind === 'line' && seg.line.content.trim() ? [seg.line.content] : [],
+                );
+                const canCopy = textParts.length > 0;
+                const copyTextFull = textParts.join('\n\n');
                 const retryFn = turn.segments.find(
                   (seg) => seg.kind === 'line' && seg.line.retry,
                 ) as { kind: 'line'; line: ViewLine } | undefined;
@@ -767,7 +817,7 @@ export default function Terminal({
                     mode={turn.role === 'assistant' ? (session?.agentMode ?? 'build') : undefined}
                     className={marks}
                     canCopy={canCopy}
-                    onCopy={canCopy && primaryLine ? () => copy(primaryLine.content) : undefined}
+                    onCopy={canCopy ? () => copy(copyTextFull) : undefined}
                     onRetry={onRetry}
                     footer={footer}
                   >
@@ -780,7 +830,7 @@ export default function Terminal({
                           <div key={seg.key} className="turn-tools">
                             <ToolStream
                               tools={toolEvents}
-                              expandedId={expandedToolId}
+                              expandedIds={expandedToolIds}
                               onToggle={toggleTool}
                             />
                           </div>

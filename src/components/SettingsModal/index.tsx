@@ -696,6 +696,11 @@ export default function SettingsModal({ open, onClose }: Props) {
   };
 
   const persistDraft = async () => {
+    // Doğrulama hatası, hatanın olduğu sekmeye götürür (kullanıcı hatayı görür).
+    const failOn = (tabId: TabId, msg: string) => {
+      selectTab(tabId);
+      setFormError(msg);
+    };
     // MCP doğrulama (id'ler keystore kuralına uymalı: mcp_<slug>).
     const keptMcps = draft.mcps.filter((c) => !c.removed);
     const usedMcpIds = new Set<string>();
@@ -708,7 +713,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     for (const c of keptMcps) {
       const name = c.name.trim();
       if (!name) {
-        setFormError(t('settings.mcp.error.nameEmpty'));
+        failOn('mcp', t('settings.mcp.error.nameEmpty'));
         return;
       }
       let id = c.isNew ? makeMcpServerId(name) : c.id;
@@ -721,7 +726,7 @@ export default function SettingsModal({ open, onClose }: Props) {
         .filter(Boolean);
       if (c.transport === 'http') {
         if (!/^https?:\/\/.+/.test(c.url.trim())) {
-          setFormError(t('settings.mcp.error.urlScheme', { name }));
+          failOn('mcp', t('settings.mcp.error.urlScheme', { name }));
           return;
         }
         mcpFinals.push({
@@ -739,7 +744,7 @@ export default function SettingsModal({ open, onClose }: Props) {
         });
       } else {
         if (!c.command.trim()) {
-          setFormError(t('settings.mcp.error.commandEmpty', { name }));
+          failOn('mcp', t('settings.mcp.error.commandEmpty', { name }));
           return;
         }
         const { keys, values } = parseEnvText(c.envText);
@@ -771,16 +776,16 @@ export default function SettingsModal({ open, onClose }: Props) {
     for (const c of kept) {
       const name = c.name.trim();
       if (!name) {
-        setFormError(t('settings.providers.error.nameEmpty'));
+        failOn('providers', t('settings.providers.error.nameEmpty'));
         return;
       }
       if (!/^https?:\/\/.+/.test(c.baseUrl.trim())) {
-        setFormError(t('settings.providers.error.baseUrlScheme', { name }));
+        failOn('providers', t('settings.providers.error.baseUrlScheme', { name }));
         return;
       }
       const models = parseEndpointModels(c.modelsText);
       if (models.length === 0) {
-        setFormError(t('settings.providers.error.modelsEmpty', { name }));
+        failOn('providers', t('settings.providers.error.modelsEmpty', { name }));
         return;
       }
       let id = c.isNew ? makeEndpointId(name) : c.id;

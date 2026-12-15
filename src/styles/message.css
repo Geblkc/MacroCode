@@ -565,8 +565,8 @@
 /* Önceki / sonraki eşleşme (prototip: iki ghost-icon). */
 .term-search-nav {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -611,6 +611,8 @@
   border: none;
   color: var(--text-tertiary);
   cursor: pointer;
+  width: 28px;
+  height: 28px;
   padding: 2px;
   border-radius: var(--r-sm);
   display: grid;

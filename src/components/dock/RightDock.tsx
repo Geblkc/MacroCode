@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useT } from '../../lib/i18n';
 import type { TranslationKey } from '../../lib/i18n';
 import { nextTabIndex } from '../../lib/tabNav';
-import { useDockStore, type DockTab } from '../../store/dock';
+import { useDockStore, DOCK_MIN_WIDTH, DOCK_MAX_WIDTH, type DockTab } from '../../store/dock';
 import { useGitStore } from '../../store/git';
 import { useWorkspaceStore } from '../../store/workspace';
 import { Icon } from '../icons';
@@ -67,6 +67,12 @@ export default function RightDock({
   const root = useWorkspaceStore((s) => s.root);
   const gitLoading = useGitStore((s) => s.loading);
   const refreshGit = useGitStore((s) => s.refresh);
+  // Ziyaret edilen paneller mount'ta kalır (arama/filtre/scroll sekme değişiminde
+  // kaybolmasın) — SettingsModal'ın visited deseniyle aynı.
+  const [visited, setVisited] = useState<DockTab[]>(() => [tab]);
+  useEffect(() => {
+    setVisited((v) => (v.includes(tab) ? v : [...v, tab]));
+  }, [tab]);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const tabBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -111,6 +117,22 @@ export default function RightDock({
     [setWidth],
   );
 
+  // Klavyeyle yeniden boyutlandırma: sol ok dock'u genişletir, sağ ok daraltır.
+  const onResizeKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const step = e.shiftKey ? 40 : 10;
+      let next: number | null = null;
+      if (e.key === 'ArrowLeft') next = width + step;
+      else if (e.key === 'ArrowRight') next = width - step;
+      else if (e.key === 'Home') next = DOCK_MIN_WIDTH;
+      else if (e.key === 'End') next = DOCK_MAX_WIDTH;
+      if (next === null) return;
+      e.preventDefault();
+      setWidth(next);
+    },
+    [width, setWidth],
+  );
+
   if (!open) return null;
 
   return (
@@ -118,8 +140,14 @@ export default function RightDock({
       <div
         className="dock-resize"
         onPointerDown={startResize}
+        onKeyDown={onResizeKeyDown}
         role="separator"
+        tabIndex={0}
         aria-orientation="vertical"
+        aria-label={t('dock.resize')}
+        aria-valuemin={DOCK_MIN_WIDTH}
+        aria-valuemax={DOCK_MAX_WIDTH}
+        aria-valuenow={width}
         title={t('dock.resize')}
       />
 
@@ -176,25 +204,48 @@ export default function RightDock({
         tabIndex={0}
         aria-labelledby={`dock-tab-${tab}`}
       >
-        {tab === 'artifacts' ? (
-          <ArtifactsPane
-            onOpenChanges={() => setTab('changes')}
-            onRestoreSnapshot={onRestoreSnapshot}
-          />
-        ) : tab === 'changes' ? (
-          <GitPanel confirm={confirm} />
-        ) : tab === 'browser' ? (
-          <BrowserPane />
-        ) : tab === 'terminal' ? (
-          <TerminalPane />
-        ) : tab === 'context' ? (
-          <ContextPanel />
-        ) : tab === 'team' ? (
-          <TeamPane onOpenSettings={onOpenSettings} />
-        ) : tab === 'overview' ? (
-          <OverviewPanel />
-        ) : (
-          <SessionHistoryPanel onOpenSessionInScope={onOpenSessionInScope} />
+        {visited.includes('artifacts') && (
+          <div className="dock-pane" hidden={tab !== 'artifacts'}>
+            <ArtifactsPane
+              onOpenChanges={() => setTab('changes')}
+              onRestoreSnapshot={onRestoreSnapshot}
+            />
+          </div>
+        )}
+        {visited.includes('changes') && (
+          <div className="dock-pane" hidden={tab !== 'changes'}>
+            <GitPanel confirm={confirm} active={tab === 'changes'} />
+          </div>
+        )}
+        {visited.includes('browser') && (
+          <div className="dock-pane" hidden={tab !== 'browser'}>
+            <BrowserPane />
+          </div>
+        )}
+        {visited.includes('terminal') && (
+          <div className="dock-pane" hidden={tab !== 'terminal'}>
+            <TerminalPane />
+          </div>
+        )}
+        {visited.includes('context') && (
+          <div className="dock-pane" hidden={tab !== 'context'}>
+            <ContextPanel />
+          </div>
+        )}
+        {visited.includes('team') && (
+          <div className="dock-pane" hidden={tab !== 'team'}>
+            <TeamPane onOpenSettings={onOpenSettings} />
+          </div>
+        )}
+        {visited.includes('overview') && (
+          <div className="dock-pane" hidden={tab !== 'overview'}>
+            <OverviewPanel />
+          </div>
+        )}
+        {visited.includes('history') && (
+          <div className="dock-pane" hidden={tab !== 'history'}>
+            <SessionHistoryPanel onOpenSessionInScope={onOpenSessionInScope} />
+          </div>
         )}
       </div>
     </aside>

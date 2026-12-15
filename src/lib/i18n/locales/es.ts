@@ -144,6 +144,10 @@ export const es: Record<TranslationKey, Message> = {
     'Estos chats se abrieron en otras carpetas; muévelos desde el historial de sesiones',
 
   'sidebar.clearView': 'Limpiar la vista',
+  'sidebar.confirmClearTitle': '¿Limpiar la vista?',
+  'sidebar.confirmClearMessage':
+    'Los mensajes de esta sesión se ocultarán (no se borran; vuelven tras recargar).',
+  'sidebar.confirmClearOk': 'Limpiar',
   'sidebar.exportJson': 'Descargar la sesión activa en JSON',
   'sidebar.exportJsonAria': 'Exportar JSON',
   'sidebar.importJson': 'Importar una copia de seguridad JSON',
@@ -188,6 +192,7 @@ export const es: Record<TranslationKey, Message> = {
   /* ── Barra de entrada ── */
   'input.placeholder': 'Escribe un mensaje… / para comandos',
   'input.placeholderWaiting': 'esperando respuesta…',
+  'input.busy': 'No enviado: hay una respuesta en curso — inténtalo al terminar.',
   'input.send': 'Enviar',
   'input.stop': 'Detener',
   'input.addImage': 'Añadir imagen',

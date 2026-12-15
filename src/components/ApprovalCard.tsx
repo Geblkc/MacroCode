@@ -106,10 +106,7 @@ export default function ApprovalCard({
             <input
               type="checkbox"
               checked={checked}
-              onChange={(e) => {
-                setChecked(e.target.checked);
-                if (e.target.checked) onAlways?.();
-              }}
+              onChange={(e) => setChecked(e.target.checked)}
             />
             {t('approval.alwaysRun')}
           </label>
@@ -120,7 +117,16 @@ export default function ApprovalCard({
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReject}>
             {t('approval.reject')} {showKeys ? <span className="kbd">Esc</span> : null}
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onApprove}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              // "Her zaman çalıştır" allowlist'e ANCAK onay anında ve işaretliyse yazılır;
+              // kutuyu işaretleyip reddetmek komutu kalıcı onaysız yapmaz.
+              if (checked) onAlways?.();
+              onApprove?.();
+            }}
+          >
             {t('approval.approve')} {showKeys ? <span className="kbd">Enter</span> : null}
           </button>
         </div>

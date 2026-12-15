@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../store/settings';
 import type { Provider } from '../../types';
 import type { CustomDraft, Draft, SecretDraft, TestConn } from './types';
 import { Icon } from '../icons';
+import { openExternal } from '../../lib/openExternal';
 
 interface Props {
   draft: Draft;
@@ -172,6 +173,10 @@ function SecretCard(p: SecretRowProps) {
           href={p.keyUrl}
           target="_blank"
           rel="noreferrer noopener"
+          onClick={(e) => {
+            e.preventDefault();
+            void openExternal(p.keyUrl ?? '');
+          }}
           title={p.keyUrlLabel ? `${t('settings.providers.getKey')}: ${p.keyUrlLabel}` : undefined}
         >
           <Icon name="key" size="sm" />
@@ -306,6 +311,10 @@ export default function ProvidersTab(props: Props) {
                     href={def.keyUrl}
                     target="_blank"
                     rel="noreferrer noopener"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void openExternal(def.keyUrl ?? '');
+                    }}
                     title={`${t('settings.providers.getKey')}: ${def.keyUrlLabel ?? ''}`}
                   >
                     <Icon name="download" size="sm" />

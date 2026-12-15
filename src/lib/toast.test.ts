@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearToasts,
   dismissToast,
+  pauseToast,
+  resumeToast,
   showToast,
   subscribeToasts,
   toast,
@@ -64,6 +66,20 @@ describe('toast — bildirim kanalı', () => {
     showToast('kapanacak', 'ok', 1000);
     expect(toastItems()).toHaveLength(1);
     vi.advanceTimersByTime(1000);
+    expect(toastItems()).toHaveLength(0);
+  });
+
+  it('pause/resume otomatik kapanmayı erteler', () => {
+    vi.useFakeTimers();
+    const id = showToast('duraklat', 'ok', 1000);
+    vi.advanceTimersByTime(400);
+    pauseToast(id);
+    vi.advanceTimersByTime(5000);
+    expect(toastItems()).toHaveLength(1);
+    resumeToast(id);
+    vi.advanceTimersByTime(599);
+    expect(toastItems()).toHaveLength(1);
+    vi.advanceTimersByTime(2);
     expect(toastItems()).toHaveLength(0);
   });
 

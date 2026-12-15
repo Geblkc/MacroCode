@@ -172,6 +172,11 @@
   color: var(--text-tertiary);
 }
 
+.md-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .md table {
   border-collapse: collapse;
   width: 100%;

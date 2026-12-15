@@ -18,6 +18,7 @@ import { copyText } from '../../lib/clipboard';
 import { Icon } from '../icons';
 import Switch from '../Switch';
 import { toast } from '../../lib/toast';
+import { openExternal } from '../../lib/openExternal';
 
 type UpdateStatus =
   | { kind: 'idle' }
@@ -134,7 +135,16 @@ export default function AboutTab() {
             {t('settings.about.copyVersion')}
           </button>
           {REPO_URL ? (
-            <a className="btn btn-sm" href={REPO_URL} target="_blank" rel="noreferrer noopener">
+            <a
+              className="btn btn-sm"
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              onClick={(e) => {
+                e.preventDefault();
+                void openExternal(REPO_URL);
+              }}
+            >
               <Icon name="branch" size="sm" />
               {t('settings.about.source')}
             </a>
@@ -144,6 +154,10 @@ export default function AboutTab() {
             href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html"
             target="_blank"
             rel="noreferrer noopener"
+            onClick={(e) => {
+              e.preventDefault();
+              void openExternal('https://www.gnu.org/licenses/old-licenses/gpl-2.0.html');
+            }}
           >
             {t('settings.about.license')} · {LICENSE}
           </a>

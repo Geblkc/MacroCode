@@ -308,6 +308,7 @@
   display: flex;
   gap: 1px;
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--dur-1) var(--ease-out);
   flex-shrink: 0;
 }
@@ -315,11 +316,12 @@
 .turn:hover .turn-actions,
 .turn:focus-within .turn-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .mini-icon {
-  width: 23px;
-  height: 23px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   padding: 0;

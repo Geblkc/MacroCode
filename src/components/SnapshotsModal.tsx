@@ -1,5 +1,6 @@
 /** Proje anlık görüntülerini oluşturma / listeleme / geri yükleme paneli. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../lib/i18n';
 import {
   createSnapshot,
@@ -41,6 +42,8 @@ export default function SnapshotsModal({ open, root, onClose, onMessage, confirm
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const trapKey = useFocusTrap(dialogRef, open);
 
   const load = useCallback(async () => {
     if (!root) return;
@@ -59,14 +62,16 @@ export default function SnapshotsModal({ open, root, onClose, onMessage, confirm
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== 'Escape') return;
+      // Üstte ConfirmDialog açıkken Esc önce onu kapatır; işlem sürerken de kapatma.
+      if (e.target instanceof HTMLElement && e.target.closest('.confirm')) return;
+      if (busy) return;
+      e.stopPropagation();
+      onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+  }, [open, onClose, busy]);
 
   if (!open) return null;
 
@@ -150,18 +155,30 @@ export default function SnapshotsModal({ open, root, onClose, onMessage, confirm
     });
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div
+      className="modal-overlay"
+      onClick={() => {
+        if (!busy) onClose();
+      }}
+    >
       <div
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('snapshot.title')}
+        ref={dialogRef}
+        onKeyDown={trapKey}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <Icon name="clock" className="head-icon" />
           <span className="modal-title">{t('snapshot.title')}</span>
-          <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>
+          <button
+            className="modal-close"
+            onClick={onClose}
+            disabled={busy}
+            aria-label={t('common.close')}
+          >
             <Icon name="x" size="sm" />
           </button>
         </div>
@@ -172,6 +189,7 @@ export default function SnapshotsModal({ open, root, onClose, onMessage, confirm
             <>
               <div className="snapshot-create">
                 <input
+                  data-autofocus=""
                   className="snapshot-input"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}

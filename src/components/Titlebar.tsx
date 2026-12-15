@@ -182,6 +182,17 @@ export default function Titlebar({
             </b>
             <Icon name="chevron-down" size="sm" />
           </button>
+        ) : onRootCommand ? (
+          /* Kök yokken de görünür giriş: boş sohbette Welcome ipucuna bağımlı kalma. */
+          <button
+            className="workspace-chip"
+            title={t('workspace.pick')}
+            aria-label={t('workspace.pick')}
+            onClick={() => onRootCommand('')}
+          >
+            <Icon name="folder" size="sm" />
+            <b className="workspace-chip-label">{t('workspace.pick')}</b>
+          </button>
         ) : null}
 
         {wsOpen && onRootCommand ? (

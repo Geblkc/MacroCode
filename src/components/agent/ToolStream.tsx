@@ -13,7 +13,7 @@ interface Props {
    * Prototipteki `.tool-row` kompakt satırlar varsayılandır; bir satıra
    * tıklamak o aracın **tam kartını** açar (çıktı kaybolmaz).
    */
-  expandedId?: string | null;
+  expandedIds?: ReadonlySet<string>;
   onToggle?: (id: string) => void;
 }
 
@@ -38,14 +38,14 @@ function metaOf(tool: ToolEvent, t: ReturnType<typeof useT>): string {
  * Veri: `Terminal`'in ürettiği gerçek `ToolEvent` listesi (timeline'dan).
  * Hiçbir satır uydurulmaz; durum ikonu gerçek `status` alanından gelir.
  */
-function ToolStream({ tools, expandedId, onToggle }: Props) {
+function ToolStream({ tools, expandedIds, onToggle }: Props) {
   const t = useT();
   if (tools.length === 0) return null;
 
   return (
     <div className="tool-stream" role="group" aria-label={t('turn.toolsTitle')}>
       {tools.map((tool) => {
-        const expanded = expandedId === tool.id;
+        const expanded = expandedIds?.has(tool.id) ?? false;
         const labelKey = AGENT_TOOL_LABEL[tool.name];
         const label = labelKey ? t(labelKey) : tool.name;
         const target = tool.target || tool.args;

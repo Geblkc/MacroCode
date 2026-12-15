@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Model, Provider } from '../types';
 import { Icon } from './icons';
 import ModelDropdown from './ModelDropdown';
@@ -42,6 +42,12 @@ export default function ModelPicker({
   id,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Kapanışta odak tetikleyiciye döner (arama alanı unmount olup odak body'ye düşmesin).
+  const close = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
   const known = models.some((m) => m.id === value);
   // Bilinmeyen değer: çağrı verdiyse o, yoksa listede olmayan değer kendisi.
   const extra = extraValue || (value && !known ? value : null);
@@ -49,6 +55,7 @@ export default function ModelPicker({
   return (
     <div className="model-field">
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`input model-field-btn${value ? '' : ' empty'}`}
@@ -61,7 +68,7 @@ export default function ModelPicker({
       </button>
       <ModelDropdown
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         anchor="field"
         models={models}
         locked={locked}

@@ -333,7 +333,7 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
 
-      setFontSize: (size) => set({ fontSize: Math.min(20, Math.max(10, Math.round(size))) }),
+      setFontSize: (size) => set({ fontSize: Math.min(20, Math.max(11, Math.round(size))) }),
 
       setBaseUrlOverride: (provider, url) => {
         set((s) => {

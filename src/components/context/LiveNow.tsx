@@ -43,16 +43,14 @@ export default function LiveNow({ activity }: Props) {
   }
 
   return (
-    <div
-      className="ctx-now"
-      data-phase={activity.phase}
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-    >
+    /* Canlı bölge DEĞİL: saniyelik sayaç ekran okuyucuda her saniye duyurulurdu.
+       Aşama metni düz metin olarak okunabilir; süre görsel-only. */
+    <div className="ctx-now" data-phase={activity.phase}>
       <span className="ctx-now-dot" aria-hidden="true" />
       <span className="ctx-now-phase">{label}</span>
-      <span className="ctx-now-time">{formatDuration(now - activity.startedAt)}</span>
+      <span className="ctx-now-time" aria-hidden="true">
+        {formatDuration(now - activity.startedAt)}
+      </span>
       {detail ? (
         <span className="ctx-now-detail">
           <Icon name={phaseIcon(activity.phase)} size="sm" />

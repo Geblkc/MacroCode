@@ -143,6 +143,10 @@ export const en: Record<TranslationKey, Message> = {
     'These chats were opened in other folders; move them from Session history',
 
   'sidebar.clearView': 'Clear view',
+  'sidebar.confirmClearTitle': 'Clear the view?',
+  'sidebar.confirmClearMessage':
+    'Messages in this session will be hidden (not deleted; they return after a reload).',
+  'sidebar.confirmClearOk': 'Clear',
   'sidebar.exportJson': 'Download active session as JSON',
   'sidebar.exportJsonAria': 'Export JSON',
   'sidebar.importJson': 'Import JSON backup',
@@ -184,6 +188,7 @@ export const en: Record<TranslationKey, Message> = {
   /* ── Input bar ── */
   'input.placeholder': 'Type a message… / for commands',
   'input.placeholderWaiting': 'waiting for a response…',
+  'input.busy': 'Not sent: a response is still running — try again when it finishes.',
   'input.send': 'Send',
   'input.stop': 'Stop',
   'input.addImage': 'Add image',
