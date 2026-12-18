@@ -183,13 +183,14 @@ describe('useWorkspaceStore — kapsam davranışı', () => {
     expect(useWorkspaceStore.getState().recent.map((r) => r.root)).toEqual(['/p/b', '/p/a']);
   });
 
-  it('rememberActive kapsam anahtarına yazar; boş değerleri yok sayar', () => {
+  it('rememberActive kapsam anahtarına yazar; boş oturumu yok sayar, genel kovayı saklar', () => {
     const st = useWorkspaceStore.getState();
     st.rememberActive('/p/a/', 's1');
     expect(useWorkspaceStore.getState().activeByScope).toEqual({ '/p/a': 's1' });
+    // Genel kova (`''`) da hatırlanır; yalnız boş oturum kimliği yok sayılır.
     st.rememberActive('', 's2');
     st.rememberActive('/p/b', '');
-    expect(useWorkspaceStore.getState().activeByScope).toEqual({ '/p/a': 's1' });
+    expect(useWorkspaceStore.getState().activeByScope).toEqual({ '/p/a': 's1', '': 's2' });
   });
 
   it('aynı değer tekrar yazılırsa durum referansı korunur', () => {

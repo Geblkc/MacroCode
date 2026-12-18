@@ -189,6 +189,9 @@ export function getDisallowedToolsForMode(mode: AgentMode = 'build'): string[] {
   // Eskiden ask dalında `subagent` elle tekrar ediliyordu (zaten
   // `WRITE_AND_EXEC_TOOL_NAMES` içinde) → bakım riski.
   const disallowed = new Set<string>(WRITE_AND_EXEC_TOOL_NAMES);
+  // A3: merge_worker ana kökü değiştirir — salt-okunur modlarda (plan/ask)
+  // şemada da sunulmaz, çağrılırsa da mod yasağına takılır.
+  disallowed.add('merge_worker');
   if (mode === 'ask') {
     // Ask modu planlama araçlarını da sunmaz → yasak listesiyle simetrik.
     for (const name of PLANNING_TOOL_NAMES) disallowed.add(name);

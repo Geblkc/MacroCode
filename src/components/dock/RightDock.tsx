@@ -16,6 +16,7 @@ import ArtifactsPane from './ArtifactsPane';
 import BrowserPane from './BrowserPane';
 import TerminalPane from './TerminalPane';
 import TeamPane from './team/TeamPane';
+import AcpPane from '../acp/AcpPane';
 
 interface Props {
   confirm: GitConfirmFn;
@@ -41,6 +42,7 @@ const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: Translation
   { id: 'terminal', labelKey: 'dock.tab.terminal', shortKey: 'dock.tab.terminal.short' },
   { id: 'context', labelKey: 'dock.tab.context', shortKey: 'dock.tab.context.short' },
   { id: 'team', labelKey: 'dock.tab.team', shortKey: 'dock.tab.team.short' },
+  { id: 'acp', labelKey: 'dock.tab.acp', shortKey: 'dock.tab.acp.short' },
   { id: 'overview', labelKey: 'dock.tab.overview', shortKey: 'dock.tab.overview.short' },
   { id: 'history', labelKey: 'dock.tab.history', shortKey: 'dock.tab.history.short' },
 ];
@@ -235,6 +237,11 @@ export default function RightDock({
         {visited.includes('team') && (
           <div className="dock-pane" hidden={tab !== 'team'}>
             <TeamPane onOpenSettings={onOpenSettings} />
+          </div>
+        )}
+        {visited.includes('acp') && (
+          <div className="dock-pane" hidden={tab !== 'acp'}>
+            <AcpPane onOpenSettings={onOpenSettings} />
           </div>
         )}
         {visited.includes('overview') && (

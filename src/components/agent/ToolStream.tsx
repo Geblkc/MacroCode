@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import type { ToolEvent } from '../../types';
 import { useT } from '../../lib/i18n';
-import { AGENT_TOOL_LABEL } from '../../lib/agentActivity';
 import { compactToolTarget } from '../../lib/toolOutputDisplay';
 import ToolCallCard from '../ToolCallCard';
 import { Icon } from '../icons';
@@ -46,8 +45,7 @@ function ToolStream({ tools, expandedIds, onToggle }: Props) {
     <div className="tool-stream" role="group" aria-label={t('turn.toolsTitle')}>
       {tools.map((tool) => {
         const expanded = expandedIds?.has(tool.id) ?? false;
-        const labelKey = AGENT_TOOL_LABEL[tool.name];
-        const label = labelKey ? t(labelKey) : tool.name;
+        const label = tool.name;
         const target = tool.target || tool.args;
         const awaiting = tool.awaitingApproval === true;
         const running = tool.status === 'run' && !awaiting;
@@ -109,6 +107,7 @@ function ToolStream({ tools, expandedIds, onToggle }: Props) {
               <span className="tool-arg" />
             )}
             <span className="tool-meta">{metaOf(tool, t)}</span>
+            <Icon name="chevron-right" size="sm" className="tool-row-chev" />
           </button>
         );
       })}

@@ -3,6 +3,7 @@ import type { Session } from '../types';
 import {
   __resetSessionSummaryCache,
   countOutside,
+  selectGeneralSummaries,
   selectSessionSummaries,
   selectSummariesInScope,
   summarizeSession,
@@ -139,17 +140,30 @@ describe('Workspace kapsamı — özet ve süzme', () => {
     expect(out[1].deletedAt).toBe(5);
   });
 
-  it('countOutside kapsam dışındaki arşivsiz oturumları sayar', () => {
+  it('countOutside kapsam dışındaki arşivsiz oturumları sayar (klasörsüz hariç)', () => {
     const list = [mk('a', { workspace: '/p/a' }), mk('b'), mk('c', { workspace: '/p/b' })];
     const summaries = selectSessionSummaries(list);
-    expect(countOutside(summaries, '/p/a')).toBe(2);
+    // Klasörsüz 'b' Sidebar'da "Genel" grubunda görünür; ipucu yalnız 'c'yi sayar.
+    expect(countOutside(summaries, '/p/a')).toBe(1);
     expect(countOutside(summaries, '')).toBe(2);
     // Arşivlenmiş yabancı oturum sayılmaz.
     const withArchived = selectSessionSummaries([
       ...list,
       mk('d', { workspace: '/p/z', deletedAt: 9 }),
     ]);
-    expect(countOutside(withArchived, '/p/a')).toBe(2);
+    expect(countOutside(withArchived, '/p/a')).toBe(1);
+  });
+
+  it('selectGeneralSummaries yalnız klasörsüz oturumları döndürür', () => {
+    const list = [
+      mk('a', { workspace: '/p/a' }),
+      mk('b'),
+      mk('c', { workspace: '/p/b' }),
+      mk('d', { deletedAt: 7 }),
+    ];
+    const summaries = selectSessionSummaries(list);
+    // Arşiv süzmesi çağıranın işi (selectSummariesInScope ile aynı sözleşme).
+    expect(selectGeneralSummaries(summaries).map((s) => s.id)).toEqual(['b', 'd']);
   });
 
   it('countOutside kapsam yazımı farklı olsa da aynı klasörü saymaz', () => {

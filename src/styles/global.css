@@ -45,6 +45,10 @@
   --accent-active: #00c563;
   --accent-text: #00e676;
   --accent-subtle: rgba(0, 230, 118, 0.1);
+  --accent-soft: rgba(0, 230, 118, 0.06); /* diff ekle satırı zemini (tasarım .code/.diff) */
+  /* Sözdizimi paleti — yalnız kod/diff içinde; takım dışı sabit değil. */
+  --hl-str: #9be28f;
+  --hl-pun: #8892a0;
   --accent-line: rgba(0, 230, 118, 0.3);
   --accent-glow: rgba(0, 230, 118, 0.07);
   --accent-ink: #04150c;

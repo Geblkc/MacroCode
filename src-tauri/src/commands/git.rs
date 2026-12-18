@@ -1685,6 +1685,574 @@ pub async fn git_init(root: String) -> Result<GitRepoInfo, GitError> {
     detect_info(&root).await
 }
 
+/* ─────────────────────────── A3 — takım worktree'leri ─────────────────────────── */
+
+/// Tek bir worktree girdisi (`git worktree list --porcelain`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitWorktreeEntry {
+    pub path: String,
+    pub branch: Option<String>,
+    pub head: Option<String>,
+}
+
+/// Merge öncesi dal özeti (onay kartı + koordinatör raporu).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMergePreview {
+    pub branch: String,
+    pub file_count: usize,
+    pub files: Vec<String>,
+    pub insertions: u32,
+    pub deletions: u32,
+}
+
+/// Atomic merge sonucu. `conflict`/`dirty`/`error` durumunda ana kökte
+/// hiçbir dosya değişmez; worktree korunur.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMergeResult {
+    /// merged | already-merged | conflict | dirty | error
+    pub status: String,
+    pub branch: String,
+    pub message: String,
+    pub conflicted_files: Vec<String>,
+    pub commit_sha: Option<String>,
+    pub file_count: usize,
+    pub insertions: u32,
+    pub deletions: u32,
+}
+
+fn seg_safe(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 40
+        && s.chars()
+            .next()
+            .map(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+            .unwrap_or(false)
+        && !s.ends_with('-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// `macrocode/<run8>/<agentId>` desenini çözer; desen dışıysa `None`.
+fn parse_team_branch(name: &str) -> Option<(String, String)> {
+    let mut it = name.split('/');
+    if it.next()? != "macrocode" {
+        return None;
+    }
+    let run = it.next()?;
+    let agent = it.next()?;
+    if it.next().is_some() {
+        return None;
+    }
+    let run_ok = run.len() == 8
+        && run
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    if !run_ok || !seg_safe(agent) {
+        return None;
+    }
+    Some((run.to_string(), agent.to_string()))
+}
+
+fn validate_team_branch(name: &str) -> Result<(String, String), GitError> {
+    quick_branch_check(name)?;
+    parse_team_branch(name).ok_or_else(|| {
+        ge(
+            "E_INVALID_BRANCH",
+            format!("takım dalı deseni değil: {name}"),
+        )
+    })
+}
+
+/// Worktree yolunun `<ws>/.macrocode/worktrees/<run8>/<agentId>` olduğunu
+/// doğrular ve segmentleri döndürür. Çağıran yolu dilediği gibi veremez.
+fn validate_team_worktree_path(
+    ws: &Path,
+    raw: &str,
+) -> Result<(PathBuf, String, String), GitError> {
+    let err = || {
+        ge(
+            "E_INVALID_WORKTREE_PATH",
+            "worktree yolu takım deseninde değil",
+        )
+    };
+    if raw.contains('\0') {
+        return Err(err());
+    }
+    let ws_str = ws.to_string_lossy().replace('\\', "/");
+    let ws_str = ws_str.trim_end_matches('/');
+    let norm = raw.replace('\\', "/");
+    let norm = norm.trim_end_matches('/');
+    let prefix = format!("{ws_str}/.macrocode/worktrees/");
+    let rest = norm.strip_prefix(&prefix).ok_or_else(err)?;
+    let segs: Vec<&str> = rest.split('/').collect();
+    if segs.len() != 2 {
+        return Err(err());
+    }
+    let run_ok = segs[0].len() == 8
+        && segs[0]
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    if !run_ok || !seg_safe(segs[1]) {
+        return Err(err());
+    }
+    Ok((
+        ws.join(".macrocode")
+            .join("worktrees")
+            .join(segs[0])
+            .join(segs[1]),
+        segs[0].to_string(),
+        segs[1].to_string(),
+    ))
+}
+
+/// `.macrocode/worktrees/` ana çalışma ağacında izlenmeyen olsun diye
+/// `.git/info/exclude`'a ekler (tracked `.gitignore`'a dokunmadan).
+async fn ensure_worktrees_excluded(ws: &Path) -> Result<(), GitError> {
+    let out = run_ok(
+        run_git(
+            ws,
+            &["rev-parse", "--git-common-dir"],
+            None,
+            GitOpts::default(),
+        )
+        .await?,
+    )?;
+    let raw = out.stdout.trim();
+    if raw.is_empty() {
+        return Ok(());
+    }
+    let common = {
+        let p = PathBuf::from(raw);
+        if p.is_absolute() {
+            p
+        } else {
+            ws.join(p)
+        }
+    };
+    let info_dir = common.join("info");
+    let exclude = info_dir.join("exclude");
+    let existing = std::fs::read_to_string(&exclude).unwrap_or_default();
+    let line = ".macrocode/worktrees/";
+    if !existing.lines().any(|l| l.trim() == line) {
+        let _ = std::fs::create_dir_all(&info_dir);
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&exclude) {
+            if !existing.is_empty() && !existing.ends_with('\n') {
+                let _ = writeln!(f);
+            }
+            let _ = writeln!(f, "{line}");
+        }
+    }
+    Ok(())
+}
+
+/// `git worktree list --porcelain` çıktısını ayrıştırır (saf; test edilebilir).
+fn parse_worktree_list(raw: &str) -> Vec<GitWorktreeEntry> {
+    let mut entries = Vec::new();
+    let mut path: Option<String> = None;
+    let mut branch: Option<String> = None;
+    let mut head: Option<String> = None;
+    let flush = |path: &mut Option<String>,
+                 branch: &mut Option<String>,
+                 head: &mut Option<String>,
+                 out: &mut Vec<GitWorktreeEntry>| {
+        if let Some(p) = path.take() {
+            out.push(GitWorktreeEntry {
+                path: p,
+                branch: branch.take(),
+                head: head.take(),
+            });
+        } else {
+            *branch = None;
+            *head = None;
+        }
+    };
+    for line in raw.lines() {
+        if line.is_empty() {
+            flush(&mut path, &mut branch, &mut head, &mut entries);
+        } else if let Some(p) = line.strip_prefix("worktree ") {
+            flush(&mut path, &mut branch, &mut head, &mut entries);
+            path = Some(p.trim().to_string());
+        } else if let Some(h) = line.strip_prefix("HEAD ") {
+            head = Some(h.trim().to_string());
+        } else if let Some(b) = line.strip_prefix("branch ") {
+            branch = Some(
+                b.trim()
+                    .strip_prefix("refs/heads/")
+                    .unwrap_or(b.trim())
+                    .to_string(),
+            );
+        }
+        // "detached" / "bare" / "locked" satırları: branch None kalır.
+    }
+    flush(&mut path, &mut branch, &mut head, &mut entries);
+    entries
+}
+
+/// `git diff --numstat` çıktısını (dosya listesi, +satır, −satır) toplar.
+/// Binary dosyalarda sayaç `-` gelir; satır sayısı 0 sayılır ama dosya listelenir.
+fn parse_numstat(raw: &str) -> (Vec<String>, u32, u32) {
+    let mut files = Vec::new();
+    let (mut ins, mut del) = (0u32, 0u32);
+    for line in raw.lines() {
+        let mut it = line.splitn(3, '\t');
+        let (Some(a), Some(d), Some(p)) = (it.next(), it.next(), it.next()) else {
+            continue;
+        };
+        if a != "-" {
+            ins += a.parse().unwrap_or(0);
+        }
+        if d != "-" {
+            del += d.parse().unwrap_or(0);
+        }
+        if files.len() < 500 {
+            files.push(p.to_string());
+        }
+    }
+    (files, ins, del)
+}
+
+async fn branch_exists(ws: &Path, branch: &str) -> Result<bool, GitError> {
+    let refe = format!("refs/heads/{branch}");
+    let out = run_git(
+        ws,
+        &["rev-parse", "--verify", "--quiet", &refe],
+        None,
+        GitOpts::default(),
+    )
+    .await?;
+    Ok(out.ok())
+}
+
+async fn merge_preview_of(ws: &Path, branch: &str) -> Result<TeamMergePreview, GitError> {
+    let range = format!("HEAD...{branch}");
+    let out = run_ok(
+        run_git(
+            ws,
+            &["diff", "--numstat", "--no-color", &range],
+            None,
+            GitOpts::default(),
+        )
+        .await?,
+    )?;
+    let (files, insertions, deletions) = parse_numstat(&out.stdout);
+    Ok(TeamMergePreview {
+        branch: branch.to_string(),
+        file_count: files.len(),
+        files,
+        insertions,
+        deletions,
+    })
+}
+
+async fn remove_team_worktree(ws: &Path, target: &Path, force: bool) -> Result<(), GitError> {
+    let target_s = target.to_string_lossy().into_owned();
+    let mut args: Vec<&str> = vec!["worktree", "remove"];
+    if force {
+        args.push("--force");
+    }
+    args.push(&target_s);
+    let out = run_git(ws, &args, None, GitOpts::write()).await?;
+    if !out.ok() {
+        return Err(fail(&out));
+    }
+    Ok(())
+}
+
+async fn delete_team_branch(ws: &Path, branch: &str) {
+    // Best-effort: merge/temizlik zaten gerçekleştiyse artakalan dal zararsızdır.
+    let _ = run_git(ws, &["branch", "-D", "--", branch], None, GitOpts::write()).await;
+}
+
+#[tauri::command]
+pub async fn git_team_worktree_add(
+    root: String,
+    path: String,
+    branch: String,
+) -> Result<GitWorktreeEntry, GitError> {
+    let ws = ensure_repo(&root).await?;
+    validate_team_branch(&branch)?;
+    validate_branch(&ws, &branch).await?;
+    let (target, _, _) = validate_team_worktree_path(&ws, &path)?;
+    if target.exists() {
+        return Err(ge(
+            "E_WORKTREE_EXISTS",
+            "worktree yolu zaten var · önceki koşunun dalı olabilir",
+        ));
+    }
+    let has_head = run_git(
+        &ws,
+        &["rev-parse", "--verify", "--quiet", "HEAD"],
+        None,
+        GitOpts::default(),
+    )
+    .await
+    .map(|o| o.ok())
+    .unwrap_or(false);
+    if !has_head {
+        return Err(ge(
+            "E_NO_HEAD",
+            "worktree için en az bir commit gerekir · önce bir commit yap",
+        ));
+    }
+    ensure_worktrees_excluded(&ws).await?;
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            ge(
+                "E_GIT_FAILED",
+                format!("worktree üst dizini açılamadı: {e}"),
+            )
+        })?;
+    }
+    let target_s = target.to_string_lossy().into_owned();
+    let out = run_git(
+        &ws,
+        &["worktree", "add", "-b", &branch, &target_s, "HEAD"],
+        None,
+        GitOpts::write(),
+    )
+    .await?;
+    if !out.ok() {
+        return Err(fail(&out));
+    }
+    let head = run_git(&target, &["rev-parse", "HEAD"], None, GitOpts::default())
+        .await
+        .ok()
+        .filter(|o| o.ok())
+        .map(|o| o.stdout.trim().to_string());
+    Ok(GitWorktreeEntry {
+        path: target.to_string_lossy().into_owned(),
+        branch: Some(branch),
+        head,
+    })
+}
+
+#[tauri::command]
+pub async fn git_team_worktree_list(root: String) -> Result<Vec<GitWorktreeEntry>, GitError> {
+    let ws = ensure_repo(&root).await?;
+    let out = run_ok(
+        run_git(
+            &ws,
+            &["worktree", "list", "--porcelain"],
+            None,
+            GitOpts::default(),
+        )
+        .await?,
+    )?;
+    Ok(parse_worktree_list(&out.stdout))
+}
+
+#[tauri::command]
+pub async fn git_team_worktree_remove(
+    root: String,
+    path: String,
+    branch: String,
+    force: Option<bool>,
+    delete_branch: Option<bool>,
+) -> Result<bool, GitError> {
+    let ws = ensure_repo(&root).await?;
+    let (target, _, _) = validate_team_worktree_path(&ws, &path)?;
+    remove_team_worktree(&ws, &target, force.unwrap_or(false)).await?;
+    if delete_branch.unwrap_or(false) && !branch.trim().is_empty() {
+        validate_team_branch(&branch)?;
+        delete_team_branch(&ws, &branch).await;
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn git_team_commit(
+    root: String,
+    message: String,
+    paths: Vec<String>,
+) -> Result<GitCommit, GitError> {
+    // Kök burada worktree köküdür (linked worktree'nin toplevel'i kendisi).
+    let ws = ensure_repo(&root).await?;
+    let msg = validate_message(&message)?;
+    let paths = validate_paths(&paths)?;
+    ensure_no_secret_inside_dirs(&ws, &paths).await?;
+    let st = status_of(&ws).await?;
+    if st.files.iter().any(|f| f.kind == GitFileKind::Conflicted) {
+        return Err(ge("E_CONFLICT", "çakışan dosyalar var · commit edilemez"));
+    }
+    let mut args: Vec<String> = vec!["add".into(), "-A".into(), "--".into()];
+    args.extend(paths);
+    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    run_ok(run_git(&ws, &refs, None, GitOpts::write()).await?)?;
+    let st = status_of(&ws).await?;
+    if !st.files.iter().any(|f| f.staged) {
+        return Err(ge("E_NOTHING_STAGED", "commit edilecek değişiklik yok"));
+    }
+    let out = run_git(&ws, &["commit", "-F", "-"], Some(&msg), GitOpts::write()).await?;
+    if !out.ok() {
+        return Err(fail(&out));
+    }
+    let commits = log_of(&ws, 1, 0).await.unwrap_or_default();
+    commits
+        .into_iter()
+        .next()
+        .ok_or_else(|| ge("E_GIT_FAILED", "commit oluştu ama kaydı okunamadı"))
+}
+
+#[tauri::command]
+pub async fn git_team_merge_preview(
+    root: String,
+    branch: String,
+) -> Result<TeamMergePreview, GitError> {
+    let ws = ensure_repo(&root).await?;
+    validate_team_branch(&branch)?;
+    validate_branch(&ws, &branch).await?;
+    if !branch_exists(&ws, &branch).await? {
+        return Err(ge(
+            "E_BRANCH_NOT_FOUND",
+            format!("dal bulunamadı: {branch}"),
+        ));
+    }
+    merge_preview_of(&ws, &branch).await
+}
+
+#[tauri::command]
+pub async fn git_team_merge(
+    root: String,
+    branch: String,
+    worktree_path: String,
+) -> Result<TeamMergeResult, GitError> {
+    let ws = ensure_repo(&root).await?;
+    let (run_seg, agent_seg) = validate_team_branch(&branch)?;
+    validate_branch(&ws, &branch).await?;
+    let (target, path_run, path_agent) = validate_team_worktree_path(&ws, &worktree_path)?;
+    if path_run != run_seg || path_agent != agent_seg {
+        return Err(ge(
+            "E_INVALID_WORKTREE_PATH",
+            "worktree yolu dal adıyla eşleşmiyor",
+        ));
+    }
+    let base = |status: &str, message: String| TeamMergeResult {
+        status: status.to_string(),
+        branch: branch.clone(),
+        message,
+        conflicted_files: Vec::new(),
+        commit_sha: None,
+        file_count: 0,
+        insertions: 0,
+        deletions: 0,
+    };
+    if !branch_exists(&ws, &branch).await? {
+        return Err(ge(
+            "E_BRANCH_NOT_FOUND",
+            format!("dal bulunamadı: {branch}"),
+        ));
+    }
+    let st = status_of(&ws).await?;
+    if st.operation.is_some() {
+        return Ok(base(
+            "error",
+            "sürmekte olan git işlemi var · önce tamamla veya iptal et".into(),
+        ));
+    }
+    if !st.clean {
+        return Ok(base(
+            "dirty",
+            "ana çalışma ağacı temiz değil · merge öncesi değişiklikleri commit et veya geri al"
+                .into(),
+        ));
+    }
+    // Dal zaten birleşmişse boş merge commit'i üretme; worktree'yi temizle.
+    let ancestor = run_git(
+        &ws,
+        &["merge-base", "--is-ancestor", &branch, "HEAD"],
+        None,
+        GitOpts::default(),
+    )
+    .await
+    .map(|o| o.ok())
+    .unwrap_or(false);
+    let preview = merge_preview_of(&ws, &branch)
+        .await
+        .unwrap_or(TeamMergePreview {
+            branch: branch.clone(),
+            file_count: 0,
+            files: Vec::new(),
+            insertions: 0,
+            deletions: 0,
+        });
+    if ancestor {
+        let _ = remove_team_worktree(&ws, &target, false).await;
+        delete_team_branch(&ws, &branch).await;
+        let mut r = base(
+            "already-merged",
+            "dal zaten ana dalda · birleştirilecek değişiklik yok".into(),
+        );
+        r.file_count = preview.file_count;
+        r.insertions = preview.insertions;
+        r.deletions = preview.deletions;
+        return Ok(r);
+    }
+
+    let out = run_git(
+        &ws,
+        &["merge", "--no-commit", "--no-ff", &branch],
+        None,
+        GitOpts::write(),
+    )
+    .await?;
+    if !out.ok() {
+        // Atomic: yarım merge geri alınır, ana kökte dosya değişmez.
+        let conflicted = run_git(
+            &ws,
+            &["diff", "--name-only", "--diff-filter=U"],
+            None,
+            GitOpts::default(),
+        )
+        .await
+        .ok()
+        .filter(|o| o.ok())
+        .map(|o| {
+            o.stdout
+                .lines()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+        let _ = run_git(&ws, &["merge", "--abort"], None, GitOpts::write()).await;
+        let mut r = base(
+            "conflict",
+            "merge çakışması · hiçbir dosya değiştirilmedi, worktree korundu".into(),
+        );
+        r.conflicted_files = conflicted;
+        r.file_count = preview.file_count;
+        r.insertions = preview.insertions;
+        r.deletions = preview.deletions;
+        return Ok(r);
+    }
+
+    let msg = format!("macrocode: merge {branch}");
+    let out = run_git(&ws, &["commit", "-F", "-"], Some(&msg), GitOpts::write()).await?;
+    if !out.ok() {
+        let _ = run_git(&ws, &["merge", "--abort"], None, GitOpts::write()).await;
+        let r = base("error", fail(&out).message);
+        return Ok(r);
+    }
+    let sha = run_git(&ws, &["rev-parse", "HEAD"], None, GitOpts::default())
+        .await
+        .ok()
+        .filter(|o| o.ok())
+        .map(|o| o.stdout.trim().to_string());
+    // Merge commit oluştu: worktree artık gereksiz (best-effort temizlik).
+    let _ = remove_team_worktree(&ws, &target, false).await;
+    delete_team_branch(&ws, &branch).await;
+    let mut r = base("merged", "dal ana dala birleştirildi".into());
+    r.commit_sha = sha;
+    r.file_count = preview.file_count;
+    r.insertions = preview.insertions;
+    r.deletions = preview.deletions;
+    Ok(r)
+}
+
 /* ─────────────────────────── Testler ─────────────────────────── */
 
 #[cfg(test)]
@@ -1698,6 +2266,62 @@ mod tests {
             s.push('\0');
         }
         s
+    }
+
+    #[test]
+    fn team_branch_pattern() {
+        assert_eq!(
+            parse_team_branch("macrocode/3fa85f64/reviewer"),
+            Some(("3fa85f64".into(), "reviewer".into()))
+        );
+        assert!(parse_team_branch("feature/x").is_none());
+        assert!(parse_team_branch("macrocode/short/agent").is_none());
+        assert!(parse_team_branch("macrocode/3FA85F64/agent").is_none());
+        assert!(parse_team_branch("macrocode/3fa85f64/../evil").is_none());
+        assert!(parse_team_branch("macrocode/3fa85f64/bad-").is_none());
+        assert!(parse_team_branch("macrocode/3fa85f64/").is_none());
+        assert!(validate_team_branch("macrocode/abcdef12/w-2").is_ok());
+        assert!(validate_team_branch("-x").is_err());
+    }
+
+    #[test]
+    fn team_worktree_path_validation() {
+        let ws = PathBuf::from("/repo");
+        let (target, run, agent) =
+            validate_team_worktree_path(&ws, "/repo/.macrocode/worktrees/3fa85f64/reviewer")
+                .unwrap();
+        assert_eq!(run, "3fa85f64");
+        assert_eq!(agent, "reviewer");
+        assert!(target.ends_with("reviewer"));
+        // Ana kök dışı / desen dışı reddedilir.
+        assert!(validate_team_worktree_path(&ws, "/etc/worktrees/3fa85f64/reviewer").is_err());
+        assert!(validate_team_worktree_path(&ws, "/repo/.macrocode/worktrees/x").is_err());
+        assert!(
+            validate_team_worktree_path(&ws, "/repo/.macrocode/worktrees/3fa85f64/a/b").is_err()
+        );
+        assert!(validate_team_worktree_path(&ws, "/repo/.macrocode/worktrees/../evil").is_err());
+        assert!(validate_team_worktree_path(&ws, "/repo/src").is_err());
+    }
+
+    #[test]
+    fn worktree_list_parsing() {
+        let raw = "worktree /repo\nHEAD abc123\nbranch refs/heads/main\n\nworktree /repo/.macrocode/worktrees/3fa85f64/rev\nHEAD def456\nbranch refs/heads/macrocode/3fa85f64/rev\n\nworktree /tmp/detached\nHEAD 789abc\ndetached\n";
+        let list = parse_worktree_list(raw);
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].branch.as_deref(), Some("main"));
+        assert_eq!(list[1].path, "/repo/.macrocode/worktrees/3fa85f64/rev");
+        assert_eq!(list[1].branch.as_deref(), Some("macrocode/3fa85f64/rev"));
+        assert_eq!(list[1].head.as_deref(), Some("def456"));
+        assert_eq!(list[2].branch, None);
+    }
+
+    #[test]
+    fn numstat_parsing() {
+        let (files, ins, del) =
+            parse_numstat("3\t1\tsrc/a.ts\n-\t-\tsrc/bin.dat\n0\t2\tsrc/c.ts\n");
+        assert_eq!(files, vec!["src/a.ts", "src/bin.dat", "src/c.ts"]);
+        assert_eq!((ins, del), (3, 3));
+        assert_eq!(parse_numstat(""), (vec![], 0, 0));
     }
 
     #[test]

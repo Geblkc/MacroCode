@@ -10,7 +10,15 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type DockTab =
-  'artifacts' | 'changes' | 'browser' | 'terminal' | 'context' | 'team' | 'overview' | 'history';
+  | 'artifacts'
+  | 'changes'
+  | 'browser'
+  | 'terminal'
+  | 'context'
+  | 'team'
+  | 'acp'
+  | 'overview'
+  | 'history';
 
 /** Sekme sırası — sağ dock başlığındaki görünüm sırası. */
 export const DOCK_TABS: readonly DockTab[] = [
@@ -20,6 +28,7 @@ export const DOCK_TABS: readonly DockTab[] = [
   'terminal',
   'context',
   'team',
+  'acp',
   'overview',
   'history',
 ];

@@ -7,7 +7,7 @@ import { parseCustomLine } from '../../lib/engine/policy';
 export { nextTabIndex } from '../../lib/tabNav';
 
 export type TabId =
-  'appearance' | 'providers' | 'models' | 'params' | 'chat' | 'mcp' | 'advanced' | 'about';
+  'appearance' | 'providers' | 'models' | 'params' | 'chat' | 'mcp' | 'acp' | 'advanced' | 'about';
 
 /** Bağlantı testi durumu: beklemede / testte / bağlı / geçersiz / ağ hatası. */
 export type TestConn = 'idle' | 'testing' | 'ok' | 'invalid' | 'terms' | 'network';
@@ -24,6 +24,7 @@ export const TABS: { id: TabId; labelKey: TranslationKey; icon: IconName }[] = [
   { id: 'params', labelKey: 'settings.tab.params', icon: 'sliders' },
   { id: 'chat', labelKey: 'settings.tab.chat', icon: 'message' },
   { id: 'mcp', labelKey: 'settings.tab.mcp', icon: 'activity' },
+  { id: 'acp', labelKey: 'settings.tab.acp', icon: 'spark' },
   { id: 'advanced', labelKey: 'settings.tab.advanced', icon: 'terminal' },
   { id: 'about', labelKey: 'settings.tab.about', icon: 'info' },
 ];
@@ -70,6 +71,20 @@ export interface McpDraft {
   removed: boolean;
 }
 
+/** ACP ajan kartı taslağı (`key`: liste anahtarı, `id`: kayıtlı id, yenide ''). */
+export interface AcpDraft {
+  key: string;
+  id: string;
+  isNew: boolean;
+  name: string;
+  command: string;
+  argsText: string;
+  /** `ANAHTAR=değer` satırları (değerler keystore'a, adlar ayara). */
+  envText: string;
+  enabled: boolean;
+  removed: boolean;
+}
+
 export interface Draft {
   /** Anahtar: provider id veya `custom_<slug>` (Ollama URL'si hariç — o düz alan). */
   secrets: Record<string, SecretDraft>;
@@ -91,6 +106,8 @@ export interface Draft {
   /** Faz 11: prompt önbelleği. */
   cachePrompts: boolean;
   mcps: McpDraft[];
+  /** ACP ajan tanımları (harici kodlama ajanı süreçleri). */
+  acps: AcpDraft[];
   customAllowList: string[];
   /** P0.2: exec genel timeout üst sınırı (ms). */
   execTimeoutMs: number;
@@ -230,6 +247,7 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
   params: ['modelParams', 'fallbackModel', 'prices'],
   chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],
   mcp: ['mcps', 'mcpTimeoutMs'],
+  acp: ['acps'],
   advanced: ['customAllowList', 'execTimeoutMs', 'agentMaxSteps', 'auditEnabled'],
   about: [],
 };

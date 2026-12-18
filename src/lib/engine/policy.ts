@@ -7,6 +7,7 @@ import rawBlocks from './blocks.json';
 import { parseMcpName } from './mcp/registry';
 import { t } from '../i18n/core';
 import { isToolOutputPath } from './toolOutput';
+import { isTeamBranch } from './teamWorktree';
 import type { ApprovalMode, PolicyDecision, ToolName } from './types';
 
 const {
@@ -569,6 +570,20 @@ export function decideTool(
     // Faz 8 L1: alt-agent salt-okunurdur (yazma araçları `disallowTools` ile kapalı)
     // → onay gerektirmez; yalnızca token harcar.
     return { allowed: true, autoApproved: true };
+  }
+  if (name === 'merge_worker') {
+    // A3: dal birleştirme ana çalışma ağacını değiştirir — `auto-read`
+    // salt-okunur modda hiç çalışmaz; diğer modlarda **her zaman** kullanıcı
+    // onayına düşer (auto-edit'te bile ön-onay yok: kullanıcı diff özetini
+    // görmeden merge yapılmaz, tasarım kararı).
+    if (mode === 'auto-read') {
+      return { allowed: false, reason: t('policy.readOnlyWrite') };
+    }
+    const branch = typeof args.branch === 'string' ? args.branch.trim() : '';
+    if (!branch || !isTeamBranch(branch)) {
+      return { allowed: false, reason: t('policy.badTeamBranch', { branch: branch || '?' }) };
+    }
+    return { allowed: true, autoApproved: false };
   }
   if (name === 'delegate') {
     // Takım delegasyonu: lead'in bölme planı (görev listesi) manuel modda

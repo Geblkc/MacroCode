@@ -209,6 +209,53 @@ describe('settings — canlı API kataloğu', () => {
   });
 });
 
+describe('settings — ACP secret kalıcılığı', () => {
+  const originalWindow = globalThis.window;
+
+  afterEach(() => {
+    if (originalWindow === undefined) {
+      // @ts-expect-error test ortamında window olmayabilir
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  });
+
+  it('Tauri dalında acpSecrets sıfırlanır, acpAgents korunur', async () => {
+    // `isTauri()` window.__TAURI_INTERNALS__ arar.
+    // @ts-expect-error test ortamı için sahte pencere
+    globalThis.window = { __TAURI_INTERNALS__: {} };
+
+    useSettingsStore.setState({
+      acpAgents: [
+        {
+          id: 'acp_test',
+          name: 'Test',
+          command: '/bin/true',
+          args: [],
+          envKeys: ['FOO'],
+          enabled: true,
+        },
+      ],
+      acpSecrets: { acp_test: { FOO: 'gizli-deger' } },
+    });
+
+    // persist middleware'in partialize'ını doğrudan tetikle.
+    const opts = (
+      useSettingsStore as unknown as {
+        persist: { getOptions: () => { partialize?: (s: unknown) => Record<string, unknown> } };
+      }
+    ).persist.getOptions();
+    const state = useSettingsStore.getState();
+    const persisted = opts.partialize?.(state) ?? {};
+
+    expect(persisted.acpSecrets).toEqual({});
+    expect(persisted.acpAgents).toEqual(state.acpAgents);
+    // Secret değeri hiçbir alanda sızmamalı.
+    expect(JSON.stringify(persisted)).not.toContain('gizli-deger');
+  });
+});
+
 describe('settings — MCP timeout', () => {
   it('varsayılan 120 sn, aralık 5–600 sn', () => {
     const s = useSettingsStore.getState();

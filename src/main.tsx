@@ -19,6 +19,7 @@ import './styles/dock.css';
 import './styles/artifacts.css';
 import './styles/agent-manager.css';
 import './styles/team.css';
+import './styles/acp.css';
 import './styles/context.css';
 import './styles/stats.css';
 import './styles/session-history.css';

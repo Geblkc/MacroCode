@@ -22,73 +22,82 @@
 
 ## Qu'est-ce que MacroCode ?
 
-MacroCode est une application de bureau open source et multiplateforme qui vous permet de
-dialoguer et de travailler avec des modèles d'IA via une **interface de type terminal —
-avec vos propres clés API** (BYOK). Construite avec Tauri v2 + React + TypeScript, elle se
-présente comme un petit binaire natif et s'adresse aux développeurs qui aiment le texte,
-les commandes et les outils pilotés au clavier.
+MacroCode est une application open source d'agent de code. Vous désignez un dossier de
+projet, décrivez la tâche en texte libre, et l'agent lit votre code, fait des
+modifications et exécute des commandes — avec votre approbation avant toute écriture
+ou exécution.
 
-Aucun serveur, aucun compte, aucune télémétrie : vos conversations sont stockées dans une
-base SQLite locale, et vos clés ne quittent votre machine que sous forme d'en-têtes
-d'authentification envoyés directement au fournisseur que vous avez configuré.
+## Que peut faire l'application ?
 
-## Que peut-il faire ?
-
-| | |
-|---|---|
-| 🧠 **12 fournisseurs** | Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA et EVREN LLM. Un fournisseur n'apparaît dans les listes qu'une fois sa clé saisie (ou, pour Ollama, une URL locale). |
-| 🔮 **Des centaines de modèles** | Les listes viennent en direct de l’API de chaque fournisseur (avec votre clé), enrichies par les métadonnées de [models.dev](https://models.dev). Si une liste API est indisponible, le catalogue intégré est utilisé. |
-| ⌨️ **Expérience terminal** | Commandes slash (`/model`, `/tokens`, `/compact`, `/help`…), historique des messages avec `↑ ↓`, comptage instantané des tokens à chaque tour. |
-| 🤖 **Mode agent** | Désignez un dossier de projet avec `/root` : il peut lire des fichiers, fouiller le code, éditer des fichiers et exécuter des commandes shell. Chaque écriture/exécution passe par une carte d'approbation que vous acceptez ou refusez ; `rm` est restreint et les dossiers système sont bloqués. Il se connecte également aux serveurs MCP (stdio ou HTTP) pour des outils supplémentaires. |
-| ⏱️ **Instantanés du projet** | Créez un point de restauration de tout le projet avec `/snapshot` (ou le menu d’espace de travail de la barre de titre), listez-les avec `/snapshots` et revenez en arrière avec `/restore <id>`. Secrets et dossiers ignorés sont exclus ; une copie de sécurité est créée avant chaque restauration. |
-| 🔀 **Git intégré** | Un panneau Git ancré et des commandes `/git` : statut, diff, indexation, commit (avec message IA facultatif), historique, branches, fetch/pull (fast-forward uniquement)/push. Les mutations demandent confirmation ; l'app ne stocke aucun identifiant et ne force jamais un push. |
-| 💸 **Maîtrise des coûts** | La mise en cache des prompts (breakpoints Anthropic / clés de cache compatibles OpenAI) allège les longues sessions ; `/tokens` indique précisément le coût de chaque tour, lectures du cache incluses. |
-| 🌍 **5 langues** | Interface intégralement traduite : English, Deutsch, Español, Français et Türkçe ; le changement s'applique instantanément, sans redémarrage. |
-| 🔒 **Vos données restent les vôtres** | Sessions en SQLite avec import/export JSON : tout est portable et utilisable hors ligne au besoin. |
+- **Travailler sur votre projet :** lire des fichiers, chercher dans le code, modifier des fichiers et exécuter des commandes shell.
+- **Commencer en lecture seule :** `ask` répond simplement aux questions ; `plan` analyse sans rien modifier.
+- **Utiliser votre propre fournisseur IA et modèle :** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA et EVREN LLM.
+- **Annuler les erreurs :** créez un instantané du projet avant un travail risqué et restaurez-le plus tard.
+- **Git intégré :** consultez le statut et les diffs, indexez des fichiers, commitez et synchronisez depuis l'application.
+- **Conserver vos sessions :** exportez, sauvegardez ou copiez une conversation à tout moment.
 
 ## Installation
 
 Téléchargez le paquet correspondant à votre plateforme sur la page
 [Releases](https://github.com/Geblkc/MacroCode/releases)
-(Linux `.deb` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
+(Linux `.deb` / `.rpm` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
 
 Ou compilez depuis les sources :
 
 ```bash
 npm install
-npm run tauri dev    # application de bureau complète (Rust + dépendances Tauri requises)
-npm test             # tests unitaires
+npm run tauri dev    # application de bureau complète (chaîne Rust + Tauri requise)
+npm run build        # vérification des types + build web
 ```
 
-Paquets de production :
+## Comment l'utiliser
 
-```bash
-npm run dist:linux   # .deb / .rpm / AppImage
-npm run build        # vérification des types + build web uniquement
-```
+1. **Ajoutez votre clé.** Tapez `/key` (ou ouvrez les **Paramètres**), collez une clé API
+   de votre fournisseur et enregistrez. Pour [Ollama](https://ollama.com), une URL locale
+   comme `http://localhost:11434` suffit.
+2. **Choisissez un modèle.** Utilisez `/model` ou le sélecteur de modèle. Un fournisseur
+   apparaît dans les listes une fois sa clé enregistrée.
+3. **Ouvrez votre projet.** Tapez `/root` pour choisir un dossier (ou utilisez le menu
+   d'espace de travail dans la barre de titre). `/root off` quitte le projet.
+4. **Choisissez un mode.** `/mode` — ou `Shift+Tab` dans le champ de saisie — fait défiler :
+   `ask` (réponses uniquement) → `plan` (analyse en lecture seule) → `build` (peut modifier des fichiers et exécuter des commandes).
+5. **Donnez la tâche.** Écrivez ce que vous voulez en texte libre et appuyez sur Entrée.
+   L'agent lit et parcourt votre projet, puis affiche chaque modification de fichier et
+   chaque commande sur une carte d'approbation — acceptez-la ou refusez-la là.
+6. **Terminez.** Créez un `/snapshot` avant un travail risqué, annulez avec `/undo` ou
+   restaurez avec `/restore <id>`, vérifiez l'usage avec `/tokens`, et enregistrez la
+   session avec `/export` ou `/backup`.
 
-## Premier lancement
+Tapez `/` pour voir les suggestions de commandes, ou `/help` pour la liste complète.
 
-1. Ouvrez **Paramètres** (ou tapez `/key`).
-2. Collez la clé API de votre fournisseur et enregistrez. Pour [Ollama](https://ollama.com),
-   une URL locale comme `http://localhost:11434` suffit.
-3. Tapez un message — ou `/help` pour voir toutes les commandes.
+### Commandes du quotidien
 
-## Documentation
+| Ce que vous voulez faire | Commande |
+|---|---|
+| Ajouter ou changer une clé API | `/key` |
+| Changer de fournisseur / modèle | `/provider <nom>`, `/model` |
+| Ouvrir un dossier de projet / lister ses fichiers | `/root`, `/files` |
+| Changer de mode de code | `/mode`, `/build`, `/plan`, `/ask` |
+| Enregistrer un point de restauration / revenir en arrière | `/snapshot`, `/snapshots`, `/restore <id>` |
+| Annuler / appliquer une modification en attente | `/undo`, `/apply` |
+| Statut Git, diff, commit… | `/git` |
+| Voir l'usage des tokens et le coût | `/tokens` |
+| Enregistrer ou copier la conversation | `/export`, `/backup`, `/copy` |
+| Effacer l'écran / tout recommencer | `/clear`, `/reset` |
+| Voir toutes les commandes | `/help` |
 
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — recommandations pour les pull requests
+### Raccourcis clavier
 
-## Contribuer
-
-Les contributions sont les bienvenues — rapports de bogues, traductions et pull requests.
-Le workflow est décrit dans [`CONTRIBUTING.md`](CONTRIBUTING.md) ; veuillez ouvrir une
-issue avant toute modification importante.
+| Touches | Action |
+|---|---|
+| `Entrée` | Envoyer le message |
+| `↑` `↓` dans le champ de saisie | Historique des commandes |
+| `Shift+Tab` (dans le champ de saisie) | Faire défiler `ask → plan → build` |
+| `Ctrl+N` | Nouvelle session |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Changer de session |
+| `Ctrl+F` | Rechercher dans la conversation |
 
 ## Licence
 
 MacroCode est publié sous licence **GNU General Public License version 2 uniquement**
 (`GPL-2.0-only`) — voir le texte intégral dans [`LICENSE`](LICENSE).
-
-```
-Copyright (C) 2026 Gökhan Efe Balıkçı
-```

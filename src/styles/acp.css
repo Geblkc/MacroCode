@@ -1,0 +1,269 @@
+/* ══════════════════════════════════════════════════════════════════
+   ACP paneli (sağ dock · ACP sekmesi)
+   Harici kodlama ajanı oturumu: ajan seçici, transkript, izin kartı,
+   araç kartları ve istemci girişi.
+   ══════════════════════════════════════════════════════════════════ */
+
+.acp-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.acp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.acp-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.acp-agent-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: 12px;
+}
+
+.acp-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.acp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+.acp-dot.on {
+  background: var(--accent);
+  opacity: 1;
+}
+.acp-mode {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.acp-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.acp-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.acp-empty-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.acp-empty-hint {
+  max-width: 260px;
+  line-height: 1.45;
+}
+
+/* ── Transkript öğeleri ── */
+.acp-msg {
+  border-radius: var(--radius-sm, 6px);
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elev-1, transparent);
+}
+.acp-msg-role {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+.acp-msg-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.acp-msg-user {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.acp-msg-thought {
+  font-style: italic;
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.acp-tool {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 9px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.acp-tool.completed {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+}
+.acp-tool.failed {
+  border-color: var(--danger, #c0392b);
+}
+.acp-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.acp-tool-kind {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.acp-tool-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.acp-tool-status {
+  font-size: 10px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.acp-tool-summary {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.acp-tool-locs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.acp-tool-loc {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.acp-plan {
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+.acp-plan-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.acp-plan ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acp-plan-item.completed {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.acp-notice {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.acp-error {
+  font-size: 11.5px;
+  color: var(--danger, #c0392b);
+  border: 1px solid color-mix(in srgb, var(--danger, #c0392b) 45%, transparent);
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 9px;
+}
+.acp-busy {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+}
+
+/* ── İzin kartı ── */
+.acp-permission {
+  flex-shrink: 0;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm, 6px);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.acp-permission-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.acp-permission-subject {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+.acp-permission-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* ── Giriş ── */
+.acp-composer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.acp-input {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  font-size: 12px;
+  line-height: 1.45;
+  min-height: 44px;
+  max-height: 120px;
+}

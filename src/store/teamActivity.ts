@@ -33,6 +33,10 @@ export interface TeamRun {
   startedAt: number;
   updatedAt: number;
   error?: string;
+  /** A3 — worktree modunda bu koşunun dalı (`macrocode/<run8>/<agentId>`). */
+  branch?: string;
+  /** A3 — worktree modunda izole çalışma kökü (mutlak yol). */
+  worktreePath?: string;
 }
 
 export interface TeamRunPatch {
@@ -43,6 +47,10 @@ export interface TeamRunPatch {
   error?: string;
   /** Handler yeni bir assistant mesajı açtıysa hedefi güncelle. */
   assistantId?: string;
+  /** A3 — worktree dalı (açılışta yazılır). */
+  branch?: string;
+  /** A3 — worktree yolu (açılışta yazılır). */
+  worktreePath?: string;
 }
 
 interface TeamActivityStore {
@@ -91,12 +99,16 @@ export const useTeamActivityStore = create<TeamActivityStore>((set) => ({
       const steps = patch.steps ?? current.steps;
       const error = patch.error ?? current.error;
       const assistantId = patch.assistantId ?? current.assistantId;
+      const branch = patch.branch ?? current.branch;
+      const worktreePath = patch.worktreePath ?? current.worktreePath;
       if (
         current.phase === phase &&
         current.tool === tool &&
         current.steps === steps &&
         current.error === error &&
-        current.assistantId === assistantId
+        current.assistantId === assistantId &&
+        current.branch === branch &&
+        current.worktreePath === worktreePath
       ) {
         return state;
       }
@@ -110,6 +122,8 @@ export const useTeamActivityStore = create<TeamActivityStore>((set) => ({
             steps,
             error,
             assistantId,
+            branch,
+            worktreePath,
             updatedAt: Date.now(),
           },
         },

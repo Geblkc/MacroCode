@@ -30,7 +30,7 @@ export function useWriteLockForRoot(root: string | null | undefined): WriteLockS
 /**
  * C2 — **tüm** köklerdeki kilit durumu (oturumdan bağımsız).
  *
- * `TeamBar` yalnız aktif oturumun kökünü izler; AgentManager/Titlebar gibi
+ * `TeamPane` yalnız aktif oturumun kökünü izler; AgentManager/Titlebar gibi
  * oturumlar arası yüzeyler "şu anda herhangi bir yerde yazma var mı"
  * sorusunu sormalıdır. Referans kararlılığı `writeLock.ts` önbelleğinden
  * gelir (değişmedikçe aynı dizi).

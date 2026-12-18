@@ -124,17 +124,31 @@ export function selectSummariesInScope(
 }
 
 /**
- * Kapsam dışında kalan (arşivsiz) oturum sayısı — Sidebar ipucu için.
+ * Klasörsüz (genel kova) oturumlar — Sidebar'da ayrı grup olarak görünür.
  *
- * Özetlerden hesaplanır: Sidebar zaten özete abone, ek bir store aboneliği
- * açılmaz.
+ * Eski kayıtlarda `workspace` alanı yoktur; bunlar hiçbir klasöre damgalı
+ * olmadığı için açık klasör ne olursa olsun erişilebilir kalır. Başka
+ * klasörün damgalı oturumları bu kümeye **girmez**. Arşiv süzmesi çağıranın
+ * işidir (`selectSummariesInScope` ile aynı sözleşme).
+ */
+export function selectGeneralSummaries(summaries: readonly SessionSummary[]): SessionSummary[] {
+  return summaries.filter((s) => scopeKey(s.workspace) === '');
+}
+
+/**
+ * Başka klasöre damgalı (arşivsiz) oturum sayısı — Sidebar ipucu için.
+ *
+ * Klasörsüz oturumlar **sayılmaz**: onlar artık Sidebar'da "Genel" grubunda
+ * görünür; ipucu yalnız gerçekten gizlenen damgalı yabancı oturumları bildirir.
+ * Özetlerden hesaplanır: Sidebar zaten özete abone, ek bir store aboneliği açılmaz.
  */
 export function countOutside(summaries: readonly SessionSummary[], scope: string): number {
   const key = scopeKey(scope);
   let n = 0;
   for (const s of summaries) {
     if (typeof s.deletedAt === 'number') continue;
-    if (scopeKey(s.workspace) !== key) n += 1;
+    const k = scopeKey(s.workspace);
+    if (k !== '' && k !== key) n += 1;
   }
   return n;
 }

@@ -3,6 +3,7 @@ import { isSessionArchived, useSessionStore } from '../store/session';
 import {
   useSessionSummaries,
   countOutside,
+  selectGeneralSummaries,
   selectSummariesInScope,
   type SessionSummary,
 } from '../store/sessionSummaries';
@@ -33,7 +34,8 @@ interface Group {
     | 'sidebar.group.today'
     | 'sidebar.group.yesterday'
     | 'sidebar.group.thisWeek'
-    | 'sidebar.group.older';
+    | 'sidebar.group.older'
+    | 'scope.chip.general';
   items: {
     id: string;
     name: string;
@@ -148,10 +150,20 @@ function Sidebar({
    *
    * Kaçış kapısı korunur: "N sohbet başka klasörde" ipucu → Oturum geçmişi
    * (kapsam filtresi + "bu klasöre taşı" + klasörü değiştirerek açma).
+   *
+   * Klasörsüz (genel kova) oturumlar ayrı **"Genel"** grubu olarak her zaman
+   * listelenir: hiçbir klasöre damgalı olmadıkları için açık klasörden
+   * gizlenmeleri onları erişilemez kılıyordu (yalnız pinli aktif görünüyordu).
    */
   const scopedSessions = useMemo(
     () => selectSummariesInScope(activeSessions, wsRoot, activeId),
     [activeSessions, wsRoot, activeId],
+  );
+
+  /** Klasörsüz oturumlar — klasör açıkken ayrı grup; klasör yokken zaten scoped kümede. */
+  const generalSessions = useMemo(
+    () => (wsRoot ? selectGeneralSummaries(activeSessions) : []),
+    [activeSessions, wsRoot],
   );
 
   /** Karar 1a (korunur): kapsam dışındaki sohbetler yalnız ipucuyla bildirilir. */
@@ -205,28 +217,59 @@ function Sidebar({
       if (e.key !== 'F2' || e.defaultPrevented || editingId) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-      const active = scopedSessions.find((s) => s.id === activeId);
+      const active =
+        scopedSessions.find((s) => s.id === activeId) ??
+        generalSessions.find((s) => s.id === activeId);
       if (!active) return;
       e.preventDefault();
       startRename(active.id, active.name);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId, scopedSessions, editingId, startRename]);
+  }, [activeId, scopedSessions, generalSessions, editingId, startRename]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('tr');
-    if (!q) return scopedSessions;
-    // Ad + model adı/id/sağlayıcı birlikte aranır (ad-only sürprizi yok).
-    return scopedSessions.filter((s) => {
+  const matchesQuery = useCallback(
+    (s: SessionSummary) => {
+      const q = query.trim().toLocaleLowerCase('tr');
+      if (!q) return true;
+      // Ad + model adı/id/sağlayıcı birlikte aranır (ad-only sürprizi yok).
       const m = getModel(s.model || currentModel, customModels);
       const hay =
         `${s.name} ${s.model ?? ''} ${m?.name ?? ''} ${m?.provider ?? ''}`.toLocaleLowerCase('tr');
       return hay.includes(q);
-    });
-  }, [scopedSessions, query, currentModel, customModels]);
+    },
+    [query, currentModel, customModels],
+  );
 
-  const groups = useMemo(() => groupSessions(filtered), [filtered]);
+  const filtered = useMemo(() => {
+    if (!query.trim()) return scopedSessions;
+    return scopedSessions.filter(matchesQuery);
+  }, [scopedSessions, query, matchesQuery]);
+
+  const generalFiltered = useMemo(() => {
+    if (!query.trim()) return generalSessions;
+    return generalSessions.filter(matchesQuery);
+  }, [generalSessions, query, matchesQuery]);
+
+  const groups = useMemo(() => {
+    const folderGroups = groupSessions(filtered);
+    if (generalFiltered.length === 0) return folderGroups;
+    // "Genel" grubu tarih gruplarından sonra, listenin sonunda durur.
+    return [
+      ...folderGroups,
+      {
+        labelKey: 'scope.chip.general' as Group['labelKey'],
+        items: generalFiltered.map((s) => ({
+          id: s.id,
+          name: s.name,
+          count: s.messageCount,
+          updatedAt: s.updatedAt,
+          model: s.model || '',
+          ...(s.agentMode ? { agentMode: s.agentMode } : {}),
+        })),
+      },
+    ];
+  }, [filtered, generalFiltered]);
 
   // Sidebar genişliği CSS değişkenine yazılır.
   useEffect(() => {
@@ -333,7 +376,7 @@ function Sidebar({
       <div className="side-list">
         {groups.length === 0 && (
           <div className="sidebar-empty">
-            {scopedSessions.length === 0
+            {scopedSessions.length === 0 && generalSessions.length === 0
               ? wsRoot
                 ? t('sidebar.emptyScope')
                 : t('sidebar.empty')

@@ -312,9 +312,10 @@ export const TEAM_TOOLS: ToolDefinition[] = [
       'different configured agent (different provider/model). Tasks run in parallel and you receive ' +
       "one compact report per task. In manual approval mode the task list waits for the user's " +
       'approval before any worker starts. Read-only workers cannot write, edit, or execute anything; ' +
-      'workers marked CAN WRITE may modify files — writes to the same file are serialized by a ' +
-      'per-file workspace lock and stale patches are rejected. Write tasks MUST list the ' +
-      'workspace-relative `files` they will modify: two write tasks targeting the same file are ' +
+      'workers marked CAN WRITE may modify files — in shared-root mode writes to the same file are serialized by a ' +
+      'per-file workspace lock and stale patches are rejected; in isolated worktree mode each write worker runs on ' +
+      'its own git branch and you merge branches afterwards with merge_worker. Write tasks MUST list the ' +
+      'workspace-relative `files` they will modify: in shared-root mode two write tasks targeting the same file are ' +
       'rejected. If a VERIFIER teammate is configured, after workers finish delegate a review task ' +
       'to it (original request + acceptance criteria + changed files + worker reports), address ' +
       'its findings, re-verify at most once more, then run relevant tests yourself.',
@@ -356,6 +357,37 @@ export const TEAM_TOOLS: ToolDefinition[] = [
     },
   },
 ];
+
+/**
+ * A3 — atomik dal birleştirme aracı. Yalnızca worktree modundaki takımda
+ * sunulur (`teamToolsFor`). Her çağrı kullanıcı onayına düşer (`policy.ts`);
+ * çakışma varsa hiçbir dosya değişmeden başarısız olur.
+ */
+export const MERGE_WORKER_TOOL: ToolDefinition = {
+  name: 'merge_worker',
+  description:
+    'Merge a finished write worker\'s git branch (from a delegation report\'s "worktree branch" line) ' +
+    'into the current branch. Runs atomically: if the merge conflicts, it aborts and no files are changed; ' +
+    "the worker worktree is preserved. Every merge requires the user's approval — the diff summary is shown " +
+    'before anything is applied. Never edit files to resolve a merge conflict yourself; report it instead.',
+  parameters: {
+    type: 'object',
+    properties: {
+      branch: {
+        type: 'string',
+        description:
+          'Team worktree branch from the delegation report, e.g. "macrocode/3fa85f64/reviewer".',
+      },
+    },
+    required: ['branch'],
+    additionalProperties: false,
+  },
+};
+
+/** Takım araç seti: izolasyona göre `merge_worker` eklenir (lead-only). */
+export function teamToolsFor(isolation?: string): ToolDefinition[] {
+  return isolation === 'worktree' ? [...TEAM_TOOLS, MERGE_WORKER_TOOL] : TEAM_TOOLS;
+}
 
 export function getTool(name: string): ToolDefinition | undefined {
   return CORE_TOOLS.find((t) => t.name === name);

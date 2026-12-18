@@ -20,6 +20,7 @@ import {
 import { makeEndpointId, parseEndpointModels } from '../../lib/providers/custom';
 import { catalogPriceOf } from '../../lib/providers/catalog';
 import type {
+  AcpAgentConfig,
   CustomEndpoint,
   CustomModel,
   DiscoveredModel,
@@ -33,12 +34,14 @@ import ModelsTab from './ModelsTab';
 import ParamsTab from './ParamsTab';
 import ChatTab from './ChatTab';
 import McpTab from './McpTab';
+import AcpTab from './AcpTab';
 import AdvancedTab from './AdvancedTab';
 import AppearanceTab from './AppearanceTab';
 import AboutTab from './AboutTab';
 import { searchSettings, type SettingEntry } from './search';
 import { Icon } from '../icons';
 import type {
+  AcpDraft,
   CustomDraft,
   Draft,
   McpDiscovery,
@@ -69,6 +72,7 @@ import { createStdioTransport } from '../../lib/engine/mcp/transports/stdio';
 import { toolSchemaBudget, toolSchemaTokens } from '../../lib/engine/toolBudget';
 import { toToolDefinitions } from '../../lib/engine/mcp/registry';
 import { makeMcpServerId } from '../../lib/engine/mcp/registry';
+import { makeAcpAgentId } from '../../lib/engine/acp/protocol';
 import { toast } from '../../lib/toast';
 
 interface Props {
@@ -121,6 +125,7 @@ function blankDraft(): Draft {
     showThinking: true,
     cachePrompts: true,
     mcps: [],
+    acps: [],
     customAllowList: [],
     execTimeoutMs: 300_000,
     mcpTimeoutMs: 120_000,
@@ -183,6 +188,11 @@ export default function SettingsModal({ open, onClose }: Props) {
       ...d,
       mcps: d.mcps.map((c) => (c.key === key ? { ...c, ...p } : c)),
     }));
+  const patchAcp = (key: string, p: Partial<AcpDraft>) =>
+    setDraft((d) => ({
+      ...d,
+      acps: d.acps.map((c) => (c.key === key ? { ...c, ...p } : c)),
+    }));
 
   // Açılışta taslağı kur: secret'lar için yalnızca maskeli ipucu çekilir.
   useEffect(() => {
@@ -226,6 +236,17 @@ export default function SettingsModal({ open, onClose }: Props) {
       envText: serializeEnv(m.envKeys ?? [], s.mcpSecrets[m.id] ?? {}),
       enabled: m.enabled,
       allowedText: (m.allowedTools ?? []).join(', '),
+      removed: false,
+    }));
+    next.acps = s.acpAgents.map((a) => ({
+      key: a.id,
+      id: a.id,
+      isNew: false,
+      name: a.name,
+      command: a.command,
+      argsText: a.args.join('\n'),
+      envText: serializeEnv(a.envKeys ?? [], s.acpSecrets[a.id] ?? {}),
+      enabled: a.enabled,
       removed: false,
     }));
     next.customs = s.customEndpoints.map((e) => ({
@@ -535,6 +556,27 @@ export default function SettingsModal({ open, onClose }: Props) {
 
   const removeMcp = (key: string) => patchMcp(key, { removed: true });
 
+  const addAcp = () =>
+    setDraft((d) => ({
+      ...d,
+      acps: [
+        ...d.acps,
+        {
+          key: `new-acp-${Date.now()}`,
+          isNew: true,
+          id: '',
+          name: '',
+          command: '',
+          argsText: '',
+          envText: '',
+          enabled: true,
+          removed: false,
+        },
+      ],
+    }));
+
+  const removeAcp = (key: string) => patchAcp(key, { removed: true });
+
   const discoverMcp = (key: string) => {
     const card = draft.mcps.find((c) => c.key === key);
     if (!card) return;
@@ -769,6 +811,48 @@ export default function SettingsModal({ open, onClose }: Props) {
       }
     }
 
+    // ACP ajan doğrulama (id'ler keystore kuralına uymalı: acp_<slug>).
+    const keptAcps = draft.acps.filter((c) => !c.removed);
+    const usedAcpIds = new Set<string>();
+    const acpFinals: {
+      card: AcpDraft;
+      id: string;
+      config: AcpAgentConfig;
+      env: Record<string, string>;
+    }[] = [];
+    for (const c of keptAcps) {
+      const name = c.name.trim();
+      if (!name) {
+        failOn('acp', t('settings.acp.error.nameEmpty'));
+        return;
+      }
+      if (!c.command.trim()) {
+        failOn('acp', t('settings.acp.error.commandEmpty', { name }));
+        return;
+      }
+      let id = c.isNew ? makeAcpAgentId(name) : c.id;
+      let n = 2;
+      while (usedAcpIds.has(id)) id = `${c.isNew ? makeAcpAgentId(name) : c.id}-${n++}`;
+      usedAcpIds.add(id);
+      const { keys, values } = parseEnvText(c.envText);
+      acpFinals.push({
+        card: c,
+        id,
+        config: {
+          id,
+          name,
+          command: c.command.trim(),
+          args: c.argsText
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          envKeys: keys,
+          enabled: c.enabled,
+        },
+        env: values,
+      });
+    }
+
     // Özel uç doğrulama (id'ler keystore kuralına uymalı).
     const kept = draft.customs.filter((c) => !c.removed);
     const usedIds = new Set<string>();
@@ -819,6 +903,7 @@ export default function SettingsModal({ open, onClose }: Props) {
       models: f.models,
     }));
     const mcpServers: McpServerConfig[] = mcpFinals.map((f) => f.config);
+    const acpAgents: AcpAgentConfig[] = acpFinals.map((f) => f.config);
     const activeEndpointId =
       draft.activeEndpointId && endpoints.some((e) => e.id === draft.activeEndpointId)
         ? draft.activeEndpointId
@@ -835,6 +920,7 @@ export default function SettingsModal({ open, onClose }: Props) {
       fallbackModel: draft.fallbackModel,
       prices: draft.prices,
       mcpServers,
+      acpAgents,
     });
     const s = useSettingsStore.getState();
     s.setSystemPrompt(draft.systemPrompt);
@@ -868,6 +954,15 @@ export default function SettingsModal({ open, onClose }: Props) {
     }
     for (const c of draft.mcps) {
       if (c.removed && !c.isNew) s.clearMcpEnv(c.id);
+    }
+
+    // ACP env bellek senkronu (değerler keystore'a ayrıca yazılır).
+    for (const f of acpFinals) {
+      if (Object.keys(f.env).length > 0) s.setAcpEnv(f.id, f.env);
+      else s.clearAcpEnv(f.id);
+    }
+    for (const c of draft.acps) {
+      if (c.removed && !c.isNew && c.id) s.clearAcpEnv(c.id);
     }
 
     // Secret bellek senkronu.
@@ -934,6 +1029,30 @@ export default function SettingsModal({ open, onClose }: Props) {
         }
       }
       for (const c of draft.mcps) {
+        if (c.removed && !c.isNew && c.id) {
+          jobs.push({
+            label: `custom_${c.id}`,
+            promise: invoke('delete_api_key', { provider: `custom_${c.id}` }),
+          });
+        }
+      }
+      for (const f of acpFinals) {
+        if (Object.keys(f.env).length > 0) {
+          jobs.push({
+            label: `custom_${f.id}`,
+            promise: invoke('set_api_key', {
+              provider: `custom_${f.id}`,
+              key: JSON.stringify(f.env),
+            }),
+          });
+        } else {
+          jobs.push({
+            label: `custom_${f.id}`,
+            promise: invoke('delete_api_key', { provider: `custom_${f.id}` }),
+          });
+        }
+      }
+      for (const c of draft.acps) {
         if (c.removed && !c.isNew && c.id) {
           jobs.push({
             label: `custom_${c.id}`,
@@ -1192,6 +1311,17 @@ export default function SettingsModal({ open, onClose }: Props) {
                   onRemoveMcp={removeMcp}
                   onDiscoverMcp={discoverMcp}
                   discovered={mcpFound}
+                  formError={formError}
+                />
+              </TabPanel>
+            )}
+            {visited.includes('acp') && (
+              <TabPanel id="acp" active={tab === 'acp'}>
+                <AcpTab
+                  acps={draft.acps}
+                  onPatchAcp={patchAcp}
+                  onAddAcp={addAcp}
+                  onRemoveAcp={removeAcp}
                   formError={formError}
                 />
               </TabPanel>

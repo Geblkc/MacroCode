@@ -97,6 +97,19 @@ export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
     };
   }
 
+  if (name === 'merge_worker') {
+    // A3: onay kartında dal adı + atomik davranış; diff özeti koşu
+    // kaydından değil, kartın kendi bağlamından okunur (dal adı yeterli —
+    // gerçek diff birleştirme anında araç çıktısında raporlanır).
+    const branch = stringArg(args, 'branch');
+    return {
+      summary: branch,
+      body: `Merge worker branch "${branch}" into the current branch.\nAtomic: on conflict nothing is changed and the worktree is preserved.`,
+      bodyChars: branch.length,
+      collapsible: false,
+    };
+  }
+
   if (name === 'edit_file') {
     const path = stringArg(args, 'path');
     const body = prettyArgs({

@@ -557,6 +557,47 @@ describe('Kapsam geçişi — ensureActiveForScope (klasör değişince oturumla
     expect(useSessionStore.getState().sessions).toBe(before);
   });
 
+  it('rememberActive genel kovayı da hatırlatır (son kullanılan genel oturum)', () => {
+    const st = useSessionStore.getState();
+    const a = st.createSession();
+    const b = st.createSession();
+    st.setActiveSession(a.id);
+    expect(useWorkspaceStore.getState().activeByScope['']).toBe(a.id);
+    // Genel kovaya dönüşte hatırlanan oturum seçilir (en yeni değil).
+    expect(st.activateScope('')).toBe(a.id);
+    expect(useSessionStore.getState().activeSessionId).toBe(a.id);
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it('createBootSession her açılışta taze boş oturum açar, eskileri korur', () => {
+    useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
+    const st = useSessionStore.getState();
+    const old = st.createSession();
+    st.addMessage(old.id, msg({ id: 'm1', role: 'user', content: 'eski sohbet' }));
+    const before = useSessionStore.getState().sessions.length;
+
+    const fresh = useSessionStore.getState().createBootSession();
+    const after = useSessionStore.getState();
+    expect(fresh.id).not.toBe(old.id);
+    expect(fresh.messages).toEqual([]);
+    expect(fresh.workspace).toBe('/p/a');
+    expect(after.activeSessionId).toBe(fresh.id);
+    // Eski oturum silinmedi; yalnız yenisi eklendi.
+    expect(after.sessions).toHaveLength(before + 1);
+    expect(after.sessions.find((s) => s.id === old.id)?.messages).toHaveLength(1);
+
+    // Ardışık açılışlar ayrı taze oturumlar açar.
+    const second = useSessionStore.getState().createBootSession();
+    expect(second.id).not.toBe(fresh.id);
+    expect(useSessionStore.getState().activeSessionId).toBe(second.id);
+  });
+
+  it('createBootSession kök yokken genel kovaya damgalar', () => {
+    const fresh = useSessionStore.getState().createBootSession();
+    expect(fresh.workspace).toBe('');
+    expect(useSessionStore.getState().activeSessionId).toBe(fresh.id);
+  });
+
   it('arşivlenmiş hatırlanan kayıt geri getirilmez; yeni oturum açılır', () => {
     useWorkspaceStore.getState().setWorkspace('/p/a', 'a');
     const a = useSessionStore.getState().createSession();

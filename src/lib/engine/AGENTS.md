@@ -1,3 +1,3 @@
 Agent motoru: izin politikası, onaylar, bağlam yönetimi, compacting, çalışma modları (build/plan/ask), alt ajanlar, skill'ler ve araç tanımları.
 
-Güvenlik kuralları `policy.ts`, `allowlist.json`, `blocks.json` ve `toolOutputPolicy.json` içinde; bunlarda yapılan değişiklikler güvenlik açığı yaratabilir. `mcp/` MCP istemcisi, `tools/` workspace araçlarıdır. Her değişiklik testlerle doğrulanmalıdır.
+Güvenlik kuralları `policy.ts`, `allowlist.json`, `blocks.json` ve `toolOutputPolicy.json` içinde; bunlarda yapılan değişiklikler güvenlik açığı yaratabilir. `mcp/` MCP istemcisi, `tools/` workspace araçlarıdır. `acp/` harici kodlama ajanlarıyla (Agent Client Protocol) çift yönlü JSON-RPC köprüsüdür: `protocol.ts` tipler, `client.ts` çerçeve, `transports/stdio.ts` Rust subprocess, `host.ts` fs/terminal isteklerini workspace jail'den geçirir, `session.ts` oturum yaşam döngüsü + izin akışı (bkz. `docs/ACP.md`). Her değişiklik testlerle doğrulanmalıdır.

@@ -208,9 +208,9 @@ describe('countOutsideScope — "başka klasörde N sohbet" ipucu', () => {
     session({ id: 'arsiv', workspace: '/p/b', deletedAt: 5 }),
   ];
 
-  it('kapsam dışındaki arşivsiz oturumları sayar', () => {
-    // /p/a dışında: b1 + genel (arşiv sayılmaz)
-    expect(countOutsideScope(list, '/p/a')).toBe(2);
+  it('kapsam dışındaki arşivsiz oturumları sayar (klasörsüz hariç)', () => {
+    // /p/a dışında damgalı yalnız b1; 'genel' Sidebar'da görünür, arşiv sayılmaz.
+    expect(countOutsideScope(list, '/p/a')).toBe(1);
   });
 
   it('kapsam dışında hiç oturum yoksa 0 döner', () => {

@@ -188,11 +188,26 @@ export interface AgentProfile {
 }
 
 /**
+ * A3 — yazan worker'ların çalışma alanı stratejisi.
+ *
+ * - `shared` (varsayılan): tüm ajanlar aynı kökte yazar; yazmalar dosya
+ *   bazlı kilitle sıraya girer ve aynı dosyaya çıkan iki yazma görevi
+ *   reddedilir (Faz 2 davranışı).
+ * - `worktree`: her yazma worker'ı kendi git worktree'sinde (ayrı dalda)
+ *   koşar; değişiklikler dalda commit'lenir ve koordinatör `merge_worker`
+ *   aracıyla (kullanıcı onayıyla, atomic) birleştirir. Aynı dosyaya yazan
+ *   görevler paralel koşabilir — çakışma merge anında görünür.
+ */
+export type TeamIsolation = 'shared' | 'worktree';
+
+/**
  * Oturuma bağlı takım tanımı. `profiles` boşsa oturum tek ajan gibi çalışır.
  * Kalıcılık: `Session.team` alanı SQLite'taki oturum JSON'u ile birlikte yazılır.
  */
 export interface TeamSpec {
   profiles: AgentProfile[];
+  /** A3: yazma izolasyonu. Yoksa `shared` (kilit modu). Yalnız yazan profil varsa anlamlıdır. */
+  isolation?: TeamIsolation;
 }
 
 export type Session = {
@@ -469,6 +484,24 @@ export interface McpServerConfig {
   enabled: boolean;
   /** İzinli araç adları; null = tümü. */
   allowedTools: string[] | null;
+}
+
+/**
+ * ACP (Agent Client Protocol) ajan tanımı — harici bir kodlama ajanı süreci.
+ *
+ * Metadata persist edilir; env DEĞERLERİ `acpSecrets` + keystore'da
+ * `custom_<id>` (keystore kuralı) adıyla tutulur (bkz. `mcpServers` deseni).
+ */
+export interface AcpAgentConfig {
+  /** `acp_<slug>` — keystore anahtarı `custom_<id>`. */
+  id: string;
+  name: string;
+  /** stdio komutu (ör. `npx`, `uvx`, `/usr/local/bin/agent`). */
+  command: string;
+  args: string[];
+  /** Env değişken ADLARI (değerler keystore'da; burada asla değer yok). */
+  envKeys?: string[];
+  enabled: boolean;
 }
 
 /** Stats: usage event recorded per request */

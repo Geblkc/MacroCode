@@ -1,4 +1,4 @@
-Zustand store'ları: oturumlar, ayarlar, agent aktivitesi, dock, Git, istatistikler ve workspace durumu.
+Zustand store'ları: oturumlar, ayarlar, agent aktivitesi, dock, Git, istatistikler ve workspace durumu. `acp.ts` sağ dock ACP panelinin geçici (kalıcı olmayan) oturum/transkript/izin durumunu tutar.
 
 Kalıcı durum `persist` middleware ile saklanır. Store değişikliklerinin yanında `*.test.ts` testi ve gerekirse migrasyon (`sessionPersist.ts`) güncellenmelidir.
 

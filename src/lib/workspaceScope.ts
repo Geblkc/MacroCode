@@ -199,6 +199,7 @@ export function scopeSwitchBlock(state: ScopeSwitchState): ScopeSwitchBlock | nu
  *
  * Sidebar'daki "N sohbet başka klasörde" ipucunu besler: kullanıcı sohbetin
  * kaybolduğunu değil, başka bir alanda durduğunu görür (karar 1a: gizleme yok).
+ * Klasörsüz oturumlar sayılmaz — Sidebar'da "Genel" grubunda görünürler.
  */
 export function countOutsideScope(sessions: readonly Session[], scope: string): number {
   const key = scopeKey(scope);
@@ -206,7 +207,8 @@ export function countOutsideScope(sessions: readonly Session[], scope: string): 
   for (const s of sessions) {
     if (!s || typeof s !== 'object') continue;
     if (typeof s.deletedAt === 'number') continue;
-    if (scopeKey(scopeOfSession(s)) !== key) count += 1;
+    const k = scopeKey(scopeOfSession(s));
+    if (k !== '' && k !== key) count += 1;
   }
   return count;
 }

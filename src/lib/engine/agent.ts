@@ -14,7 +14,7 @@ import {
 } from '../providers/common';
 import type { RetryInfo, TokenUsage } from '../providers/common';
 import type { AgentMode, Message, Model, ModelParams, Provider } from '../../types';
-import { CORE_TOOLS, TEAM_TOOLS, strArg } from './toolspec';
+import { CORE_TOOLS, strArg, teamToolsFor } from './toolspec';
 import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from './agentModes';
 import type { AgentEvent, ApprovalMode, ToolCall, ToolDefinition, UsageLike } from './types';
 import { decideTool } from './policy';
@@ -35,7 +35,7 @@ import { applyTodoAction, countPlanSteps, deriveTodoState, planStepIds } from '.
 import type { TodoState } from './tools/todo';
 import { runMcpTool } from './mcp/pool';
 import { runSubagent } from './subagent';
-import { executeDelegation, type TeamDeps } from './team';
+import { executeDelegation, executeMergeWorker, type TeamDeps } from './team';
 import { acquireWriteLock, fileWriteScope, writeLockScope } from './writeLock';
 import { toolExec } from './tools/shell';
 import { prepareToolOutput, type ToolOutputStore } from './toolOutput';
@@ -496,6 +496,19 @@ async function executeTool(
     if (!deps.team) return 'delegate: no teammates are configured for this session';
     return executeDelegation(deps.team, call.args, msgs, deps.signal);
   }
+  if (call.name === 'merge_worker') {
+    if (!deps.team) return 'merge_worker: no teammates are configured for this session';
+    // Merge ana kökü değiştirir: kök kapsamlı yazma kilidi altında koşar —
+    // eşzamanlı başka yazımla yarışmaz. (`exec` adı kök kapsamını seçer.)
+    return withWriteLock(
+      deps,
+      'exec',
+      () => executeMergeWorker(deps.team!, call.args, deps.signal),
+      {
+        args: call.args,
+      },
+    );
+  }
   if (call.name === 'subagent') {
     return runSubagentTool(deps, call, msgs);
   }
@@ -585,7 +598,11 @@ async function streamOneTurn(
   if (opts?.tools !== false) {
     // Faz 1: takım tanımlıysa `delegate` aracı çekirdek sete eklenir. Worker
     // run'larında `deps.team` boştur → özyineleme ve gereksiz şema maliyeti yok.
-    const rawTools = [...CORE_TOOLS, ...(deps.team ? TEAM_TOOLS : []), ...(deps.extraTools ?? [])];
+    const rawTools = [
+      ...CORE_TOOLS,
+      ...(deps.team ? teamToolsFor(deps.team.isolation) : []),
+      ...(deps.extraTools ?? []),
+    ];
     tools = filterToolsForMode(rawTools, deps.toolsMode ?? deps.agentMode ?? 'build');
   }
   const runStream = () => {

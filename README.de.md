@@ -22,73 +22,82 @@
 
 ## Was ist MacroCode?
 
-MacroCode ist eine quelloffene, plattformübergreifende Desktop-Anwendung, mit der du in
-einer **terminalähnlichen Oberfläche — mit deinen eigenen API-Schlüsseln** (BYOK) mit
-KI-Modellen chatten und arbeiten kannst. Gebaut mit Tauri v2 + React + TypeScript,
-als eine kleine native Binärdatei vertrieben — gedacht für Entwickler, die Text,
-Befehle und tastaturzentrierte Werkzeuge schätzen.
+MacroCode ist eine quelloffene Anwendung für einen Coding-Agenten. Du zeigst auf einen
+Projektordner, beschreibst die Aufgabe in normalem Text, und der Agent liest deinen Code,
+nimmt Änderungen vor und führt Befehle aus — mit deiner Freigabe, bevor etwas geschrieben
+oder ausgeführt wird.
 
-Kein Server, kein Konto, keine Telemetrie: Deine Unterhaltungen liegen in einer lokalen
-SQLite-Datenbank, und deine Schlüssel verlassen das Gerät nur als Authentifizierungs-
-Header, die direkt an den von dir konfigurierten Anbieter gehen.
+## Was kann die App?
 
-## Was kann es?
-
-| | |
-|---|---|
-| 🧠 **12 Anbieter** | Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA und EVREN LLM. Jeder Anbieter erscheint erst in den Listen, wenn sein Schlüssel (bei Ollama: eine lokale URL) hinterlegt ist. |
-| 🔮 **Hunderte Modelle** | Die Modelllisten kommen live aus der API jedes Anbieters (mit eigenem Schlüssel) und werden mit Metadaten von [models.dev](https://models.dev) angereichert. Ist keine API-Liste verfügbar, greift der eingebaute Katalog. |
-| ⌨️ **Terminal-Bedienung** | Slash-Befehle (`/model`, `/tokens`, `/compact`, `/help` …), Nachrichtenverlauf mit `↑ ↓`, sofortige Token-Messung pro Runde. |
-| 🤖 **Agent-Modus** | Weise mit `/root` einen Projektordner zu: Er kann Dateien lesen, im Code suchen, Dateien bearbeiten und Shell-Befehle ausführen. Jede Schreib- oder Ausführungsaktion läuft über eine Freigabekarte, die du bestätigen oder ablehnen kannst; `rm` ist eingeschränkt und Systemordner sind blockiert. Zusätzlich verbindet er sich mit MCP-Servern (stdio oder HTTP) für weitere Werkzeuge. |
-| ⏱️ **Projekt-Momentaufnahmen** | Erstelle mit `/snapshot` (oder dem Workspace-Menü in der Titelleiste) einen Wiederherstellungspunkt des gesamten Projekts, liste ihn mit `/snapshots` auf und setze mit `/restore <id>` zurück. Geheimnisse und ignorierte Ordner sind ausgeschlossen; vor jeder Wiederherstellung wird eine Sicherung erstellt. |
-| 🔀 **Git integriert** | Ein angedocktes Git-Panel und `/git`-Befehle: Status, Diff, Staging, Commit (optional mit KI-Nachricht), Verlauf, Branches sowie Fetch/Pull (nur Fast-Forward)/Push. Änderungen erfordern Bestätigung; die App speichert keine Zugangsdaten und führt keinen Force-Push aus. |
-| 💸 **Kosten im Blick** | Prompt-Caching (Anthropic-Cache-Breakpoints / OpenAI-kompatible Cache-Keys) hält lange Sessions günstig; `/tokens` zeigt exakt, was jede Runde gekostet hat — Cache-Lesevorgänge eingeschlossen. |
-| 🌍 **5 Sprachen** | Die Oberfläche ist vollständig übersetzt: English, Deutsch, Español, Français und Türkçe; ein Wechsel wirkt sofort, kein Neustart nötig. |
-| 🔒 **Deine Daten gehören dir** | Sessions leben in SQLite mit JSON-Import/Export; alles ist portabel und bei Bedarf offline nutzbar. |
+- **An deinem Projekt arbeiten:** Dateien lesen, im Code suchen, Dateien bearbeiten und Shell-Befehle ausführen.
+- **Zuerst nur lesend starten:** `ask` beantwortet nur Fragen; `plan` analysiert, ohne etwas zu verändern.
+- **Deinen eigenen KI-Anbieter und dein Modell nutzen:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA und EVREN LLM.
+- **Fehler rückgängig machen:** Vor riskanten Arbeiten eine Momentaufnahme des Projekts erstellen und später wiederherstellen.
+- **Git integriert:** Status und Diffs ansehen, Dateien stagen, committen und aus der App heraus synchronisieren.
+- **Sessions behalten:** Eine Unterhaltung jederzeit exportieren, sichern oder kopieren.
 
 ## Installation
 
 Lade ein Paket für deine Plattform von der
 [Releases-Seite](https://github.com/Geblkc/MacroCode/releases) herunter
-(Linux `.deb` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
+(Linux `.deb` / `.rpm` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
 
 Oder aus dem Quellcode bauen:
 
 ```bash
 npm install
-npm run tauri dev    # vollständige Desktop-App (Rust + Tauri-Abhängigkeiten nötig)
-npm test             # Unit-Tests
+npm run tauri dev    # vollständige Desktop-App (Rust + Tauri-Toolchain nötig)
+npm run build        # Typprüfung + Web-Build
 ```
 
-Produktionspakete:
+## So benutzt du die App
 
-```bash
-npm run dist:linux   # .deb / .rpm / AppImage
-npm run build        # nur Typprüfung + Web-Build
-```
+1. **Schlüssel hinterlegen.** Tippe `/key` (oder öffne die **Einstellungen**), füge einen
+   API-Schlüssel deines Anbieters ein und speichere. Für [Ollama](https://ollama.com)
+   genügt eine lokale URL wie `http://localhost:11434`.
+2. **Modell wählen.** Nutze `/model` oder die Modellauswahl. Ein Anbieter erscheint in
+   den Listen, sobald sein Schlüssel gespeichert ist.
+3. **Projekt öffnen.** Tippe `/root`, um einen Ordner zu wählen (oder nutze das
+   Arbeitsbereichsmenü in der Titelleiste). Mit `/root off` verlässt du das Projekt wieder.
+4. **Modus wählen.** `/mode` — oder `Shift+Tab` im Eingabefeld — wechselt im Kreis:
+   `ask` (nur Antworten) → `plan` (nur lesende Analyse) → `build` (darf Dateien bearbeiten und Befehle ausführen).
+5. **Aufgabe geben.** Schreibe in normalem Text, was du möchtest, und drücke Enter. Der
+   Agent liest und durchsucht dein Projekt und zeigt jede Dateiänderung und jeden Befehl
+   auf einer Freigabekarte — dort bestätigst oder lehnst du ab.
+6. **Abschließen.** Vor riskanten Arbeiten `/snapshot` erstellen, mit `/undo` rückgängig
+   machen oder mit `/restore <id>` wiederherstellen, die Nutzung mit `/tokens` prüfen
+   und die Session mit `/export` oder `/backup` speichern.
 
-## Erster Start
+Tippe `/`, um Befehlsvorschläge zu sehen, oder `/help` für die vollständige Liste.
 
-1. **Einstellungen** öffnen (oder `/key` eingeben).
-2. Den API-Schlüssel deines Anbieters einfügen und speichern. Für
-   [Ollama](https://ollama.com) genügt eine lokale URL wie `http://localhost:11434`.
-3. Nachricht tippen — oder `/help` für alle Befehle.
+### Befehle für den Alltag
 
-## Dokumentation
+| Was du tun möchtest | Befehl |
+|---|---|
+| API-Schlüssel hinterlegen oder ändern | `/key` |
+| Anbieter / Modell wechseln | `/provider <Name>`, `/model` |
+| Projektordner öffnen / Dateien auflisten | `/root`, `/files` |
+| Coding-Modus wechseln | `/mode`, `/build`, `/plan`, `/ask` |
+| Wiederherstellungspunkt speichern / zurückkehren | `/snapshot`, `/snapshots`, `/restore <id>` |
+| Ausstehende Änderung rückgängig machen / anwenden | `/undo`, `/apply` |
+| Git-Status, Diff, Commit … | `/git` |
+| Token-Verbrauch und Kosten ansehen | `/tokens` |
+| Unterhaltung speichern oder kopieren | `/export`, `/backup`, `/copy` |
+| Bildschirm leeren / neu starten | `/clear`, `/reset` |
+| Alle Befehle ansehen | `/help` |
 
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — Richtlinien für Pull-Requests
+### Tastaturkürzel
 
-## Mitwirken
-
-Beiträge sind willkommen — Fehlerberichte, Übersetzungen und Pull-Requests gleichermaßen.
-Den Ablauf beschreibt [`CONTRIBUTING.md`](CONTRIBUTING.md); bitte eröffne vor größeren
-Änderungen ein Issue.
+| Tasten | Aktion |
+|---|---|
+| `Enter` | Nachricht senden |
+| `↑` `↓` im Eingabefeld | Befehlsverlauf |
+| `Shift+Tab` (im Eingabefeld) | `ask → plan → build` durchschalten |
+| `Ctrl+N` | Neue Session |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Session wechseln |
+| `Ctrl+F` | In der Unterhaltung suchen |
 
 ## Lizenz
 
 MacroCode steht unter der **GNU General Public License, Version 2, ausschließlich**
 (`GPL-2.0-only`) — vollständiger Text in [`LICENSE`](LICENSE).
-
-```
-Copyright (C) 2026 Gökhan Efe Balıkçı
-```

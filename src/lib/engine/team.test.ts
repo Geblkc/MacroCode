@@ -24,6 +24,10 @@ import {
   workerApprovalMode,
   workerEffectiveMode,
   workerWriteAllowed,
+  executeMergeWorker,
+  formatMergeReport,
+  teamIsolationOf,
+  MAX_CONCURRENT_WORKTREES,
   type TeamDeps,
 } from './team';
 import { getModePrompt } from './agentModes';
@@ -732,5 +736,247 @@ describe('A2 — yazma kapsamı (writePaths) normalizasyonu', () => {
     const p = buildWorkerSystemPrompt(profile({ write: true, writePaths: ['src/lib'] }), 'base');
     expect(p).toContain('[WRITE PATHS]');
     expect(p).toContain('src/lib');
+  });
+});
+
+describe('A3 — worktree izolasyonu: normalize + roster + prompt', () => {
+  const writeProfile = profile({ id: 'w1', write: true, mode: 'build' });
+
+  it('isolation yalnız yazan profil varken korunur; geçersiz değer shared sayılır', () => {
+    expect(normalizeTeamSpec({ profiles: [writeProfile], isolation: 'worktree' })?.isolation).toBe(
+      'worktree',
+    );
+    // Yazan yoksa worktree anlamsız → düşer.
+    expect(
+      normalizeTeamSpec({ profiles: [profile()], isolation: 'worktree' })?.isolation,
+    ).toBeUndefined();
+    expect(
+      normalizeTeamSpec({
+        profiles: [writeProfile],
+        isolation: 'bogus' as never,
+      })?.isolation,
+    ).toBeUndefined();
+    expect(teamIsolationOf({ profiles: [writeProfile], isolation: 'worktree' })).toBe('worktree');
+    expect(teamIsolationOf(undefined)).toBe('shared');
+  });
+
+  it('worktree roster merge_worker akışını söyler; shared roster söylemez', () => {
+    const wt = teamRosterPrompt([writeProfile], 'worktree');
+    expect(wt).toContain('merge_worker');
+    expect(wt).toContain('isolated git worktrees');
+    expect(wt).not.toContain('are rejected');
+    const shared = teamRosterPrompt([writeProfile]);
+    expect(shared).not.toContain('merge_worker');
+    expect(shared).toContain('are rejected');
+  });
+
+  it('worktree worker prompt dalı söyler; shared prompt kilidi söyler', () => {
+    const wt = buildWorkerSystemPrompt(
+      writeProfile,
+      'base',
+      ['a.ts'],
+      true,
+      'macrocode/abcdef12/w1',
+    );
+    expect(wt).toContain('macrocode/abcdef12/w1');
+    expect(wt).toContain('isolated git worktree');
+    const shared = buildWorkerSystemPrompt(writeProfile, 'base', ['a.ts'], true);
+    expect(shared).toContain('workspace lock');
+    expect(shared).not.toContain('macrocode/');
+  });
+
+  it('merge_worker her worker profilinde kapalı', () => {
+    expect(workerBlockedTools(true)).toContain('merge_worker');
+    expect(workerBlockedTools(false)).toContain('merge_worker');
+  });
+});
+
+describe('A3 — worktree modunda aynı dosya iki göreve de açık', () => {
+  const w1 = profile({ id: 'w1', write: true });
+  const w2 = profile({ id: 'w2', write: true });
+  const args = {
+    tasks: [
+      { agent: 'w1', task: 'a işi', files: ['src/a.ts'] },
+      { agent: 'w2', task: 'b işi', files: ['src/a.ts'] },
+    ],
+  };
+
+  it('shared modda ikinci görev reddedilir (mevcut davranış)', () => {
+    const { tasks, errors } = parseDelegateTasks(args, [w1, w2]);
+    expect(tasks).toHaveLength(1);
+    expect(errors.join(' ')).toContain('already targeted');
+  });
+
+  it('worktree modunda iki görev de geçer', () => {
+    const { tasks, errors } = parseDelegateTasks(args, [w1, w2], { isolation: 'worktree' });
+    expect(tasks).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+
+  it('worktree modunda da files zorunlu (commit kapsamı)', () => {
+    const { tasks } = parseDelegateTasks(
+      { tasks: [{ agent: 'w1', task: 'kapsamsız' }] },
+      [w1, w2],
+      { isolation: 'worktree' },
+    );
+    expect(tasks).toHaveLength(0);
+  });
+
+  it('executeDelegation isolation bayrağını parse’a taşır', async () => {
+    const deps: TeamDeps = {
+      profiles: [w1, w2],
+      isolation: 'worktree',
+      runWorker: async () => ({ text: 'ok', steps: 1 }),
+    };
+    const report = await executeDelegation(deps, args, []);
+    expect(report).toContain('2 step(s)'.slice(0, 0) + 'ok');
+    expect(report).not.toContain('already targeted');
+  });
+});
+
+describe('A3 — runDelegation eşzamanlılık sınırı', () => {
+  it('worktree modunda eşzamanlı yazan koşu MAX_CONCURRENT_WORKTREES’i aşmaz', async () => {
+    clearActiveTaskFileScopes();
+    const profiles = Array.from({ length: 5 }, (_, i) => profile({ id: `w${i}`, write: true }));
+    let active = 0;
+    let peak = 0;
+    const deps: TeamDeps = {
+      profiles,
+      isolation: 'worktree',
+      runWorker: async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 15));
+        active--;
+        return { text: 'ok', steps: 1 };
+      },
+    };
+    const tasks = profiles.map((p, i) => ({
+      agentId: p.id,
+      task: `görev ${i}`,
+      files: [`src/f${i}.ts`],
+    }));
+    const outcomes = await runDelegation(tasks, deps, []);
+    expect(outcomes.every((o) => o.ok)).toBe(true);
+    expect(peak).toBeLessThanOrEqual(MAX_CONCURRENT_WORKTREES);
+    expect(peak).toBeGreaterThan(1);
+  });
+
+  it('shared modda sınır uygulanmaz (salt-okunur/serialize kilide kalır)', async () => {
+    clearActiveTaskFileScopes();
+    const profiles = Array.from({ length: 5 }, (_, i) => profile({ id: `r${i}` }));
+    let active = 0;
+    let peak = 0;
+    const deps: TeamDeps = {
+      profiles,
+      runWorker: async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 10));
+        active--;
+        return { text: 'ok', steps: 1 };
+      },
+    };
+    await runDelegation(
+      profiles.map((p, i) => ({ agentId: p.id, task: `t${i}` })),
+      deps,
+      [],
+    );
+    expect(peak).toBe(5);
+  });
+});
+
+describe('A3 — executeMergeWorker', () => {
+  const branch = 'macrocode/abcdef12/w1';
+  const mkDeps = (outcome: Awaited<ReturnType<NonNullable<TeamDeps['mergeWorker']>>>) => ({
+    profiles: [profile({ id: 'w1', write: true })],
+    isolation: 'worktree' as const,
+    runWorker: async () => ({ text: '', steps: 0 }),
+    mergeWorker: async () => outcome,
+  });
+
+  it('merged sonucu rapora çevrilir (dal + commit)', async () => {
+    const text = await executeMergeWorker(
+      mkDeps({
+        status: 'merged',
+        commitSha: 'abcdef1234567890',
+        fileCount: 2,
+        insertions: 10,
+        deletions: 3,
+      }),
+      { branch },
+    );
+    expect(text).toContain('merged branch "macrocode/abcdef12/w1"');
+    expect(text).toContain('abcdef12');
+  });
+
+  it('conflict: dosyalar listelenir, kullanıcıya bırakıldığı söylenir', async () => {
+    const text = await executeMergeWorker(
+      mkDeps({ status: 'conflict', conflictedFiles: ['src/a.ts'] }),
+      { branch },
+    );
+    expect(text).toContain('CONFLICT');
+    expect(text).toContain('src/a.ts');
+    expect(text).toContain('atomically');
+  });
+
+  it('takım dalı olmayan ad reddedilir, köprü çağrılmaz', async () => {
+    let called = false;
+    const deps: TeamDeps = {
+      profiles: [],
+      isolation: 'worktree',
+      runWorker: async () => ({ text: '', steps: 0 }),
+      mergeWorker: async () => {
+        called = true;
+        return { status: 'merged' };
+      },
+    };
+    expect(await executeMergeWorker(deps, { branch: 'main' })).toContain('refusing to merge');
+    expect(await executeMergeWorker(deps, { branch: '../../etc' })).toContain('refusing');
+    expect(called).toBe(false);
+  });
+
+  it('worktree modu kapalıysa / köprü yoksa açıklayıcı metin döner', async () => {
+    const shared: TeamDeps = {
+      profiles: [],
+      runWorker: async () => ({ text: '', steps: 0 }),
+      mergeWorker: async () => ({ status: 'merged' }),
+    };
+    expect(await executeMergeWorker(shared, { branch })).toContain('not enabled');
+    const noBridge: TeamDeps = {
+      profiles: [],
+      isolation: 'worktree',
+      runWorker: async () => ({ text: '', steps: 0 }),
+    };
+    expect(await executeMergeWorker(noBridge, { branch })).toContain('not available');
+  });
+
+  it('formatMergeReport dirty/error durumlarını taşır', () => {
+    expect(formatMergeReport(branch, { status: 'dirty' })).toContain('uncommitted changes');
+    expect(formatMergeReport(branch, { status: 'error', message: 'boom' })).toContain('boom');
+    expect(formatMergeReport(branch, { status: 'already-merged' })).toContain('already');
+  });
+
+  it('rapor worktree dal satırını merge talimatıyla taşır', () => {
+    const report = formatDelegationReport([
+      {
+        task: { agentId: 'w1', task: 'iş', files: ['a.ts'] },
+        profile: profile({ id: 'w1', write: true }),
+        ok: true,
+        text: 'bitti',
+        steps: 2,
+        worktree: {
+          branch,
+          path: '/repo/.macrocode/worktrees/abcdef12/w1',
+          committed: true,
+          commitSha: 'abcdef1234567890',
+          fileCount: 1,
+          insertions: 5,
+          deletions: 1,
+        },
+      },
+    ]);
+    expect(report).toContain(`merge_worker("${branch}")`);
+    expect(report).toContain('abcdef12');
   });
 });

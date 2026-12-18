@@ -20,30 +20,20 @@
   <a href="https://github.com/Geblkc/MacroCode/releases">all releases</a>
 </p>
 
-
 ## What is MacroCode?
 
-MacroCode is an open-source, cross-platform desktop application that allows you to chat and work with AI models using your own API keys. ** (BYOK).
-It is built with Tauri v2 + React + TypeScript, ships as a single small native binary,
-and is designed for developers who like text, commands and keyboard-first tools.
-
-There is no server, no account and no telemetry: your conversations are stored in a
-local SQLite database, and your keys never leave your machine except as
-authentication headers sent directly to the provider you configured.
+MacroCode is an open-source coding agent app. You point it at a project folder,
+describe the task in plain text, and the agent reads your code, makes changes and
+runs commands — with your approval before anything is written or executed.
 
 ## What can it do?
 
-| | |
-|---|---|
-| 🧠 **12 providers** | Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA and EVREN LLM. Each provider only appears in the lists once its key (or, for Ollama, a local URL) is set. |
-| 🔮 **Hundreds of models** | Live model lists from each provider API (with your key), enriched with [models.dev](https://models.dev) metadata for context limits, vision/reasoning and pricing. Falls back to the built-in catalog when an API list is unavailable. |
-| ⌨️ **Terminal-native UX** | Slash commands (`/model`, `/tokens`, `/compact`, `/help`…), message history with `↑ ↓`, instant token metering for every turn. |
-| 🤖 **Agent mode** | Point it at a project folder with `/root` and it can read files, search the codebase, edit files and run shell commands. Every write/execution goes through an approval card you can accept or reject; `rm` is restricted and system folders are blocked. It also connects to MCP servers (stdio or HTTP) for extra tools. |
-| ⏱️ **Project snapshots** | Take a restore point of the whole project with `/snapshot` (or the Titlebar workspace menu), list them with `/snapshots`, and roll back with `/restore <id>`. Secrets and ignored dirs are excluded, and a safety snapshot is created before every restore. |
-| 🔀 **Git built in** | A docked Git panel and `/git` commands: status, diff, staged/unstaged files, commit (with optional AI message), history, branches and fetch/pull (fast-forward only)/push. Mutations ask for confirmation; the app never stores credentials or force-pushes. |
-| 💸 **Cost control** | Prompt caching (Anthropic cache breakpoints / OpenAI-compatible cache keys) keeps long sessions cheap, and `/tokens` shows exactly what each turn cost, including cache reads. |
-| 🌍 **5 languages** | Fully translated UI: English, Türkçe, Deutsch, Français and Español — switching applies instantly, no restart. |
-| 🔒 **Your data, always** | Sessions live in SQLite with JSON export/import, so everything is portable and works offline when you need it to. |
+- **Work on your project:** read files, search the codebase, edit files and run shell commands.
+- **Start read-only:** `ask` just answers questions; `plan` analyses without changing anything.
+- **Use your own AI provider and model:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA and EVREN LLM.
+- **Undo mistakes:** take a project snapshot before risky work and restore it later.
+- **Git built in:** see status and diffs, stage files, commit and sync from inside the app.
+- **Keep sessions:** export, back up or copy a conversation whenever you need it.
 
 ## Installation
 
@@ -51,48 +41,62 @@ Download the package for your platform from the
 [Releases](https://github.com/Geblkc/MacroCode/releases) page
 (Linux `.deb` / `.rpm` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
 
-> Windows and macOS builds are Authenticode/Developer ID signed **when the
-> release signing secrets are configured**. If a build is unsigned, Windows
-> SmartScreen and macOS Gatekeeper may warn about an unidentified publisher.
-
 Or build from source:
 
 ```bash
 npm install
-npm run tauri dev    # full desktop app (Rust + Tauri toolchain required)
-npm test             # unit tests
+npm run tauri dev    # the full desktop app (Rust + Tauri toolchain required)
+npm run build        # type-check + web build
 ```
 
-Production bundles:
+## How to use it
 
-```bash
-npm run dist:linux   # .deb / .rpm / AppImage
-npm run test:appimage # AppImage üret + çalıştır + doğrula (yayın öncesi test)
-npm run build         # type-check + web build only
-```
+1. **Add your key.** Type `/key` (or open **Settings**), paste an API key for your
+   provider and save. For [Ollama](https://ollama.com), a local URL such as
+   `http://localhost:11434` is enough.
+2. **Pick a model.** Use `/model` or the model picker. A provider appears in the
+   lists once its key is saved.
+3. **Open your project.** Type `/root` to choose a folder (or use the workspace
+   menu in the titlebar). `/root off` leaves the project again.
+4. **Choose a mode.** `/mode` — or press `Shift+Tab` in the input box — cycles:
+   `ask` (answers only) → `plan` (read-only analysis) → `build` (may edit files and run commands).
+5. **Give the task.** Type what you want in plain text and press Enter. The agent
+   reads and searches your project, then shows every file change and command on an
+   approval card — accept or reject it there.
+6. **Wrap up.** Take a `/snapshot` before risky work, undo with `/undo` or restore
+   with `/restore <id>`, check usage with `/tokens`, and save the session with
+   `/export` or `/backup`.
 
-## First run
+Type `/` to see command suggestions, or `/help` for the full list.
 
-1. Open **Settings** (or type `/key`).
-2. Paste an API key for your provider and save. For [Ollama](https://ollama.com),
-   a local URL like `http://localhost:11434` is enough.
-3. Type a message — or `/help` to see all commands.
+### Everyday commands
 
-## Documentation
+| What you want to do | Command |
+|---|---|
+| Add or change an API key | `/key` |
+| Change provider / model | `/provider <name>`, `/model` |
+| Open a project folder / list its files | `/root`, `/files` |
+| Switch coding mode | `/mode`, `/build`, `/plan`, `/ask` |
+| Save a restore point / go back | `/snapshot`, `/snapshots`, `/restore <id>` |
+| Undo / apply a pending change | `/undo`, `/apply` |
+| Git status, diff, commit… | `/git` |
+| See token use and cost | `/tokens` |
+| Save or copy the conversation | `/export`, `/backup`, `/copy` |
+| Clear the screen / start over | `/clear`, `/reset` |
+| See every command | `/help` |
 
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — guidelines for pull requests
+### Keyboard shortcuts
 
-## Contributing
-
-Contributions are welcome — bug reports, translations and pull requests alike.
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow, and please open an issue
-before starting large changes.
+| Keys | Action |
+|---|---|
+| `Enter` | Send the message |
+| `↑` `↓` in the input box | Command history |
+| `Shift+Tab` (in the input box) | Cycle `ask → plan → build` |
+| `Ctrl+N` | New session |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch session |
+| `Ctrl+F` | Search in the conversation |
 
 ## License
 
 MacroCode is licensed under the **GNU General Public License v2.0 only**
 (`GPL-2.0-only`) — see [`LICENSE`](LICENSE) for the full text.
-
-```
-Copyright (C) 2026 Gökhan Efe Balıkçı
-```

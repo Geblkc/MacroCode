@@ -14,7 +14,6 @@ const StatsScreen = lazy(() => import('./components/StatsScreen'));
 const SnapshotsModal = lazy(() => import('./components/SnapshotsModal'));
 const RightDock = lazy(() => import('./components/dock/RightDock'));
 const AgentManager = lazy(() => import('./components/AgentManager'));
-import TeamBar from './components/TeamBar';
 import ToastHost from './components/Toast';
 import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
@@ -67,6 +66,7 @@ import {
 } from './lib/commands';
 import { runGitCommand } from './lib/git/commands';
 import { describeInterrupted, findInterruptedDelegations } from './lib/teamRecovery';
+import { findOrphanTeamWorktrees } from './lib/engine/teamWorktree';
 import { gitApi } from './lib/git/api';
 import { useGitStore } from './store/git';
 import { useDockStore } from './store/dock';
@@ -546,7 +546,12 @@ export default function App() {
       const target = useSessionStore.getState().sessions.find((s) => s.id === sessionId) ?? null;
       if (!target) return false;
       const scope = scopeOfSession(target);
-      if (!scope || isInScope(target, useWorkspaceStore.getState().root)) return true;
+      if (!scope || isInScope(target, useWorkspaceStore.getState().root)) {
+        // Kısa yol: köprü aktifleştirmeyi de üstlenir — çağıran yalnız başarıya bakar.
+        // (Arşivli hedef panelde `restoreSession` ile açılır; burada dokunulmaz.)
+        if (!isSessionArchived(target)) useSessionStore.getState().setActiveSession(sessionId);
+        return true;
+      }
       const ok = await applyRoot(scope, sessionId, { silent: true });
       if (!ok) return false;
       // Kapsam geçişi aktif oturumu değiştirmiş olabilir: hedefi yeniden aç.
@@ -1694,14 +1699,13 @@ export default function App() {
       } catch {
         // DB okunamazsa localStorage degeri kullanilir.
       }
-      // Kapsam hizalaması (açılış): aktif oturum açık klasörün kapsamında
-      // değilse o klasörün son sohbetine dönülür; kapsam boşsa temiz oturum
-      // açılır. Böylece boot'ta hiçbir zaman gizli (başka klasörün) sohbeti
-      // chat gövdesinde görünmez. Oturum **silinmez** — DB'de kalır.
+      // Açılış: her seferinde taze, boş oturum açılır ve aktif yapılır.
+      // Eski oturumlar silinmez — DB'de kalır, sidebar/geçmişten erişilir.
+      // (Yeni oturum açık klasöre damgalanır; kök yoksa genel kovaya.)
       try {
-        useSessionStore.getState().ensureActiveForScope(useWorkspaceStore.getState().root);
+        useSessionStore.getState().createBootSession();
       } catch {
-        // Hizalama hatası boot'u durdurmaz; aşağıdaki "oturum yoksa aç" yedeği var.
+        // Açılış hatası boot'u durdurmaz; aşağıdaki "oturum yoksa aç" yedeği var.
       }
       // Faz 9 P9.0: boot sonrası DB senkronizasyonu.
       // Yazma yalnızca *state değişince* tetiklendiği için (debounce persister),
@@ -1773,6 +1777,37 @@ export default function App() {
           type: 'warn',
           content: t('team.interruptedDelegation', { count: interrupted.length, tasks: summary }),
         });
+      }
+      // A3 — yetim takım worktree'leri dürüst bildirimi (otomatik silme yok;
+      // kullanıcı Takım panelinden inceler/atabilir). Boot'u durdurmaz.
+      if (isTauri()) {
+        void (async () => {
+          try {
+            const byRoot = new Map<string, string>();
+            for (const s of useSessionStore.getState().sessions) {
+              if (s.team?.isolation !== 'worktree' || !s.workspace) continue;
+              if (!byRoot.has(s.workspace)) byRoot.set(s.workspace, s.id);
+            }
+            for (const [root, sessionId] of byRoot) {
+              try {
+                const entries = await gitApi.teamWorktreeList(root);
+                const orphans = findOrphanTeamWorktrees(entries, []);
+                if (orphans.length === 0) continue;
+                pushExtra(sessionId, {
+                  type: 'warn',
+                  content: t('team.orphanWorktrees', {
+                    count: orphans.length,
+                    branches: orphans.map((o) => o.branch ?? '').join(', '),
+                  }),
+                });
+              } catch {
+                // Repo değil / git yok: bildirim atlanır.
+              }
+            }
+          } catch {
+            // Yetim taraması boot'u durdurmaz.
+          }
+        })();
       }
       // Güncelleme: açılışta günde en fazla bir kez, arka planda (boot'u durdurmaz).
       if (isTauri()) {
@@ -2079,11 +2114,14 @@ export default function App() {
       if (e.key === 'Tab') {
         const { sessions, activeSessionId, setActiveSession } = useSessionStore.getState();
         // Gezinme iki kapıdan geçer: arşivdeki oturumlar atlanır (sidebar'da da
-        // gösterilmez) ve **yalnız açık klasörün** sohbetleri dolaşılır — aksi
-        // halde klavye kullanıcısı, listede görünmeyen başka klasörün sohbetine
-        // "atlayarak" gizli bir bağlamda çalışmaya başlardı.
+        // gösterilmez) ve **yalnız açık klasörün + klasörsüz** sohbetleri
+        // dolaşılır — aksi halde klavye kullanıcısı, listede görünmeyen başka
+        // klasörün sohbetine "atlayarak" gizli bir bağlamda çalışmaya başlardı.
         const scope = useWorkspaceStore.getState().root;
-        const available = sessions.filter((s) => !isSessionArchived(s) && isInScope(s, scope));
+        // Klasörsüz oturumlar da dolaşıma girer (Sidebar "Genel" grubuyla aynı küme).
+        const available = sessions.filter(
+          (s) => !isSessionArchived(s) && (isInScope(s, scope) || scopeOfSession(s) === ''),
+        );
         if (available.length < 2) return;
         e.preventDefault();
         const idx = available.findIndex((s) => s.id === activeSessionId);
@@ -2318,7 +2356,6 @@ export default function App() {
                 searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen && confirmReq === null}
                 onInspectChanges={turnInspectChanges}
               />
-              <TeamBar session={session} root={wsRoot} />
               <InputBar
                 sessionId={activeId}
                 onSend={(t, imgs) => void handleSend(t, imgs)}

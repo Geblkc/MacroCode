@@ -186,8 +186,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
       rememberActive: (scope, sessionId) =>
         set((s) => {
+          // Genel kova (`''`) da hatırlanır: klasöre dönüşte son kullanılan
+          // genel oturum açılsın (anahtar boş dizeyle saklanır).
           const key = scopeKey(normalizeScope(scope));
-          if (!key || !sessionId) return s;
+          if (!sessionId) return s;
           if (s.activeByScope?.[key] === sessionId) return s;
           return { activeByScope: { ...(s.activeByScope ?? {}), [key]: sessionId } };
         }),

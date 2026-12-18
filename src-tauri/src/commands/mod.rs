@@ -36,7 +36,9 @@ pub use fs::{
 };
 pub use git::{
     git_branches, git_commit, git_detect, git_diff, git_discard, git_fetch, git_init, git_log,
-    git_pull, git_push, git_remotes, git_show, git_stage, git_status, git_switch, git_unstage,
+    git_pull, git_push, git_remotes, git_show, git_stage, git_status, git_switch, git_team_commit,
+    git_team_merge, git_team_merge_preview, git_team_worktree_add, git_team_worktree_list,
+    git_team_worktree_remove, git_unstage,
 };
 pub use keystore::{delete_api_key, get_api_key, has_any_key, key_hint, key_status, set_api_key};
 pub use lsp::{

@@ -32,7 +32,8 @@ export type ToolName =
   | 'todo'
   | 'plan'
   | 'subagent'
-  | 'delegate';
+  | 'delegate'
+  | 'merge_worker';
 
 export interface ToolDefinition {
   name: ToolName;

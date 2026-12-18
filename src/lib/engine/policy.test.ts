@@ -343,6 +343,21 @@ describe('Faz C — policy', () => {
     });
   });
 
+  it('A3 merge_worker: her modda onaylı (auto-edit bile), auto-read kapalı', () => {
+    const branch = 'macrocode/abcdef12/w1';
+    for (const mode of ['manual', 'auto-edit'] as const) {
+      expect(decideTool('merge_worker', { branch }, mode)).toMatchObject({
+        allowed: true,
+        autoApproved: false,
+      });
+    }
+    expect(decideTool('merge_worker', { branch }, 'auto-read').allowed).toBe(false);
+    // Takım dalı deseni dışı ad reddedilir (herhangi bir dal merge edilemez).
+    expect(decideTool('merge_worker', { branch: 'main' }, 'manual').allowed).toBe(false);
+    expect(decideTool('merge_worker', { branch: '../x' }, 'manual').allowed).toBe(false);
+    expect(decideTool('merge_worker', {}, 'manual').allowed).toBe(false);
+  });
+
   it('exec hiçbir modda otomatik onaylanmaz (O6)', () => {
     const dManual = decideTool('exec', { cmd: 'npm', args: ['--version'] }, 'manual');
     expect(dManual.allowed).toBe(true);

@@ -61,7 +61,7 @@
   margin-top: 0.25em;
 }
 .md ol > li::marker {
-  color: var(--accent);
+  color: var(--text-faint);
   font-family: var(--font-ui);
   font-size: 0.9em;
 }
@@ -81,8 +81,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--accent);
-  opacity: 0.8;
+  background: var(--text-faint);
 }
 .md ul ul > li::before {
   background: var(--text-disabled);
@@ -133,7 +132,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-xs);
   padding: 1px 5px;
-  color: var(--accent);
+  color: var(--text-primary);
   font-size: 0.92em;
   font-family: var(--font-mono);
 }
@@ -166,7 +165,7 @@
 
 .md strong {
   color: var(--text-primary);
-  font-weight: 700;
+  font-weight: 500;
 }
 .md del {
   color: var(--text-tertiary);
@@ -213,12 +212,12 @@
 
 /* ── Kod bloğu ── */
 
+/* Tasarım `.code` ile aynı gövde; üstbilgi sessiz meta satırı (ayrı zemin yok). */
 .md-codeblock {
-  margin: 0.85em 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-md);
+  margin: 12px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
   overflow: hidden;
-  box-shadow: var(--sh-1);
   background: var(--bg-sunken);
 }
 
@@ -226,17 +225,13 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: 5px 6px 5px 11px;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border-default);
+  padding: 4px 4px 0 12px;
 }
 
 .md-codeblock-lang {
-  font-family: var(--font-ui);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-weight: 500;
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -246,62 +241,63 @@
 }
 
 .md-copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--r-xs);
   color: var(--text-tertiary);
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
-  padding: 2px 8px;
   cursor: pointer;
-  white-space: nowrap;
+  opacity: 0;
   transition:
     color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out),
+    opacity var(--dur-1) var(--ease-out);
+}
+.md-codeblock:hover .md-copy,
+.md-codeblock:focus-within .md-copy,
+.md-copy.copied {
+  opacity: 1;
 }
 .md-copy:hover {
   color: var(--text-primary);
-  border-color: var(--border-default);
+  background-color: var(--bg-overlay);
 }
 .md-copy:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+  opacity: 1;
 }
 .md-copy.copied {
   color: var(--accent);
-  border-color: var(--accent-line);
+}
+.md-copy .icon {
+  width: 13px;
+  height: 13px;
 }
 
 .md-codeblock pre {
   margin: 0;
-  padding: 11px 0;
+  padding: 8px 0 12px;
   overflow-x: auto;
-  font-size: var(--fs-sm);
-  line-height: 1.65;
+  font-size: var(--fs-xs);
+  line-height: 1.8;
   font-family: var(--font-mono);
 }
 
 .md-codeblock code {
   font-family: var(--font-mono);
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 .md-code-line {
   display: block;
   white-space: pre;
-  padding: 0 13px;
-}
-.md-code-line:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.md-code-num {
-  display: inline-block;
-  width: 2.2em;
-  margin-right: 1em;
-  text-align: right;
-  color: var(--text-disabled);
-  user-select: none;
+  padding: 0 16px;
 }
 
 /* ── Sözdizimi renklendirme ── */
@@ -310,14 +306,13 @@
   color: var(--accent);
 }
 .hl-str {
-  color: #9be28f;
+  color: var(--hl-str);
 }
 .hl-num {
   color: var(--col-warn);
 }
 .hl-com {
-  color: var(--text-disabled);
-  font-style: italic;
+  color: var(--text-faint);
 }
 .hl-fn {
   color: var(--col-tool);
@@ -326,7 +321,7 @@
   color: var(--col-sys);
 }
 .hl-pun {
-  color: #8892a0;
+  color: var(--hl-pun);
 }
 .hl-err {
   color: var(--col-err);

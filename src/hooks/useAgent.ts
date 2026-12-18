@@ -49,7 +49,15 @@ import {
   workerWriteAllowed,
   type TeamWorkerRequest,
   type TeamWorkerResult,
+  type TeamMergeOutcome,
 } from '../lib/engine/team';
+import {
+  joinRootRel,
+  teamBranchName,
+  teamWorktreePathForBranch,
+  teamWorktreeRelPath,
+} from '../lib/engine/teamWorktree';
+import { gitApi } from '../lib/git/api';
 import { cancelWriteLocksForSession, resetWriteLocks } from '../lib/engine/writeLock';
 import {
   buildSubagentContext,
@@ -88,11 +96,11 @@ const activeRuns = new Map<string, ActiveAgentRun>();
  * Faz 1 — takım worker'larının iptal denetleyicileri (runId → controller).
  *
  * Worker'lar üst run'ın içinde ama kendi `assistantId`/`runId`'leriyle yaşar;
- * kullanıcı tek bir worker'ı TeamBar'dan durdurabilsin diye ayrı tutulur.
+ * kullanıcı tek bir worker'ı Takım pane'inden durdurabilsin diye ayrı tutulur.
  */
 const teamAbortControllers = new Map<string, AbortController>();
 
-/** Tek bir worker'ı iptal eder (TeamBar). */
+/** Tek bir worker'ı iptal eder (Takım pane'i). */
 export function abortTeamRun(runId: string): void {
   teamAbortControllers.get(runId)?.abort();
 }
@@ -939,6 +947,32 @@ export function useAgent() {
           // `auto-edit` ise onaysız yazar. bkz. `team.workerWriteAllowed`.
           const writable = workerWriteAllowed(profile, ws.approvalMode);
           const workerMode = workerEffectiveMode(profile, ws.approvalMode);
+          // A3 — worktree izolasyonu: yazan worker kendi kopyasında koşar.
+          // Açılış hatası koşuyu düşürür (sessizce paylaşılan köke düşülmez —
+          // kullanıcı izolasyon beklerken yazmalar ana köke karışırdı).
+          const isolated = teamSpec?.isolation === 'worktree' && writable;
+          let workerRoot = ws.root;
+          let wtBranch: string | undefined;
+          let wtPath: string | undefined;
+          let wtCommitted = false;
+          let wtKeep = false;
+          if (isolated) {
+            wtBranch = teamBranchName(workerRunId, profile.id);
+            wtPath = joinRootRel(ws.root, teamWorktreeRelPath(workerRunId, profile.id));
+            try {
+              await gitApi.teamWorktreeAdd(ws.root, wtPath, wtBranch);
+            } catch (e) {
+              const detail =
+                (e as { message?: unknown } | null)?.message != null
+                  ? String((e as { message?: unknown }).message)
+                  : e instanceof Error
+                    ? e.message
+                    : String(e);
+              return fail(`${t('team.worktreeCreateFailed')}: ${detail}`);
+            }
+            workerRoot = wtPath;
+            teamStore().update(workerRunId, { branch: wtBranch, worktreePath: wtPath });
+          }
           // Worker'ın kendi assistant mesajı (metin buraya akar).
           store().addMessage(sessionId, {
             id: assistantId,
@@ -978,9 +1012,9 @@ export function useAgent() {
             const budget = subagentContextBudget(profile.model, settings.customModels);
             const ctx = buildSubagentContext(req.history, budget);
             const workerSystemPrompt = [
-              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files, writable),
+              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files, writable, wtBranch),
               projectBlock,
-              `[workspace:${ws.label || ws.root}]`,
+              `[workspace:${isolated && wtPath ? wtPath : ws.label || ws.root}]`,
             ]
               .filter(Boolean)
               .join('\n')
@@ -1006,7 +1040,7 @@ export function useAgent() {
                 ...(profile.writePaths?.length ? { writePaths: profile.writePaths } : {}),
                 maxSteps: workerMaxSteps,
                 systemPrompt: workerSystemPrompt || undefined,
-                workspaceRoot: ws.root,
+                workspaceRoot: workerRoot,
                 approvalMode: workerApprovalMode(profile, ws.approvalMode),
                 signal: ctrl.signal,
                 params: settings.modelParams[profile.model],
@@ -1057,11 +1091,64 @@ export function useAgent() {
               teamStore().end(workerRunId, 'error', message);
               return { text: '', steps: 0, error: message };
             }
+            // A3 — başarılı koşuda değişiklikler dalda commit'lenir; merge
+            // koordinatörün `merge_worker` adımına kalır (kullanıcı onaylı).
+            let worktreeInfo: TeamWorkerResult['worktree'];
+            if (isolated && wtBranch && wtPath) {
+              try {
+                const st = await gitApi.status(wtPath);
+                const paths = st.files.map((f) => f.path);
+                if (paths.length === 0) {
+                  worktreeInfo = { branch: wtBranch, path: wtPath, committed: false };
+                } else {
+                  const commitMsg = `macrocode: ${profile.id} ${req.task.slice(0, 80)}`;
+                  const commit = await gitApi.teamCommit(wtPath, commitMsg, paths);
+                  wtCommitted = true;
+                  let preview: Awaited<ReturnType<typeof gitApi.teamMergePreview>> | undefined;
+                  try {
+                    preview = await gitApi.teamMergePreview(ws.root, wtBranch);
+                  } catch {
+                    preview = undefined;
+                  }
+                  worktreeInfo = {
+                    branch: wtBranch,
+                    path: wtPath,
+                    committed: true,
+                    commitSha: commit.sha,
+                    fileCount: preview?.fileCount,
+                    insertions: preview?.insertions,
+                    deletions: preview?.deletions,
+                  };
+                }
+              } catch (e) {
+                // Commit edilemedi: worktree korunur (yetim olarak panelde
+                // görünür, kullanıcı atabilir) — iş sessizce kaybolmaz.
+                wtKeep = true;
+                const detail =
+                  (e as { message?: unknown } | null)?.message != null
+                    ? String((e as { message?: unknown }).message)
+                    : e instanceof Error
+                      ? e.message
+                      : String(e);
+                const message = `${t('team.worktreeCommitFailed')}: ${detail}`;
+                teamStore().end(workerRunId, 'error', message);
+                return {
+                  text: '',
+                  steps: result.steps,
+                  error: `${message} (branch: ${wtBranch})`,
+                  worktree: { branch: wtBranch, path: wtPath, committed: false },
+                };
+              }
+            }
             cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
             const capped = capSubagentResult(result.text);
             updateWorker({ steps: result.steps });
             teamStore().end(workerRunId, 'done');
-            return { text: capped.text, steps: result.steps };
+            return {
+              text: capped.text,
+              steps: result.steps,
+              ...(worktreeInfo ? { worktree: worktreeInfo } : {}),
+            };
           } catch (err) {
             workerHandler.flush();
             cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
@@ -1080,16 +1167,59 @@ export function useAgent() {
             return { text: '', steps: 0, error: message };
           } finally {
             workerHandler.flush();
+            // A3 — commit'lenmemiş worktree temizlenir (iptal/hata/değişiklik
+            // yok). Commit hatasında (`wtKeep`) worktree yetim olarak kalır.
+            if (wtBranch && wtPath && !wtCommitted && !wtKeep) {
+              try {
+                await gitApi.teamWorktreeRemove(ws.root, wtPath, wtBranch, true, true);
+              } catch {
+                // Best-effort: yetim worktree panelde bildirilir.
+              }
+            }
             teamAbortControllers.delete(workerRunId);
             if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
           }
         };
 
+        // A3 — merge köprüsü: yol dal adından türetilir (model yol veremez).
+        const mergeTeamWorker = async (
+          branch: string,
+          signal?: AbortSignal,
+        ): Promise<TeamMergeOutcome> => {
+          if (signal?.aborted) return { status: 'error', message: 'cancelled' };
+          const wtPath = teamWorktreePathForBranch(ws.root, branch);
+          if (!wtPath) return { status: 'error', message: 'invalid team branch' };
+          try {
+            const r = await gitApi.teamMerge(ws.root, branch, wtPath);
+            return {
+              status: r.status,
+              message: r.message,
+              commitSha: r.commitSha,
+              conflictedFiles: r.conflictedFiles,
+              fileCount: r.fileCount,
+              insertions: r.insertions,
+              deletions: r.deletions,
+            };
+          } catch (e) {
+            const detail =
+              (e as { message?: unknown } | null)?.message != null
+                ? String((e as { message?: unknown }).message)
+                : e instanceof Error
+                  ? e.message
+                  : String(e);
+            return { status: 'error', message: detail };
+          }
+        };
         const teamDeps =
           teamProfiles.length > 0
-            ? { profiles: teamProfiles, runWorker: runTeamWorker }
+            ? {
+                profiles: teamProfiles,
+                runWorker: runTeamWorker,
+                isolation: teamSpec?.isolation,
+                mergeWorker: teamSpec?.isolation === 'worktree' ? mergeTeamWorker : undefined,
+              }
             : undefined;
-        const roster = teamRosterPrompt(teamProfiles);
+        const roster = teamRosterPrompt(teamProfiles, teamSpec?.isolation ?? 'shared');
         const run = createAgentRun(historyWithUser, {
           provider: providerName,
           apiKey,

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ToolEvent } from '../types';
 import { useT } from '../lib/i18n';
-import { AGENT_TOOL_LABEL } from '../lib/agentActivity';
 import { cancelExec } from '../lib/engine/tools/shell';
+import { highlight, isKnownLang } from '../lib/highlight';
 import {
   compactToolTarget,
   detectOutputKind,
@@ -13,7 +13,7 @@ import {
   prettyJson,
   splitExecOutput,
 } from '../lib/toolOutputDisplay';
-import { Icon, type IconName } from './icons';
+import { Icon } from './icons';
 
 interface Props {
   tool: ToolEvent;
@@ -22,24 +22,19 @@ interface Props {
 /** Açılan kartta varsayılan gösterilen satır sayısı (kalanı "tümünü göster"). */
 const PREVIEW_LINES = 200;
 
-/** Araç adı → ikon eşlemesi. */
-const TOOL_ICON: Record<string, IconName> = {
-  read_file: 'file-code',
-  write_file: 'file-code',
-  edit_file: 'file-code',
-  propose_patch: 'wrench',
-  exec: 'terminal',
-  grep: 'search',
-  glob: 'folder',
-  list_dir: 'folder',
-  todo: 'list-checks',
-  plan: 'list-checks',
-  subagent: 'cpu',
-  create_snapshot: 'clock',
-};
+/** İçeriği kod olarak renklendirilen araçlar (diğerleri düz metin kalır). */
+const CODE_TOOLS = new Set(['read_file', 'write_file', 'edit_file']);
 
-function toolIcon(name: string): IconName {
-  return TOOL_ICON[name] ?? 'wrench';
+/** Hedef yoldan dil uzantısı; bilinmiyorsa null (renklendirme yok). */
+function outputLang(tool: ToolEvent, kind: string): string | null {
+  if (kind === 'json') return 'json';
+  if (kind === 'diff' || !CODE_TOOLS.has(tool.name)) return null;
+  const target = (tool.target || tool.args || '').split(' · ')[0].trim();
+  const base = target.split(/[\\/]/).pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const ext = base.slice(dot + 1).toLowerCase();
+  return isKnownLang(ext) ? ext : null;
 }
 
 function formatMs(ms: number): string {
@@ -78,8 +73,7 @@ export default function ToolCallCard({ tool }: Props) {
       : failed
         ? t('tool.failed')
         : t('tool.done');
-  const labelKey = AGENT_TOOL_LABEL[tool.name];
-  const label = labelKey ? t(labelKey) : tool.name;
+  const label = tool.name;
   const target = tool.target || tool.args;
 
   // Ham çıktıyı bir kez çöz: exec işaretleri, ANSI, JSON/diff türü.
@@ -92,6 +86,15 @@ export default function ToolCallCard({ tool }: Props) {
     () => previewLines(text, showAll ? Number.MAX_SAFE_INTEGER : PREVIEW_LINES),
     [text, showAll],
   );
+  const lang = useMemo(() => outputLang(tool, kind), [tool, kind]);
+  const highlighted = useMemo(() => {
+    if (!lang) return null;
+    try {
+      return highlight(preview.lines.join('\n'), lang);
+    } catch {
+      return null;
+    }
+  }, [lang, preview.lines]);
 
   // Hata sonradan geldiğinde çıktıyı kendiliğinden aç (sebep görünür olsun).
   useEffect(() => {
@@ -139,8 +142,20 @@ export default function ToolCallCard({ tool }: Props) {
           aria-expanded={hasOutput ? open : undefined}
           aria-label={`${label}${target ? ` — ${target}` : ''} — ${statusLabel}`}
         >
-          <span className="tool-ico">
-            <Icon name={toolIcon(tool.name)} size="sm" />
+          <span
+            className={`tool-status${awaiting ? ' wait' : running ? ' run' : failed ? ' err' : ' ok'}`}
+            title={statusLabel}
+            aria-hidden="true"
+          >
+            {running ? (
+              <i className="spin" />
+            ) : (
+              <Icon
+                name={awaiting ? 'clock' : failed ? 'x' : 'check'}
+                size="sm"
+                className={failed ? 'is-err' : awaiting ? 'is-warn' : 'is-ok'}
+              />
+            )}
           </span>
           <span className="tool-name">{label}</span>
           {target ? (
@@ -149,19 +164,7 @@ export default function ToolCallCard({ tool }: Props) {
             </span>
           ) : null}
           {tool.ms !== undefined ? <span className="tool-dur">{formatMs(tool.ms)}</span> : null}
-          <span className="tool-state">
-            <span
-              className={`tool-status${awaiting ? ' wait' : running ? ' run' : failed ? ' err' : ' ok'}`}
-              title={statusLabel}
-              aria-hidden="true"
-            >
-              <Icon
-                name={awaiting ? 'clock' : running ? 'refresh' : failed ? 'x' : 'check'}
-                size="sm"
-              />
-            </span>
-            <span className="tool-state-label">{statusLabel}</span>
-          </span>
+          <span className="tool-state-label">{statusLabel}</span>
           {hasOutput ? <Icon name="chevron-down" size="sm" className="tool-chev" /> : null}
         </button>
         {canCancel ? (
@@ -195,7 +198,7 @@ export default function ToolCallCard({ tool }: Props) {
                 title={t('tool.copyOutput')}
                 aria-label={t('tool.copyOutput')}
               >
-                {copied ? t('common.copied') : t('common.copy')}
+                <Icon name={copied ? 'check' : 'copy'} size="sm" />
               </button>
             </span>
           </div>
@@ -208,7 +211,19 @@ export default function ToolCallCard({ tool }: Props) {
                     key={i}
                     className={`tool-line${kind === 'diff' ? ` ${diffLineClass(line)}` : ''}`}
                   >
-                    {line.length > 0 ? line : ' '}
+                    {highlighted && highlighted[i]
+                      ? highlighted[i].map((tk, j) =>
+                          tk.cls ? (
+                            <span key={j} className={tk.cls}>
+                              {tk.text}
+                            </span>
+                          ) : (
+                            tk.text
+                          ),
+                        )
+                      : line.length > 0
+                        ? line
+                        : ' '}
                   </span>
                 ))}
               </pre>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AcpAgentConfig,
   ApiKeys,
   CustomEndpoint,
   CustomModel,
@@ -137,6 +138,10 @@ interface SettingsStore {
   mcpServers: McpServerConfig[];
   /** MCP env değerleri — SADECE bellek. Persist'e yazılmaz (bkz. partialize). */
   mcpSecrets: Record<string, Record<string, string>>;
+  /** ACP ajan tanımları (metadata; secret HARİÇ — persist edilir). */
+  acpAgents: AcpAgentConfig[];
+  /** ACP env değerleri — SADECE bellek. Persist'e yazılmaz (bkz. partialize). */
+  acpSecrets: Record<string, Record<string, string>>;
   /** Faz 6: kullanıcı shell uzantıları ("docker ps" satırları). */
   customAllowList: string[];
   /** P0.2: exec için genel timeout üst sınırı (ms). */
@@ -210,6 +215,10 @@ interface SettingsStore {
   setMcpServers: (list: McpServerConfig[]) => void;
   setMcpEnv: (serverId: string, env: Record<string, string>) => void;
   clearMcpEnv: (serverId: string) => void;
+  /** ACP ajan listesini güncelle (metadata; secret'lar ayrı). */
+  setAcpAgents: (list: AcpAgentConfig[]) => void;
+  setAcpEnv: (agentId: string, env: Record<string, string>) => void;
+  clearAcpEnv: (agentId: string) => void;
   setCustomAllowList: (list: string[]) => void;
   /** P0.2: exec timeout üst sınırı (1 sn–600 sn aralığına kırpılır). */
   setExecTimeoutMs: (ms: number) => void;
@@ -295,6 +304,8 @@ export const useSettingsStore = create<SettingsStore>()(
       cachePrompts: true,
       mcpServers: [],
       mcpSecrets: {},
+      acpAgents: [],
+      acpSecrets: {},
       customAllowList: [],
       execTimeoutMs: 300_000,
       mcpTimeoutMs: 120_000,
@@ -555,6 +566,19 @@ export const useSettingsStore = create<SettingsStore>()(
           return { mcpSecrets: next };
         }),
 
+      setAcpAgents: (list) => set({ acpAgents: list }),
+
+      setAcpEnv: (agentId, env) =>
+        set((s) => ({ acpSecrets: { ...s.acpSecrets, [agentId]: { ...env } } })),
+
+      clearAcpEnv: (agentId) =>
+        set((s) => {
+          if (!(agentId in s.acpSecrets)) return s;
+          const next = { ...s.acpSecrets };
+          delete next[agentId];
+          return { acpSecrets: next };
+        }),
+
       setCustomAllowList: (list) =>
         set({
           customAllowList: [...new Set(list.map((s) => s.trim()).filter(Boolean))],
@@ -642,6 +666,28 @@ export const useSettingsStore = create<SettingsStore>()(
         } catch {
           // Sessiz geç.
         }
+        // ACP env değerleri: MCP ile aynı `custom_<id>` keystore kuralı.
+        try {
+          const envs: Record<string, Record<string, string>> = {};
+          for (const ag of get().acpAgents) {
+            try {
+              const raw = await invoke<string>('get_api_key', { provider: `custom_${ag.id}` });
+              if (raw.trim()) {
+                const parsed = JSON.parse(raw) as unknown;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                  envs[ag.id] = parsed as Record<string, string>;
+                }
+              }
+            } catch {
+              // Tek ajan hatası diğerlerini engellemez.
+            }
+          }
+          if (Object.keys(envs).length > 0) {
+            set((s) => ({ acpSecrets: { ...s.acpSecrets, ...envs } }));
+          }
+        } catch {
+          // Sessiz geç.
+        }
         try {
           const status = await invoke<Record<string, boolean>>('key_status');
           const mapped = { ...EMPTY_STATUS };
@@ -688,6 +734,16 @@ export const useSettingsStore = create<SettingsStore>()(
             // Sessiz geç.
           }
         }
+        // ACP env blob'ları (`custom_<agentId>` adıyla JSON).
+        const { acpSecrets } = get();
+        for (const [id, env] of Object.entries(acpSecrets)) {
+          if (Object.keys(env).length === 0) continue;
+          try {
+            await invoke('set_api_key', { provider: `custom_${id}`, key: JSON.stringify(env) });
+          } catch {
+            // Sessiz geç.
+          }
+        }
       },
     }),
     {
@@ -726,6 +782,8 @@ export const useSettingsStore = create<SettingsStore>()(
               cachePrompts: s.cachePrompts,
               mcpServers: s.mcpServers,
               mcpSecrets: {},
+              acpAgents: s.acpAgents,
+              acpSecrets: {},
               customAllowList: s.customAllowList,
               execTimeoutMs: s.execTimeoutMs,
               mcpTimeoutMs: s.mcpTimeoutMs,

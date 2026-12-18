@@ -360,7 +360,7 @@
   gap: 8px;
   width: 100%;
   height: 32px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: none;
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
@@ -375,11 +375,11 @@
 .tool-row:hover {
   background: var(--bg-overlay);
 }
-.tool-row.running {
-  background: var(--accent-subtle);
-}
-.tool-row.awaiting {
-  background: rgb(var(--col-warn-rgb) / 0.07);
+.tool-row .tool-row-chev {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-faint);
 }
 .tool-status {
   width: 14px;
@@ -430,7 +430,7 @@
 }
 
 .tool-row.running .tool-name {
-  color: var(--accent);
+  color: var(--text-primary);
 }
 
 .spin {
@@ -465,8 +465,8 @@
 .tool-stream-expanded-head .tool-name {
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 500;
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 .tool-stream-expanded-head .tool-arg {
@@ -487,7 +487,7 @@
 /* ── Diff kartı ── */
 
 .diff-card {
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--bg-inset);
@@ -496,17 +496,19 @@
 .diff-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 7px 10px;
+  height: 36px;
+  padding: 0 12px;
   background: var(--bg-raised);
   border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
 }
 
 .diff-file {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  flex: 1;
   min-width: 0;
   font-size: var(--fs-2xs);
   color: var(--text-secondary);
@@ -518,6 +520,9 @@
   flex-shrink: 0;
 }
 .diff-file .mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -525,11 +530,12 @@
 
 .diff-stat {
   display: flex;
-  gap: 5px;
+  gap: 8px;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   font-weight: 500;
-  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
   flex-shrink: 0;
 }
 .diff-stat .add,
@@ -545,44 +551,45 @@
 
 .diff-body {
   font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  line-height: 1.75;
-  padding: 6px 0;
+  font-size: var(--fs-xs);
+  line-height: 1.8;
+  padding: 8px 0;
   overflow-x: auto;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .diff-line {
   display: flex;
+  gap: 12px;
   min-width: max-content;
-  padding-right: 12px;
+  padding: 0 12px;
+  white-space: pre;
 }
 .diff-line .ln {
-  width: 34px;
+  width: 26px;
   text-align: right;
-  padding-right: 10px;
-  color: var(--text-disabled);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
   flex: none;
   user-select: none;
 }
 .diff-line .sign {
-  width: 14px;
+  width: 10px;
   flex: none;
   color: var(--text-tertiary);
 }
 .diff-line .diff-text {
   white-space: pre;
+  color: var(--text-secondary);
 }
 .diff-line.add {
-  background: var(--accent-subtle);
-  color: var(--text-primary);
+  background: var(--accent-soft);
 }
 .diff-line.add .sign {
   color: var(--accent);
 }
 .diff-line.del {
-  background: rgb(var(--col-err-rgb) / 0.08);
-  color: var(--text-secondary);
+  background: rgb(var(--col-err-rgb) / 0.06);
 }
 .diff-line.del .sign {
   color: var(--col-err);

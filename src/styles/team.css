@@ -1,70 +1,6 @@
 /* ══════════════════════════════════════════════════════════════════
-   Takım — kompakt şerit (canlı izleme) + dock pane'i (kurulum)
+   Takım — dock pane'i (kurulum + canlı izleme) ve paylaşılan parçalar
    ══════════════════════════════════════════════════════════════════ */
-
-.team-bar {
-  flex-shrink: 0;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
-  padding: 4px var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* Kompakt şerit: tek satır — koordinatör + ajan noktaları + kilit.
-   Boş ekip render edilmez (yalnızca dolu ekip görünür). */
-.team-bar-compact {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-}
-
-.team-bar-compact-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent, #6aa8ff);
-  flex-shrink: 0;
-}
-
-.team-bar-compact .team-agent {
-  padding: 1px 6px;
-}
-
-.team-bar-hint {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.team-bar-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 22px;
-  color: var(--text-secondary);
-}
-
-.team-bar-title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.team-bar-model {
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 22ch;
-}
 
 .team-bar-count {
   font-family: var(--font-mono);
@@ -74,12 +10,6 @@
 
 .team-bar-spacer {
   flex: 1;
-}
-
-.team-bar-agents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .team-agent {
@@ -173,21 +103,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 16ch;
-}
-
-.team-agent-abort {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 2px;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.team-agent-abort:hover {
-  color: var(--text-primary);
 }
 
 /* Faz 2: yazma kilidi göstergesi */

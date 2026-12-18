@@ -1,4 +1,4 @@
-Ayarlar penceresinin sekmeleri (Genel, sağlayıcılar, modeller, parametreler, sohbet, MCP, gelişmiş, hakkında) ve yardımcı modülleri.
+Ayarlar penceresinin sekmeleri (Genel, sağlayıcılar, modeller, parametreler, sohbet, MCP, ACP, gelişmiş, hakkında) ve yardımcı modülleri.
 
 Soldaki arama yalnızca sekme etiketini değil ayarları da arar (`search.ts` dizini); sonuç tıklanınca ilgili sekme açılır ve hedef alan vurgulanır. Sekme rayı klavye ile gezilir ve son açık sekme hatırlanır.
 

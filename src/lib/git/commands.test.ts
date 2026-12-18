@@ -72,6 +72,39 @@ function fakeApi(over: Partial<GitApi> = {}): GitApi {
     pull: vi.fn(async () => gitStatus()),
     push: vi.fn(async () => gitStatus()),
     init: vi.fn(async () => repoInfo()),
+    teamWorktreeAdd: vi.fn(async () => ({
+      path: '/repo/.macrocode/worktrees/abcdef12/w1',
+      branch: 'macrocode/abcdef12/w1',
+      head: 'abc123',
+    })),
+    teamWorktreeList: vi.fn(async () => []),
+    teamWorktreeRemove: vi.fn(async () => true),
+    teamCommit: vi.fn(async () => ({
+      sha: 'abcdef1234567890',
+      short: 'abcdef1',
+      author: 'A',
+      email: 'a@b.c',
+      timestamp: 1,
+      subject: 'macrocode: w1 x',
+      body: '',
+    })),
+    teamMergePreview: vi.fn(async () => ({
+      branch: 'macrocode/abcdef12/w1',
+      fileCount: 0,
+      files: [],
+      insertions: 0,
+      deletions: 0,
+    })),
+    teamMerge: vi.fn(async () => ({
+      status: 'merged' as const,
+      branch: 'macrocode/abcdef12/w1',
+      message: 'ok',
+      conflictedFiles: [],
+      commitSha: 'abcdef1234567890',
+      fileCount: 0,
+      insertions: 0,
+      deletions: 0,
+    })),
   };
   return { ...base, ...over };
 }

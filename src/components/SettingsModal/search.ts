@@ -221,6 +221,14 @@ export const SETTING_ENTRIES: SettingEntry[] = [
     keywords: ['mcp', 'server', 'sunucu', 'tool', 'araç', 'stdio', 'http', 'timeout'],
     anchor: 'setting-mcp',
   },
+  // ── ACP ──
+  {
+    id: 'acp.section',
+    tab: 'acp',
+    labelKey: 'settings.acp.section',
+    keywords: ['acp', 'agent client protocol', 'agent', 'ajan', 'external agent', 'harici ajan'],
+    anchor: 'setting-acp',
+  },
   // ── Gelişmiş ──
   {
     id: 'adv.allowlist',

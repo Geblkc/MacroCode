@@ -536,7 +536,23 @@ function renderBlocks(doc: Document, parent: HTMLElement, blocks: MdBlock[]): vo
   }
 }
 
-/** Kod bloğu: dil etiketi, satır numarası, sözdizimi renklendirme, kopyala. */
+/** 16px ikon ızgarası (icons.tsx ile aynı glifler); içerdik yalnız yol verisidir. */
+function mdIcon(doc: Document, kind: 'copy' | 'check'): SVGSVGElement {
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.className.baseVal = 'icon';
+  const paths = kind === 'copy' ? ['M5.5 3.5h7v7', 'M3.5 5.5v7h7'] : ['M3 8.5 6.2 11.7 13 4.9'];
+  for (const d of paths) {
+    const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+/** Kod bloğu: sessiz üstbilgi (dil + kopyala ikonu), sözdizimi renklendirme. */
 function buildCodeBlock(doc: Document, lang: string, code: string): HTMLElement {
   const block = doc.createElement('div');
   block.className = 'md-codeblock';
@@ -554,16 +570,22 @@ function buildCodeBlock(doc: Document, lang: string, code: string): HTMLElement 
   const copy = doc.createElement('button');
   copy.type = 'button';
   copy.className = 'md-copy';
-  copy.textContent = t('markdown.copyBtn');
+  copy.title = t('markdown.copyBtn');
   copy.setAttribute('aria-label', t('markdown.copyCode', { lang }));
+  const setCopyIcon = (kind: 'copy' | 'check') => {
+    copy.replaceChildren(mdIcon(doc, kind));
+  };
+  setCopyIcon('copy');
   copy.addEventListener('click', (e) => {
     e.stopPropagation();
     void copyText(code).then((ok) => {
-      copy.textContent = ok ? t('message.copyOk') : t('message.copyFail');
+      if (ok) setCopyIcon('check');
       copy.classList.toggle('copied', ok);
+      copy.title = ok ? t('message.copyOk') : t('message.copyFail');
       globalThis.setTimeout(() => {
-        copy.textContent = t('markdown.copyBtn');
+        setCopyIcon('copy');
         copy.classList.remove('copied');
+        copy.title = t('markdown.copyBtn');
       }, 1500);
     });
   });
@@ -578,13 +600,9 @@ function buildCodeBlock(doc: Document, lang: string, code: string): HTMLElement 
   // Sözdizimi renklendirme (best-effort; hata olursa düz metne düşer)
   try {
     const lines = highlight(code, lang);
-    lines.forEach((tokens, idx) => {
+    for (const tokens of lines) {
       const line = doc.createElement('span');
       line.className = 'md-code-line';
-      const num = doc.createElement('span');
-      num.className = 'md-code-num';
-      num.textContent = String(idx + 1);
-      line.appendChild(num);
       for (const tk of tokens) {
         if (tk.cls) {
           const span = doc.createElement('span');
@@ -595,8 +613,9 @@ function buildCodeBlock(doc: Document, lang: string, code: string): HTMLElement 
           line.appendChild(doc.createTextNode(tk.text));
         }
       }
+      if (tokens.length === 0) line.appendChild(doc.createTextNode(' '));
       codeEl.appendChild(line);
-    });
+    }
   } catch {
     codeEl.textContent = code;
   }

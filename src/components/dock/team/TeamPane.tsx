@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '../../../lib/i18n';
 import type { TranslationKey } from '../../../lib/i18n';
-import type { AgentProfile, TeamSpec } from '../../../types';
+import type { AgentProfile, TeamIsolation, TeamSpec } from '../../../types';
 import {
   getModel,
   hiddenProviders,
@@ -18,8 +18,12 @@ import { writeLockLabel } from '../../../lib/engine/writeLock';
 import { abortTeamRun, abortTeamRunsForSession } from '../../../hooks/useAgent';
 import { showToast } from '../../../lib/toast';
 import { MAX_TEAM_PROFILES, normalizeTeamSpec } from '../../../lib/engine/team';
+import { findOrphanTeamWorktrees } from '../../../lib/engine/teamWorktree';
 import { supportsTools } from '../../../lib/engine/providers';
+import { gitApi } from '../../../lib/git/api';
+import type { GitWorktreeEntry } from '../../../lib/git/types';
 import { Icon } from '../../icons';
+import ConfirmDialog from '../../ConfirmDialog';
 import ModelPicker from '../../ModelPicker';
 
 interface Props {
@@ -153,17 +157,60 @@ export default function TeamPane({ onOpenSettings }: Props) {
   // Oturum (veya takım tanımı) değişince draft'ler güncel takımdan tazelenir.
   // Eski modal `key` hilesiyle aynı semantik — aktif oturum değiştiğinde
   // kullanıcının yarıda kalmış düzenlemesi korunmaz, kayıtlı tanım gelir.
-  const teamKey = team?.profiles.map((p) => p.id).join(',') || 'empty';
+  const teamKey =
+    (team?.profiles.map((p) => p.id).join(',') || 'empty') + '|' + (team?.isolation ?? 'shared');
   const [drafts, setDrafts] = useState<Draft[]>(() => toDrafts(team));
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  /** A3 — yazma izolasyonu taslağı (kaydedilince `TeamSpec.isolation`). */
+  const [isolation, setIsolation] = useState<TeamIsolation>(() =>
+    team?.isolation === 'worktree' ? 'worktree' : 'shared',
+  );
+  const [orphans, setOrphans] = useState<GitWorktreeEntry[]>([]);
+  const [discardTarget, setDiscardTarget] = useState<GitWorktreeEntry | null>(null);
 
   useEffect(() => {
     setDrafts(toDrafts(team));
     setError(null);
     setExpanded(null);
+    setIsolation(team?.isolation === 'worktree' ? 'worktree' : 'shared');
     // teamKey: draft'ler yalnız oturumun takım tanımı değiştiğinde tazelenir.
   }, [teamKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A3 — yetim worktree'ler: kayıtlı (canlı/bitmiş) koşusu olmayan takım dalları. */
+  const loadOrphans = useCallback(async () => {
+    if (!root || team?.isolation !== 'worktree') {
+      setOrphans([]);
+      return;
+    }
+    try {
+      const entries = await gitApi.teamWorktreeList(root);
+      const known = Object.values(useTeamActivityStore.getState().runs)
+        .map((r) => r.worktreePath)
+        .filter((p): p is string => !!p);
+      setOrphans(findOrphanTeamWorktrees(entries, known) as GitWorktreeEntry[]);
+    } catch {
+      setOrphans([]);
+    }
+    // team: yalnız kaydedilmiş izolasyon değişince yeniden yükle.
+  }, [root, team?.isolation]);
+
+  useEffect(() => {
+    void loadOrphans();
+  }, [loadOrphans]);
+
+  const discardOrphan = async () => {
+    const entry = discardTarget;
+    setDiscardTarget(null);
+    if (!entry || !root || !entry.branch) return;
+    try {
+      await gitApi.teamWorktreeRemove(root, entry.path, entry.branch, true, true);
+      showToast(t('team.worktreeDiscarded'), 'ok');
+      await loadOrphans();
+    } catch {
+      showToast(t('team.worktreeCreateFailed'), 'err');
+    }
+  };
 
   const patch = (index: number, next: Partial<Draft>) =>
     setDrafts((prev) =>
@@ -278,7 +325,10 @@ export default function TeamPane({ onOpenSettings }: Props) {
         ...(systemPrompt ? { systemPrompt } : {}),
       });
     }
-    const clean = normalizeTeamSpec({ profiles });
+    const clean = normalizeTeamSpec({
+      profiles,
+      ...(isolation === 'worktree' ? { isolation: 'worktree' as const } : {}),
+    });
     if (activeSessionId) {
       setSessionTeam(activeSessionId, clean ?? null);
       setError(null);
@@ -292,6 +342,7 @@ export default function TeamPane({ onOpenSettings }: Props) {
     setDrafts([]);
     setError(null);
     setExpanded(null);
+    setIsolation('shared');
     showToast(t('team.cleared'), 'ok');
   };
 
@@ -331,6 +382,19 @@ export default function TeamPane({ onOpenSettings }: Props) {
 
       <div className="team-pane-scroll">
         <p className="team-pane-hint">{t('team.delegateHint')}</p>
+
+        <label className="field">
+          <span className="field-label">{t('team.isolation')}</span>
+          <select
+            className="input"
+            value={isolation}
+            onChange={(e) => setIsolation(e.target.value as TeamIsolation)}
+          >
+            <option value="shared">{t('team.isolation.shared')}</option>
+            <option value="worktree">{t('team.isolation.worktree')}</option>
+          </select>
+          <span className="team-muted">{t('team.isolationHint')}</span>
+        </label>
 
         <div className="team-pane-section-head">
           <span className="team-pane-section-title">{t('team.agents')}</span>
@@ -489,6 +553,11 @@ export default function TeamPane({ onOpenSettings }: Props) {
 
                       <div className="team-card-foot">
                         {provider ? <span className="team-muted">{provider}</span> : null}
+                        {run?.branch ? (
+                          <span className="team-muted" title={run.worktreePath}>
+                            {run.branch}
+                          </span>
+                        ) : null}
                         {run ? (
                           <button
                             type="button"
@@ -529,6 +598,31 @@ export default function TeamPane({ onOpenSettings }: Props) {
         </button>
 
         {error ? <div className="team-setup-error">{error}</div> : null}
+
+        {/* ── A3: yetim worktree'ler (merge bekleyenler kayıtlı koşudadır, burada görünmez) ── */}
+        {orphans.length > 0 ? (
+          <div className="team-pane-runs">
+            <div className="team-pane-section-head">
+              <span className="team-pane-section-title">{t('team.orphans.title')}</span>
+            </div>
+            {orphans.map((o) => (
+              <div key={o.path} className="team-agent done error">
+                <span className="team-agent-dot" aria-hidden="true" />
+                <span className="team-agent-name" title={o.path}>
+                  {o.branch}
+                </span>
+                <span className="team-bar-spacer" />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setDiscardTarget(o)}
+                >
+                  {t('team.orphans.discard')}
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         {/* ── Son koşular ── */}
         {finishedRuns.length > 0 ? (
@@ -576,6 +670,22 @@ export default function TeamPane({ onOpenSettings }: Props) {
           {t('team.save')}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={discardTarget !== null}
+        title={t('team.orphans.discard')}
+        message={
+          discardTarget?.branch
+            ? t('team.orphans.discardConfirm', { branch: discardTarget.branch })
+            : ''
+        }
+        confirmLabel={t('team.orphans.discard')}
+        cancelLabel={t('common.cancel')}
+        danger
+        initialFocus="cancel"
+        onConfirm={() => void discardOrphan()}
+        onCancel={() => setDiscardTarget(null)}
+      />
     </div>
   );
 }

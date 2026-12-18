@@ -35,6 +35,7 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     showThinking: true,
     cachePrompts: true,
     mcps: [],
+    acps: [],
     customAllowList: [],
     execTimeoutMs: 300_000,
     mcpTimeoutMs: 120_000,

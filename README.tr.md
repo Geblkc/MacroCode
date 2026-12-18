@@ -22,77 +22,78 @@
 
 ## MacroCode nedir?
 
-MacroCode, AI modelleriyle **terminal benzeri bir arayüzde — kendi API anahtarlarını
-kullanarak** (BYOK) konuşup çalışabileceğin açık kaynaklı, çapraz platform bir masaüstü
-uygulamasıdır. Tauri v2 + React + TypeScript ile yazılmıştır; tek küçük doğal ikili
-(binary) olarak dağıtılır ve metne, komuta ve klavye odaklı araçlara değer veren
-geliştiriciler için tasarlanmıştır.
-
-Sunucu, hesap ve telemetri yoktur: sohbetlerin yerel bir SQLite veritabanında saklanır
-ve anahtarların makinenizden yalnızca, yapılandırdığınız sağlayıcıya doğrudan gönderilen
-kimlik doğrulama başlıkları olarak çıkar.
+MacroCode, açık kaynaklı bir kodlama ajanı uygulamasıdır. Bir proje klasörünü
+gösterir, görevi düz metin olarak yazarsın; ajan kodunu okur, değişiklikler yapar
+ve komutlar çalıştırır — hiçbir şey yazılmadan veya çalıştırılmadan önce onayını alır.
 
 ## Neler yapabilir?
 
-| | |
-|---|---|
-| 🧠 **12 sağlayıcı** | Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA ve EVREN LLM. Her sağlayıcı, anahtarı (Ollama için yerel URL) girilene kadar listelerde görünmez. |
-| 🔮 **Yüzlerce model** | Model listesi her sağlayıcının API'sinden canlı çekilir (kendi anahtarınla); bağlam limitleri, görsel/düşünme yetenekleri ve fiyatlar [models.dev](https://models.dev) metadata'sıyla zenginleşir. API listesi alınamazsa yerleşik kataloğa düşer. |
-| ⌨️ **Terminal deneyimi** | Slash komutları (`/model`, `/tokens`, `/compact`, `/help`…), `↑ ↓` ile mesaj geçmişi, her turda anlık token ölçümü. |
-| 🤖 **Ajan modu** | `/root` ile bir proje klasörünü gösterin; dosya okuyabilir, kodda arama yapabilir, dosya düzenleyebilir ve shell komutu çalıştırabilir. Her yazma/çalıştırma, kabul edebileceğin veya reddedebileceğin bir onay kartından geçer; `rm` kısıtlıdır ve sistem klasörleri engellidir. Ek araçlar için stdio veya HTTP MCP sunucularına da bağlanır. |
-| ⏱️ **Proje anlık görüntüleri** | `/snapshot` (veya Titlebar workspace menüsü) ile tüm projenin geri yükleme noktasını alın, `/snapshots` ile listeleyin ve `/restore <id>` ile o ana dönün. Gizli dosyalar ve yoksayılan dizinler hariç tutulur; her geri yüklemeden önce güvenlik kopyası oluşturulur. |
-| 🔀 **Yerleşik Git** | Sağ panel ve `/git` komutları: durum, diff, stage/unstage, commit (isteğe bağlı AI mesajı), geçmiş, branch'ler, fetch/pull (yalnızca fast-forward)/push. Mutasyonlar onay ister; uygulama credential saklamaz ve force push yapmaz. |
-| 💸 **Maliyet kontrolü** | Prompt önbellekleme (Anthropic cache breakpoint'leri / OpenAI uyumlu cache anahtarları) uzun oturumları ucuz tutar; `/tokens` her turun tam maliyetini, önbellek okumaları dahil gösterir. |
-| 🌍 **5 dil** | Arayüzün 5 tam çevirisi var: English, Türkçe, Deutsch, Français ve Español; geçiş anında uygulanır, yeniden başlatma gerekmez. |
-| 🔒 **Verin sende kalsın** | Oturumlar JSON içe/dışa aktarmayla SQLite'ta yaşar; her şey taşınabilirdir ve gerektiğinde çevrimdışı çalışır. |
+- **Projen üzerinde çalışır:** dosyaları okur, kodda arama yapar, dosyaları düzenler ve shell komutları çalıştırır.
+- **Salt okunur başlar:** `ask` yalnızca soruları yanıtlar; `plan` hiçbir şey değiştirmeden analiz eder.
+- **Kendi AI sağlayıcını ve modelini kullanırsın:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA ve EVREN LLM.
+- **Hataları geri alır:** riskli işlerden önce proje anlık görüntüsü alır, sonra geri yüklersin.
+- **Yerleşik Git:** durum ve diff'leri görür, dosya stage eder, commit atar ve uygulama içinden senkronize edersin.
+- **Oturumlarını saklar:** konuşmayı istediğin zaman dışa aktarır, yedeklersin veya kopyalarsın.
 
 ## Kurulum
 
 Platformuna uygun paketi [Releases](https://github.com/Geblkc/MacroCode/releases)
-sayfasından indir (Linux `.deb` / `.rpm` / `.AppImage`, Windows `.msi` / `.exe`,
-macOS `.dmg`).
-
-> Windows ve macOS paketleri, sürüm imzalama secret'ları tanımlıysa
-> Authenticode/Developer ID ile imzalanır. İmzasız bir derlemede Windows
-> SmartScreen ve macOS Gatekeeper bilinmeyen yayıncı uyarısı gösterebilir.
+sayfasından indir (Linux `.deb` / `.rpm` / `.AppImage`, Windows `.msi` / `.exe`, macOS `.dmg`).
 
 Ya da kaynaktan derle:
 
 ```bash
 npm install
-npm run tauri dev    # tam masaüstü uygulaması (Rust + Tauri bağımlılıkları gerekir)
-npm test             # birim testler
+npm run tauri dev    # tam masaüstü uygulaması (Rust + Tauri araç zinciri gerekir)
+npm run build        # tip kontrolü + web derlemesi
 ```
 
-Üretim paketleri:
+## Nasıl kullanılır?
 
-```bash
-npm run dist:linux   # .deb / .rpm / AppImage
-npm run build        # yalnızca tip kontrolü + web derlemesi
-```
+1. **Anahtarını ekle.** `/key` yaz (veya **Ayarlar**'ı aç), sağlayıcının API anahtarını
+   yapıştırıp kaydet. [Ollama](https://ollama.com) için `http://localhost:11434` gibi
+   bir yerel URL yeterlidir.
+2. **Modelini seç.** `/model` komutunu veya model seçiciyi kullan. Bir sağlayıcı,
+   anahtarı kaydedildikten sonra listelerde görünür.
+3. **Projeni aç.** Klasör seçmek için `/root` yaz (veya başlık çubuğundaki çalışma
+   alanı menüsünü kullan). Projeden çıkmak için `/root off`.
+4. **Modunu seç.** `/mode` — ya da giriş kutusunda `Shift+Tab` — şu sırayı döner:
+   `ask` (yalnızca yanıt) → `plan` (salt okunur analiz) → `build` (dosya düzenleyebilir ve komut çalıştırabilir).
+5. **Görevi ver.** İstediğini düz metin olarak yazıp Enter'a bas. Ajan projeni okur
+   ve arar; her dosya değişikliğini ve komutu bir onay kartında gösterir — oradan kabul et veya reddet.
+6. **Sonlandır.** Riskli işlerden önce `/snapshot` al, `/undo` ile geri al veya
+   `/restore <id>` ile geri yükle, kullanımı `/tokens` ile gör, oturumu `/export` veya `/backup` ile kaydet.
 
-## İlk çalıştırma
+Komut önerilerini görmek için `/` yaz, tüm listeyi görmek için `/help` yaz.
 
-1. **Ayarlar**'ı aç (veya terminale `/key` yaz).
-2. Sağlayıcının API anahtarını yapıştırıp kaydet. [Ollama](https://ollama.com) için
-   `http://localhost:11434` gibi bir yerel URL yeterlidir.
-3. Mesajını yaz — ya da tüm komutları görmek için `/help` yaz.
+### Günlük komutlar
 
-## Dokümantasyon
+| Ne yapacaksın | Komut |
+|---|---|
+| API anahtarı ekle veya değiştir | `/key` |
+| Sağlayıcı / model değiştir | `/provider <ad>`, `/model` |
+| Proje klasörü aç / dosyaları listele | `/root`, `/files` |
+| Kodlama modunu değiştir | `/mode`, `/build`, `/plan`, `/ask` |
+| Geri yükleme noktası kaydet / geri dön | `/snapshot`, `/snapshots`, `/restore <id>` |
+| Bekleyen değişikliği geri al / uygula | `/undo`, `/apply` |
+| Git durumu, diff, commit… | `/git` |
+| Token kullanımını ve maliyeti gör | `/tokens` |
+| Konuşmayı kaydet veya kopyala | `/export`, `/backup`, `/copy` |
+| Ekranı temizle / sıfırdan başla | `/clear`, `/reset` |
+| Tüm komutları gör | `/help` |
 
-- [`CONTRIBUTINGtr.md`](CONTRIBUTINGtr.md) — katkı kuralları
+### Klavye kısayolları
 
-## Katkı
-
-Hata raporları, çeviriler ve pull request'ler her zaman beklenir. Akış için
-[`CONTRIBUTINGtr.md`](CONTRIBUTINGtr.md) dosyasına bak; büyük değişikliklerden önce
-açık bir issue açmanı öneririz.
+| Tuşlar | İşlem |
+|---|---|
+| `Enter` | Mesajı gönder |
+| Giriş kutusunda `↑` `↓` | Komut geçmişi |
+| `Shift+Tab` (giriş kutusunda) | `ask → plan → build` döngüsü |
+| `Ctrl+N` | Yeni oturum |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Oturumlar arası geçiş |
+| `Ctrl+F` | Konuşmada ara |
 
 ## Lisans
 
 MacroCode, **GNU Genel Kamu Lisansı v2.0 yalnızca** (`GPL-2.0-only`) altındadır —
 tam metin için [`LICENSE`](LICENSE) dosyasına bak.
-
-```
-Copyright (C) 2026 Gökhan Efe Balıkçı
-```

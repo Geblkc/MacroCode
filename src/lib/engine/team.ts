@@ -10,6 +10,10 @@
  * Faz 2: `write: true` profiller `build` modunda çalışır; yazma çağrıları
  * çalışma alanı yazma kilidiyle sıraya girer (`writeLock.ts`).
  *
+ * A3: `isolation: 'worktree'` ise yazan worker'lar izole git worktree'lerde
+ * koşar; değişiklikler dalda commit'lenir ve koordinatör `merge_worker`
+ * (kullanıcı onaylı, atomic) ile birleştirir. Bkz. `teamWorktree.ts`.
+ *
  * Yazma izninin onay moduyla ilişkisi (`workerWriteAllowed`):
  * - `auto-edit` → açık (onaysız yazma; esas kullanım).
  * - `manual` → açık. Koordinatörün `delegate` çağrısı bu modda **onay kartına**
@@ -20,7 +24,7 @@
  * - `auto-read` → **kapalı**. Bu mod açıkça "salt-okunur keşif" modudur, yazma
  *   araçları orada zaten hiçbir ajanda çalışmaz (`policy.ts` B.7).
  */
-import type { AgentProfile, AgentMode, Provider, TeamSpec } from '../../types';
+import type { AgentProfile, AgentMode, Provider, TeamIsolation, TeamSpec } from '../../types';
 import type { AgentEvent, ApprovalMode } from './types';
 import type { AgentHistoryItem } from './agent';
 import { PROVIDER_IDS } from '../providers';
@@ -29,6 +33,7 @@ import { SUBAGENT_BLOCKED_TOOLS } from './subagent';
 import { capSubagentResult } from './subagentContext';
 import { isPathSafe } from './policy';
 import { normalizeWritePaths } from './writeScope';
+import { isTeamBranch } from './teamWorktree';
 
 /** Bir oturumda tanımlanabilecek azami worker sayısı. */
 export const MAX_TEAM_PROFILES = 4;
@@ -49,12 +54,43 @@ export interface TeamWorkerRequest {
   history: AgentHistoryItem[];
   /** Koordinatör iptal edilirse worker da iptal olur. */
   signal?: AbortSignal;
+  /** A3 — bu koşunun izolasyon stratejisi (varsayılan `shared`). */
+  isolation?: TeamIsolation;
+  /** A3 — worktree modunda worker'ın dalı (rapor/merge için). */
+  branch?: string;
+  /** A3 — worktree modunda izole çalışma kökü (mutlak yol). */
+  worktreePath?: string;
+}
+
+/** A3 — worktree koşusunun merge'e hazır özeti. */
+export interface TeamWorkerWorktree {
+  branch: string;
+  path: string;
+  /** Değişiklikler dalda commit'lendi mi? */
+  committed: boolean;
+  commitSha?: string;
+  fileCount?: number;
+  insertions?: number;
+  deletions?: number;
 }
 
 export interface TeamWorkerResult {
   text: string;
   steps: number;
   error?: string;
+  /** A3 — worktree modunda koşu özeti (merge adımı için dal bilgisi). */
+  worktree?: TeamWorkerWorktree;
+}
+
+/** A3 — `merge_worker` köprüsünün yapısal sonucu (git katmanından bağımsız). */
+export interface TeamMergeOutcome {
+  status: 'merged' | 'already-merged' | 'conflict' | 'dirty' | 'error';
+  message?: string;
+  commitSha?: string | null;
+  conflictedFiles?: string[];
+  fileCount?: number;
+  insertions?: number;
+  deletions?: number;
 }
 
 /**
@@ -64,7 +100,14 @@ export interface TeamWorkerResult {
 export interface TeamDeps {
   profiles: AgentProfile[];
   runWorker: (req: TeamWorkerRequest) => Promise<TeamWorkerResult>;
+  /** A3 — yazma izolasyonu (varsayılan `shared`). */
+  isolation?: TeamIsolation;
+  /** A3 — atomik dal merge'i; yalnızca worktree modunda ve onaylı tiplenir. */
+  mergeWorker?: (branch: string, signal?: AbortSignal) => Promise<TeamMergeOutcome>;
 }
+
+/** A3 — worktree modunda eşzamanlı izole worker üst sınırı (disk/IO koruması). */
+export const MAX_CONCURRENT_WORKTREES = 3;
 
 export interface DelegateTask {
   agentId: string;
@@ -83,6 +126,8 @@ export interface DelegateOutcome {
   ok: boolean;
   text: string;
   steps: number;
+  /** A3 — worktree koşusunun dal özeti (varsa rapor satırına işlenir). */
+  worktree?: TeamWorkerWorktree;
 }
 
 /** Profil kimliği karşılaştırması: büyük/küçük harf duyarsız, kırpılmış. */
@@ -151,7 +196,13 @@ export function normalizeTeamSpec(
     });
     if (profiles.length >= max) break;
   }
-  return profiles.length > 0 ? { profiles } : undefined;
+  if (profiles.length === 0) return undefined;
+  // A3: izolasyon yalnız yazan profil varken anlamlıdır; yoksa shared'a düşer.
+  const isolation: TeamIsolation | undefined =
+    spec.isolation === 'worktree' && profiles.some((p) => p.write === true)
+      ? 'worktree'
+      : undefined;
+  return { profiles, ...(isolation ? { isolation } : {}) };
 }
 
 /** Takım tanımından worker profillerini döndürür (lead ayrıdır). */
@@ -164,12 +215,21 @@ export function verifierProfile(profiles: readonly AgentProfile[]): AgentProfile
   return profiles.find((p) => p.role === 'verifier');
 }
 
+/** Takım tanımından etkin izolasyonu döndürür (varsayılan `shared`). */
+export function teamIsolationOf(spec: TeamSpec | null | undefined): TeamIsolation {
+  return normalizeTeamSpec(spec)?.isolation === 'worktree' ? 'worktree' : 'shared';
+}
+
 /**
  * Modele verilecek takım listesi. Boşsa boş dize döner (prompt'a eklenmez).
  */
-export function teamRosterPrompt(profiles: readonly AgentProfile[]): string {
+export function teamRosterPrompt(
+  profiles: readonly AgentProfile[],
+  isolation: TeamIsolation = 'shared',
+): string {
   if (profiles.length === 0) return '';
   const writable = profiles.some((p) => p.write);
+  const worktree = isolation === 'worktree' && writable;
   const verifier = verifierProfile(profiles);
   const lines = profiles.map(
     (p) =>
@@ -181,11 +241,15 @@ export function teamRosterPrompt(profiles: readonly AgentProfile[]): string {
     '[TEAM] You can delegate self-contained tasks to these teammates with the `delegate` tool:',
     ...lines,
     writable
-      ? 'Workers marked CAN WRITE may modify files in the workspace. Writes to the same file are serialized by a per-file workspace lock and stale patches are rejected; give each writable worker a disjoint file scope so edits do not conflict.'
+      ? worktree
+        ? "Workers marked CAN WRITE run in isolated git worktrees on their own branches; their changes are committed there and are NOT in this workspace yet. Two write tasks may target the same file — they run in parallel in separate copies. After each delegation report, review the branch diff summary and merge finished branches with the `merge_worker` tool (each merge needs the user's approval; a conflicting merge aborts atomically and touches nothing)."
+        : 'Workers marked CAN WRITE may modify files in the workspace. Writes to the same file are serialized by a per-file workspace lock and stale patches are rejected; give each writable worker a disjoint file scope so edits do not conflict.'
       : 'Workers are read-only: they cannot write, edit, or execute. Each returns one compact report.',
     'Read-only tasks run in parallel; writes to the same file are serialized.',
     writable
-      ? 'For write tasks you MUST pass `files` (workspace-relative paths) — a write task without `files` is rejected. Two write tasks targeting the same file (in one call or across concurrent calls) are rejected — split them across calls instead.'
+      ? worktree
+        ? 'For write tasks you MUST pass `files` (workspace-relative paths) — a write task without `files` is rejected. Overlapping files are allowed across worktree workers, but prefer disjoint scopes when the work splits cleanly; merge branches only after reading their diff summary, one at a time.'
+        : 'For write tasks you MUST pass `files` (workspace-relative paths) — a write task without `files` is rejected. Two write tasks targeting the same file (in one call or across concurrent calls) are rejected — split them across calls instead.'
       : '',
     verifier
       ? '[ORCHESTRATION] For substantial tasks follow this loop: (1) split the work and delegate it; ' +
@@ -209,6 +273,12 @@ export function buildWorkerSystemPrompt(
    * bozulmaz.
    */
   writableOverride?: boolean,
+  /**
+   * A3 — worktree modunda bu koşunun dalı. Verilirse worker'a izole kopyada
+   * çalıştığı ve değişikliklerinin dalda commit'lenip koordinatörce
+   * birleştirileceği söylenir.
+   */
+  worktreeBranch?: string,
 ): string {
   const writable = writableOverride ?? (profile.write === true && profile.mode === 'build');
   return [
@@ -221,9 +291,14 @@ export function buildWorkerSystemPrompt(
         'Report findings grouped by severity (blocking / should-fix / minor) with concrete file references; say explicitly when no blocking findings remain.'
       : '',
     writable
-      ? '[WRITE WORKER] You may create/edit files for your assigned task only. ' +
-        'Writes to the same file are serialized with other agents by a workspace lock. ' +
-        'Never revert or rewrite files outside your task scope; report what you changed.'
+      ? worktreeBranch
+        ? '[WRITE WORKER] You may create/edit files for your assigned task only. ' +
+          `You are working in an isolated git worktree copy on branch "${worktreeBranch}"; ` +
+          'your changes will be committed there and merged by the coordinator later — do not commit or merge yourself. ' +
+          'Never revert or rewrite files outside your task scope; report what you changed.'
+        : '[WRITE WORKER] You may create/edit files for your assigned task only. ' +
+          'Writes to the same file are serialized with other agents by a workspace lock. ' +
+          'Never revert or rewrite files outside your task scope; report what you changed.'
       : '',
     writable ? workerScopePrompt(files) : '',
     profile.writePaths && profile.writePaths.length > 0
@@ -277,9 +352,10 @@ export function workerScopePrompt(files: readonly string[] | undefined): string 
  *   bu artık `team.workerApproval` yerine eyleme dönük bir yönlendirme döner.
  */
 export function workerBlockedTools(write: boolean): string[] {
-  if (!write) return [...SUBAGENT_BLOCKED_TOOLS, 'delegate'];
+  // A3: `merge_worker` yalnız koordinatörde — worker dal birleştiremez.
+  if (!write) return [...SUBAGENT_BLOCKED_TOOLS, 'delegate', 'merge_worker'];
   // B1: `exec` kapalı — onay gerektiren tek yazma/çalıştırma aracı odur.
-  return ['subagent', 'delegate', 'plan', 'todo', 'mcp:*', 'exec'];
+  return ['subagent', 'delegate', 'merge_worker', 'plan', 'todo', 'mcp:*', 'exec'];
 }
 
 /**
@@ -450,7 +526,9 @@ function parseTaskFiles(raw: unknown, agentId: string, errors: string[]): string
 export function parseDelegateTasks(
   args: Record<string, unknown>,
   profiles: readonly AgentProfile[],
+  opts: { isolation?: TeamIsolation } = {},
 ): { tasks: DelegateTask[]; errors: string[] } {
+  const isolated = opts.isolation === 'worktree';
   const errors: string[] = [];
   const raw = args.tasks;
   if (!Array.isArray(raw) || raw.length === 0) {
@@ -507,6 +585,13 @@ export function parseDelegateTasks(
         );
         continue;
       }
+      // A3 worktree modunda çakışma reddi YOK: her worker kendi kopyasında
+      // yazar, çakışma merge anında atomic olarak ortaya çıkar. `files`
+      // hâlâ zorunlu (commit kapsamı + prompt sınırı için).
+      if (isolated) {
+        tasks.push(next);
+        continue;
+      }
       // Çağrılar arası çakışma: başka bir delegasyon (başka oturum dahil)
       // hâlâ aynı dosyaya yazıyorsa bu görev de reddedilir.
       const activeClash = files.filter((f) => activeTaskFileScopes.has(f));
@@ -549,6 +634,23 @@ export async function runDelegation(
   signal?: AbortSignal,
 ): Promise<DelegateOutcome[]> {
   const byId = new Map(deps.profiles.map((p) => [normalizeAgentId(p.id), p] as const));
+  const isolated = deps.isolation === 'worktree';
+  // A3: worktree'ler pahalı (disk kopyası) — eşzamanlı izole yazma koşusu
+  // sınırlanır. Salt-okunur görevler bu kapıya girmez.
+  let activeWorktrees = 0;
+  const worktreeWaiters: Array<() => void> = [];
+  const acquireWorktreeSlot = async (): Promise<void> => {
+    if (activeWorktrees < MAX_CONCURRENT_WORKTREES) {
+      activeWorktrees++;
+      return;
+    }
+    await new Promise<void>((resolve) => worktreeWaiters.push(resolve));
+    activeWorktrees++;
+  };
+  const releaseWorktreeSlot = (): void => {
+    activeWorktrees--;
+    worktreeWaiters.shift()?.();
+  };
   return Promise.all(
     tasks.map(async (task): Promise<DelegateOutcome> => {
       const profile = byId.get(task.agentId) ?? null;
@@ -564,10 +666,13 @@ export async function runDelegation(
       if (signal?.aborted) {
         return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
       }
+      const gated = isolated && profile.write === true;
+      if (gated) await acquireWorktreeSlot();
       // Görev süresince dosyalar aktif kapsama girer: eşzamanlı başka bir
       // delegasyon aynı dosyaya yazma görevi parse edemez (bkz. üstteki kayıt).
+      // Worktree modunda kökler ayrıdır; kayıt tutulmaz, çakışma merge'de çıkar.
       const releaseScopes =
-        profile.write === true && task.files && task.files.length > 0
+        !isolated && profile.write === true && task.files && task.files.length > 0
           ? registerTaskFileScopes(task.files)
           : null;
       try {
@@ -577,6 +682,7 @@ export async function runDelegation(
           ...(task.files ? { files: task.files } : {}),
           history,
           signal,
+          isolation: deps.isolation,
         });
         return {
           task,
@@ -584,6 +690,7 @@ export async function runDelegation(
           ok: !res.error,
           text: res.error ? `✗ ${res.error}` : res.text,
           steps: res.steps,
+          ...(res.worktree ? { worktree: res.worktree } : {}),
         };
       } catch (error) {
         return {
@@ -595,6 +702,7 @@ export async function runDelegation(
         };
       } finally {
         releaseScopes?.();
+        if (gated) releaseWorktreeSlot();
       }
     }),
   );
@@ -620,9 +728,15 @@ export function formatDelegationReport(
       outcome.task.files && outcome.task.files.length > 0
         ? `\nfiles: ${outcome.task.files.join(', ')}`
         : '';
+    const wt = outcome.worktree;
+    const worktreeLine = wt
+      ? wt.committed
+        ? `\nworktree branch: ${wt.branch} · ${wt.fileCount ?? '?'} file(s), +${wt.insertions ?? '?'}/-${wt.deletions ?? '?'} (committed${wt.commitSha ? ` ${wt.commitSha.slice(0, 8)}` : ''}) — merge with merge_worker("${wt.branch}") after review`
+        : `\nworktree branch: ${wt.branch} · no committed changes (workspace untouched)`
+      : '';
     parts.push(
       `## ${label} · ${status} · ${outcome.steps} step(s)\n` +
-        `task: ${outcome.task.task}${scope}\n` +
+        `task: ${outcome.task.task}${scope}${worktreeLine}\n` +
         capped.text,
     );
   }
@@ -644,7 +758,9 @@ export async function executeDelegation(
   signal?: AbortSignal,
 ): Promise<string> {
   if (deps.profiles.length === 0) return '[delegation report] no teammates are configured';
-  const { tasks, errors } = parseDelegateTasks(args, deps.profiles);
+  const { tasks, errors } = parseDelegateTasks(args, deps.profiles, {
+    isolation: deps.isolation,
+  });
   if (tasks.length === 0) {
     return formatDelegationReport([], errors.length > 0 ? errors : ['no valid tasks']);
   }
@@ -654,3 +770,64 @@ export async function executeDelegation(
 
 /** Test/UI için: bir olayın worker'a mı ait olduğunu işaretlemek amacıyla. */
 export type TeamEventSink = (profile: AgentProfile, event: AgentEvent) => void;
+
+// ── A3: merge_worker ────────────────────────────────────────────────────────
+
+/**
+ * Merge sonucunu koordinatörün okuyacağı metne çevirir. Çakışmada dosya
+ * listesi verilir; işin kullanıcıya/koordinatöre bırakıldığı açıkça söylenir
+ * (LLM çakışma çözmez — tasarım kararı).
+ */
+export function formatMergeReport(branch: string, outcome: TeamMergeOutcome): string {
+  const files =
+    outcome.fileCount !== undefined
+      ? ` · ${outcome.fileCount} file(s), +${outcome.insertions ?? '?'}/-${outcome.deletions ?? '?'}`
+      : '';
+  switch (outcome.status) {
+    case 'merged':
+      return `[merge_worker] merged branch "${branch}"${files}${outcome.commitSha ? ` (commit ${outcome.commitSha.slice(0, 8)})` : ''}. The worktree was removed.`;
+    case 'already-merged':
+      return `[merge_worker] branch "${branch}" was already contained in the current branch — nothing to merge${files}.`;
+    case 'conflict': {
+      const list =
+        outcome.conflictedFiles && outcome.conflictedFiles.length > 0
+          ? `\nconflicting files:\n${outcome.conflictedFiles.map((f) => `- ${f}`).join('\n')}`
+          : '';
+      return `[merge_worker] CONFLICT merging "${branch}"${files} — aborted atomically, no files were changed and the worktree is preserved.${list}\nDo not resolve this yourself: report the conflict to the user (or re-delegate the remaining work as a fresh task).`;
+    }
+    case 'dirty':
+      return `[merge_worker] cannot merge "${branch}" — the main workspace has uncommitted changes. Commit, stash or discard them (ask the user) and call merge_worker again.${outcome.message ? `\n${outcome.message}` : ''}`;
+    default:
+      return `[merge_worker] merging "${branch}" failed${outcome.message ? `: ${outcome.message}` : ''}. The worktree is preserved; report this to the user.`;
+  }
+}
+
+/**
+ * `merge_worker` aracını uçtan uca yürütür: dal deseni doğrulanır, köprü
+ * çağrılır, sonuç rapora çevrilir. Onay kapısı `policy.ts`'tedir (her zaman
+ * kullanıcı onayı) — bu fonksiyon yalnız onay sonrası çalışır.
+ */
+export async function executeMergeWorker(
+  deps: TeamDeps,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<string> {
+  const branch = String(args.branch ?? '').trim();
+  if (!branch) return '[merge_worker] `branch` is required (see the delegation report)';
+  if (!isTeamBranch(branch)) {
+    return `[merge_worker] "${branch}" is not a MacroCode team worktree branch (expected macrocode/<run>/<agent>); refusing to merge.`;
+  }
+  if (deps.isolation !== 'worktree') {
+    return '[merge_worker] worktree isolation is not enabled for this team';
+  }
+  if (!deps.mergeWorker) {
+    return '[merge_worker] merging is not available in this runtime';
+  }
+  if (signal?.aborted) return '[merge_worker] cancelled';
+  try {
+    const outcome = await deps.mergeWorker(branch, signal);
+    return formatMergeReport(branch, outcome);
+  } catch (error) {
+    return `[merge_worker] merging "${branch}" failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}

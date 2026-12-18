@@ -199,19 +199,10 @@
 
 .tool {
   border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--bg-inset);
   overflow: hidden;
   margin-bottom: var(--sp-2);
-}
-.tool.tool-running {
-  border-color: var(--col-tool);
-}
-.tool.tool-awaiting {
-  border-color: var(--col-warn);
-}
-.tool.tool-failed {
-  border-color: rgba(255, 138, 138, 0.3);
 }
 
 .tool-head {
@@ -228,11 +219,12 @@
 .tool-toggle {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
+  height: 32px;
   text-align: left;
-  padding: 7px 10px;
+  padding: 0 12px;
   background: transparent;
   border: none;
   font: inherit;
@@ -257,31 +249,17 @@
   background: var(--bg-overlay);
 }
 
-.tool-ico {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-xs);
-  background: var(--bg-overlay);
-  color: var(--col-tool);
-}
-.tool-failed .tool-ico {
-  color: var(--col-err);
-}
-
 .tool-name {
-  font-family: var(--font-ui);
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .tool-target {
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-2xs);
   color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -291,31 +269,32 @@
 }
 
 .tool-dur {
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-.tool-state {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
 .tool-state-label {
-  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  color: var(--text-faint);
   font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tool-status {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
+}
+.tool-status .icon {
+  width: 12px;
+  height: 12px;
 }
 .tool-status.ok {
   color: var(--accent);
@@ -323,21 +302,8 @@
 .tool-status.err {
   color: var(--col-err);
 }
-.tool-status.run {
-  color: var(--col-tool);
-}
-.tool-status.run .icon {
-  transform-origin: 50% 50%;
-  animation: tool-status-spin 0.85s linear infinite;
-}
 .tool-status.wait {
   color: var(--col-warn);
-}
-
-@keyframes tool-status-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .tool-chev {
@@ -359,7 +325,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-inset);
   font-family: var(--font-mono);
@@ -368,10 +334,7 @@
 }
 
 .tool-out-label {
-  font-family: var(--font-ui);
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-faint);
   flex-shrink: 0;
 }
@@ -386,48 +349,41 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Çıkış kodu rozeti: başarı yeşil, hata kırmızı (tema token'ları). */
+/* Çıkış kodu: sessiz mono meta; hata yalnız metin rengiyle belirir. */
 .tool-exit {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-xs);
   font-size: var(--fs-2xs);
   line-height: 1;
-}
-.tool-exit.ok {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-subtle);
+  color: var(--text-tertiary);
 }
 .tool-exit.err {
   color: var(--col-err);
-  border-color: rgb(var(--col-err-rgb) / 0.3);
-  background: rgb(var(--col-err-rgb) / 0.08);
 }
 
 .tool-copy {
-  padding: 2px 7px;
-  border: 1px solid transparent;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
   border-radius: var(--r-xs);
   background: transparent;
   color: var(--text-tertiary);
-  font-family: var(--font-ui);
-  font-size: var(--fs-2xs);
   cursor: pointer;
   transition:
     color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out);
 }
 .tool-copy:hover {
   color: var(--text-primary);
-  border-color: var(--border-default);
+  background-color: var(--bg-overlay);
 }
 .tool-copy.copied {
   color: var(--accent);
-  border-color: var(--accent-line);
+}
+.tool-copy .icon {
+  width: 13px;
+  height: 13px;
 }
 .tool-copy:focus-visible,
 .tool-out-more:focus-visible {
@@ -442,57 +398,36 @@
 .tool-out {
   margin: 0;
   background: transparent;
-  padding: 9px 12px;
-  font-size: var(--fs-sm);
+  padding: 12px 16px;
+  font-size: var(--fs-xs);
+  line-height: 1.8;
   color: var(--text-secondary);
-  white-space: normal;
-  word-break: normal;
+  white-space: pre;
   max-height: 360px;
   overflow: auto;
   font-family: var(--font-mono);
-  counter-reset: tool-line;
 }
 
-/* Her satır kendi numarasını taşır; numara seçime girmez (::before). */
 .tool-line {
   display: block;
-  position: relative;
-  padding-left: 3.1em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-  counter-increment: tool-line;
-}
-.tool-line::before {
-  content: counter(tool-line);
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 2.1em;
-  text-align: right;
-  color: var(--text-disabled);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-  pointer-events: none;
+  white-space: pre;
 }
 
-/* Diff çıktısı: ekle/sil satırları mevcut diff kartıyla aynı tonlarda. */
+/* Diff çıktısı: ekle/sil satırları diff kartıyla aynı tonlarda. */
 .tool-out-body.is-diff .tool-line.add {
-  background: var(--accent-subtle);
-  color: var(--text-primary);
+  background: var(--accent-soft);
 }
 .tool-out-body.is-diff .tool-line.del {
-  background: rgb(var(--col-err-rgb) / 0.08);
-  color: var(--text-secondary);
+  background: rgb(var(--col-err-rgb) / 0.06);
 }
 .tool-out-body.is-diff .tool-line.hunk {
-  color: var(--col-sys);
+  color: var(--text-faint);
 }
 
 .tool-out-more {
   display: block;
   width: 100%;
-  padding: 7px 12px;
+  padding: 8px 16px;
   border: none;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-inset);
@@ -511,24 +446,21 @@
 }
 
 .tool-out-waiting {
-  padding: 12px;
+  padding: 16px;
   font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   color: var(--text-faint);
 }
 
-/* stderr ayrı blok: hata tonu, aynı satır numarası düzeni. */
+/* stderr ayrı blok: sessiz ayraçlı, hata rengi yalnız etikette. */
 .tool-out-err {
-  border-top: 1px solid rgb(var(--col-err-rgb) / 0.22);
-  background: rgb(var(--col-err-rgb) / 0.04);
+  border-top: 1px solid var(--border-subtle);
 }
 .tool-out-err-head {
-  padding: 5px 12px 0;
-  font-family: var(--font-ui);
+  padding: 8px 16px 0;
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
   color: var(--col-err);
 }
 .tool-out-err .tool-out {

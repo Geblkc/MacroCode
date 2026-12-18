@@ -146,8 +146,8 @@ export default function SessionHistoryPanel({ onOpenSessionInScope }: Props = {}
       return;
     }
     const store = useSessionStore.getState();
+    // Arşivsiz hedef köprüde zaten aktifleştirildi; arşivli olan geri yüklemeyle açılır.
     if (isSessionArchived(session)) store.restoreSession(session.id);
-    else store.setActiveSession(session.id);
     showToast(t('sessionHistory.openScopeToast'), 'ok');
   };
 

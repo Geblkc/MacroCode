@@ -135,6 +135,14 @@ interface SessionStore {
    */
   ensureActiveForScope: (scope?: string) => string;
   /**
+   * Açılışta **taze, boş** oturum açar ve aktif yapar.
+   *
+   * Her uygulama açılışı temiz bir sohbetle başlar: önceki oturumlar silinmez
+   * (sidebar/geçmişten erişilir), yalnız aktif olan yenisi olur. Damga açık
+   * klasöre vurulur (kök yoksa genel kova). Boot yolu bunu tek kez çağırır.
+   */
+  createBootSession: () => Session;
+  /**
    * Oturumu başka bir workspace kapsamına taşır (karar 1a: **elle** taşıma).
    *
    * Kapsamı olmayan eski sohbetler görünür kalır; kullanıcı Oturum
@@ -403,6 +411,10 @@ export const useSessionStore = create<SessionStore>()(
         // 3) Kapsam boş → temiz bir oturum aç (eski klasörün sohbeti ekranda kalmasın).
         return get().createSession(scope).id;
       },
+
+      // Açılış: hatırlanan/eski oturum geri getirilmez; taze boş oturum aktif olur.
+      // Damga `createSession`da açık kökten vurulur, hatırlama da orada yapılır.
+      createBootSession: () => get().createSession(),
 
       addMessage: (sessionId, message) =>
         set((s) => ({

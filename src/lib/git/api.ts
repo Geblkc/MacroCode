@@ -15,6 +15,9 @@ import type {
   GitRemote,
   GitRepoInfo,
   GitStatus,
+  GitWorktreeEntry,
+  TeamMergePreview,
+  TeamMergeResult,
 } from './types';
 
 async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
@@ -50,6 +53,22 @@ export interface GitApi {
   pull(root: string): Promise<GitStatus>;
   push(root: string, setUpstream?: boolean): Promise<GitStatus>;
   init(root: string): Promise<GitRepoInfo>;
+  /** A3 — takım worktree'si açar (`root/.macrocode/worktrees/...` altı zorunlu). */
+  teamWorktreeAdd(root: string, path: string, branch: string): Promise<GitWorktreeEntry>;
+  teamWorktreeList(root: string): Promise<GitWorktreeEntry[]>;
+  teamWorktreeRemove(
+    root: string,
+    path: string,
+    branch: string,
+    force?: boolean,
+    deleteBranch?: boolean,
+  ): Promise<boolean>;
+  /** A3 — worktree'de yalnız verilen yolları stage'leyip commit'ler. */
+  teamCommit(root: string, message: string, paths: string[]): Promise<GitCommit>;
+  /** A3 — dalın ana dala göre fark özeti (merge onayı için). */
+  teamMergePreview(root: string, branch: string): Promise<TeamMergePreview>;
+  /** A3 — atomic merge: çakışma varsa `status: 'conflict'`, hiçbir dosya değişmez. */
+  teamMerge(root: string, branch: string, worktreePath: string): Promise<TeamMergeResult>;
 }
 
 export const gitApi: GitApi = {
@@ -76,4 +95,17 @@ export const gitApi: GitApi = {
   pull: (root) => call('git_pull', { root }),
   push: (root, setUpstream) => call('git_push', { root, setUpstream: setUpstream ?? false }),
   init: (root) => call('git_init', { root }),
+  teamWorktreeAdd: (root, path, branch) => call('git_team_worktree_add', { root, path, branch }),
+  teamWorktreeList: (root) => call('git_team_worktree_list', { root }),
+  teamWorktreeRemove: (root, path, branch, force, deleteBranch) =>
+    call('git_team_worktree_remove', {
+      root,
+      path,
+      branch,
+      force: force ?? false,
+      deleteBranch: deleteBranch ?? false,
+    }),
+  teamCommit: (root, message, paths) => call('git_team_commit', { root, message, paths }),
+  teamMergePreview: (root, branch) => call('git_team_merge_preview', { root, branch }),
+  teamMerge: (root, branch, worktreePath) => call('git_team_merge', { root, branch, worktreePath }),
 };
