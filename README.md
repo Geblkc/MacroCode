@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/macrocode-logo.svg" width="110" alt="MacroCode logo" />
   <h1>MacroCode</h1>
-  <p><strong>An AI terminal you control — bring your own key, keep your own data.</strong></p>
+  <p><strong>Open source coding agent.</strong></p>
   <p>
     <a href="https://github.com/Geblkc/MacroCode/releases"><img src="https://img.shields.io/github/v/release/Geblkc/MacroCode?label=release&color=0a7ea4" alt="Release" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-0a7ea4" alt="Platform" />
