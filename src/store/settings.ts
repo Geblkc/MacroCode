@@ -44,6 +44,16 @@ import { isTauri } from '../lib/tauri';
 import { t } from '../lib/i18n/core';
 import type { LanguageSetting } from '../lib/i18n/types';
 import { normalizeHiddenDockTabs, type DockTab } from './dock';
+import {
+  clampBlur,
+  clampOpacity,
+  normalizeAppearance,
+  normalizeBackgroundImage,
+  type ChatBackgroundColor,
+  type ChatBackgroundId,
+  type MessageAnimation,
+  type MotionLevel,
+} from '../lib/appearance';
 
 export { isTauri };
 
@@ -170,6 +180,20 @@ interface SettingsStore {
    * eklenip kaldırılır; boş = tüm sekmeler görünür.
    */
   hiddenDockTabs: DockTab[];
+  /** Görünüm: sohbet arka planı deseni/görseli. */
+  chatBackground: ChatBackgroundId;
+  /** Görünüm: arka plan neon vurgu rengi. */
+  chatBackgroundColor: ChatBackgroundColor;
+  /** Görünüm: arka plan katmanı opaklığı (0–100). */
+  chatBackgroundOpacity: number;
+  /** Görünüm: görsel arka plan bulanıklığı (0–24px). */
+  chatBackgroundBlur: number;
+  /** Görünüm: özel arka plan görseli (sıkıştırılmış data URL; boş = yok). */
+  backgroundImage: string;
+  /** Görünüm: hareket profili (tam / hafif / kapalı). */
+  motionLevel: MotionLevel;
+  /** Görünüm: mesaj giriş animasyonu stili. */
+  messageAnimation: MessageAnimation;
   /** Arayüz dili: 'auto' = sistem diline göre çözülür. */
   language: LanguageSetting;
   /** Açılışta günde en fazla bir kez güncelleme kontrolü yapılsın mı. */
@@ -243,6 +267,13 @@ interface SettingsStore {
   setHiddenDockTabs: (tabs: DockTab[]) => void;
   /** Tek sekmeyi gizli/görünür yapar. */
   toggleDockTab: (tab: DockTab) => void;
+  setChatBackground: (v: ChatBackgroundId) => void;
+  setChatBackgroundColor: (v: ChatBackgroundColor) => void;
+  setChatBackgroundOpacity: (v: number) => void;
+  setChatBackgroundBlur: (v: number) => void;
+  setBackgroundImage: (v: string) => void;
+  setMotionLevel: (v: MotionLevel) => void;
+  setMessageAnimation: (v: MessageAnimation) => void;
   setLanguage: (v: LanguageSetting) => void;
   setAutoUpdateCheck: (v: boolean) => void;
   setLastUpdateCheck: (ts: number) => void;
@@ -331,6 +362,13 @@ export const useSettingsStore = create<SettingsStore>()(
       sidebarWidth: SIDEBAR_DEFAULT,
       sidebarCollapsed: false,
       hiddenDockTabs: [],
+      chatBackground: 'neon',
+      chatBackgroundColor: 'accent',
+      chatBackgroundOpacity: 55,
+      chatBackgroundBlur: 6,
+      backgroundImage: '',
+      motionLevel: 'full',
+      messageAnimation: 'rise',
       language: 'auto',
       autoUpdateCheck: true,
       lastUpdateCheck: 0,
@@ -617,6 +655,19 @@ export const useSettingsStore = create<SettingsStore>()(
       setSidebarWidth: (px) => set({ sidebarWidth: clampSidebarWidth(px) }),
       setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),
       setHiddenDockTabs: (tabs) => set({ hiddenDockTabs: normalizeHiddenDockTabs(tabs) }),
+      setChatBackground: (v) =>
+        set({ chatBackground: normalizeAppearance({ chatBackground: v }).chatBackground }),
+      setChatBackgroundColor: (v) =>
+        set({
+          chatBackgroundColor: normalizeAppearance({ chatBackgroundColor: v }).chatBackgroundColor,
+        }),
+      setChatBackgroundOpacity: (v) => set({ chatBackgroundOpacity: clampOpacity(v) }),
+      setChatBackgroundBlur: (v) => set({ chatBackgroundBlur: clampBlur(v) }),
+      setBackgroundImage: (v) => set({ backgroundImage: normalizeBackgroundImage(v) }),
+      setMotionLevel: (v) =>
+        set({ motionLevel: normalizeAppearance({ motionLevel: v }).motionLevel }),
+      setMessageAnimation: (v) =>
+        set({ messageAnimation: normalizeAppearance({ messageAnimation: v }).messageAnimation }),
       toggleDockTab: (tab) =>
         set((s) => ({
           hiddenDockTabs: normalizeHiddenDockTabs(
@@ -816,6 +867,13 @@ export const useSettingsStore = create<SettingsStore>()(
               sidebarWidth: s.sidebarWidth,
               sidebarCollapsed: s.sidebarCollapsed,
               hiddenDockTabs: s.hiddenDockTabs,
+              chatBackground: s.chatBackground,
+              chatBackgroundColor: s.chatBackgroundColor,
+              chatBackgroundOpacity: s.chatBackgroundOpacity,
+              chatBackgroundBlur: s.chatBackgroundBlur,
+              backgroundImage: s.backgroundImage,
+              motionLevel: s.motionLevel,
+              messageAnimation: s.messageAnimation,
               language: s.language,
               autoUpdateCheck: s.autoUpdateCheck,
               lastUpdateCheck: s.lastUpdateCheck,
@@ -824,16 +882,33 @@ export const useSettingsStore = create<SettingsStore>()(
           : { ...s, modelsDevCatalog: null, liveCatalog: null, liveErrors: {}, liveBusy: {} },
       /**
        * Kayıtlı `hiddenDockTabs` doğrulanır: eski sürüm değerleri (ör. `git`)
-       * veya bozuk kayıtlar dock'u gizli/boş bırakmasın.
+       * veya bozuk kayıtlar dock'u gizli/boş bırakmasın. Görünüm (arka plan +
+       * hareket) alanları da normalize edilir; eski kayıtlarda eksik alanlar
+       * varsayılanla tamamlanır.
        */
       merge: (persisted, current) => {
-        const p = persisted as { hiddenDockTabs?: unknown } | undefined;
-        if (!p || p.hiddenDockTabs === undefined) return current;
-        return {
-          ...current,
-          ...p,
-          hiddenDockTabs: normalizeHiddenDockTabs(p.hiddenDockTabs),
-        };
+        const p = persisted as
+          | (Partial<
+              Pick<
+                SettingsStore,
+                | 'hiddenDockTabs'
+                | 'chatBackground'
+                | 'chatBackgroundColor'
+                | 'chatBackgroundOpacity'
+                | 'chatBackgroundBlur'
+                | 'backgroundImage'
+                | 'motionLevel'
+                | 'messageAnimation'
+              >
+            > & { hiddenDockTabs?: unknown })
+          | undefined;
+        if (!p) return current;
+        const merged = { ...current, ...p };
+        if (p.hiddenDockTabs !== undefined) {
+          merged.hiddenDockTabs = normalizeHiddenDockTabs(p.hiddenDockTabs);
+        }
+        // Yalnız görünüm alanları normalize edilir (diğer alanlar olduğu gibi).
+        return { ...merged, ...normalizeAppearance(merged) };
       },
     },
   ),

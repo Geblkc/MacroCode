@@ -3,6 +3,7 @@ import { PROVIDER_DEFS } from '../lib/providers';
 import type { Model, Provider } from '../types';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from './icons';
+import ProviderLogo from './ProviderLogo';
 
 interface Props {
   /** Panel açık mı (kontrollü — tetikleyici tüketiciye ait). */
@@ -226,7 +227,10 @@ export default function ModelDropdown({
           ) : (
             groups.map(([p, ms]) => (
               <div key={p} className="model-group">
-                <div className="model-group-title">{PROVIDER_DEFS[p as Provider]?.label ?? p}</div>
+                <div className="model-group-title">
+                  <ProviderLogo provider={p as Provider} size="sm" />
+                  <span>{PROVIDER_DEFS[p as Provider]?.label ?? p}</span>
+                </div>
                 {ms.map((m) => {
                   const caps = m.capabilities;
                   const idx = flatIndex.get(m) ?? 0;
@@ -282,8 +286,11 @@ export default function ModelDropdown({
                     onOpenSettings();
                   }}
                 >
+                  <ProviderLogo provider={p as Provider} size="sm" />
                   <Icon name="key" size="sm" />
-                  {PROVIDER_DEFS[p as Provider]?.label ?? p} — {t('titlebar.addKey')}
+                  <span>
+                    {PROVIDER_DEFS[p as Provider]?.label ?? p} — {t('titlebar.addKey')}
+                  </span>
                 </button>
               ))}
             </div>

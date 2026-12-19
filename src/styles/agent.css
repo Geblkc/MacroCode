@@ -53,6 +53,10 @@
   width: 18px;
   height: 24px;
   animation: agent-mascot-in var(--dur-3) var(--ease-out) both;
+  transition: transform var(--dur-1) var(--ease-spring);
+}
+.agent-presence-mini:hover {
+  transform: translateY(-2px);
 }
 
 .agent-presence-mini:nth-child(2) {
@@ -95,6 +99,7 @@
 /* ── Agent aktivite şeridi ── */
 
 .agent-activity {
+  position: relative;
   width: 100%;
   max-width: var(--measure);
   min-height: 40px;
@@ -110,6 +115,32 @@
   box-shadow: var(--sh-1);
   animation: agent-activity-in var(--dur-3) var(--ease-out) both;
   overflow: hidden;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+.agent-activity::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    color-mix(in srgb, currentColor 9%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: agent-activity-shimmer 2.8s var(--ease-in-out) infinite;
+}
+@keyframes agent-activity-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  65%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .agent-activity[data-phase='tool'] {
@@ -478,6 +509,31 @@
   background: linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
   padding: var(--sp-4);
   box-shadow: var(--sh-1);
+  animation: approval-in var(--dur-4) var(--ease-out) both;
+}
+@keyframes approval-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+    border-color: var(--col-warn);
+    box-shadow:
+      var(--sh-1),
+      0 0 0 3px color-mix(in srgb, var(--col-warn) 18%, transparent);
+  }
+  55% {
+    opacity: 1;
+    transform: none;
+    border-color: color-mix(in srgb, var(--col-warn) 65%, var(--border-default));
+    box-shadow:
+      var(--sh-1),
+      0 0 18px -4px color-mix(in srgb, var(--col-warn) 28%, transparent);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    border-color: var(--border-default);
+    box-shadow: var(--sh-1);
+  }
 }
 
 .approval-head {

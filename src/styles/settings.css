@@ -447,6 +447,10 @@
   color: var(--text-secondary);
   margin-bottom: 5px;
 }
+.field-label .provider-logo {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
 .field-row {
   display: flex;
   gap: var(--sp-2);
@@ -647,6 +651,9 @@ select.input option {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+.pcard-head .provider-logo {
+  color: var(--text-secondary);
 }
 .st.ok {
   color: var(--accent);
@@ -1079,5 +1086,336 @@ input[type='number'] {
   }
   .modal-foot .hint-text {
     max-width: 24ch;
+  }
+}
+
+/* ── Görünüm: sohbet arka planı seçici ── */
+
+.bg-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+}
+
+.bg-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.bg-card:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.bg-card.active {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+.bg-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.bg-card-label {
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bg-swatch {
+  display: block;
+  height: 44px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-base);
+  background-repeat: no-repeat;
+}
+.bg-swatch-none {
+  background-image: linear-gradient(180deg, var(--bg-panel), var(--bg-base));
+}
+.bg-swatch-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--accent) 40%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--accent) 40%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 10px 10px;
+}
+.bg-swatch-dots {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--neon-cyan) 65%, transparent) 1.2px,
+    transparent 1.5px
+  );
+  background-size: 8px 8px;
+}
+.bg-swatch-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--accent) 32%, transparent) 0,
+    color-mix(in srgb, var(--accent) 32%, transparent) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+.bg-swatch-gradient {
+  background-image:
+    radial-gradient(
+      circle at 20% 15%,
+      color-mix(in srgb, var(--accent) 60%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 85% 90%,
+      color-mix(in srgb, var(--neon-violet) 55%, transparent),
+      transparent 62%
+    );
+}
+.bg-swatch-aurora {
+  background-image:
+    radial-gradient(
+      circle at 25% 30%,
+      color-mix(in srgb, var(--accent) 75%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 78% 72%,
+      color-mix(in srgb, var(--neon-cyan) 65%, transparent),
+      transparent 58%
+    );
+  background-size: 130% 130%;
+}
+.bg-swatch-neon {
+  background-image:
+    radial-gradient(ellipse at 50% 50%, transparent 25%, var(--bg-base) 92%),
+    conic-gradient(
+      from 210deg,
+      transparent,
+      color-mix(in srgb, var(--neon-magenta) 75%, transparent),
+      color-mix(in srgb, var(--neon-cyan) 75%, transparent),
+      transparent
+    );
+}
+.bg-swatch-waves {
+  background-image:
+    repeating-linear-gradient(
+      -12deg,
+      transparent 0,
+      transparent 7px,
+      color-mix(in srgb, var(--neon-cyan) 42%, transparent) 8px,
+      transparent 10px
+    ),
+    radial-gradient(
+      ellipse at 50% 100%,
+      color-mix(in srgb, var(--accent) 45%, transparent),
+      transparent 68%
+    );
+}
+.bg-swatch-rain {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 5px,
+      color-mix(in srgb, var(--accent) 46%, transparent) 6px,
+      transparent 7px
+    ),
+    linear-gradient(180deg, transparent 10%, var(--bg-base) 95%);
+}
+.bg-swatch-spotlight {
+  background-image:
+    radial-gradient(
+      circle at 38% 42%,
+      color-mix(in srgb, var(--accent) 68%, transparent),
+      color-mix(in srgb, var(--neon-cyan) 24%, transparent) 38%,
+      transparent 68%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--accent) 18%, transparent) 1px,
+      transparent 1.2px
+    );
+  background-size:
+    100% 100%,
+    8px 8px;
+}
+.bg-swatch-image {
+  background-image: repeating-conic-gradient(var(--bg-raised) 0% 25%, var(--bg-inset) 0% 50%);
+  background-size: 12px 12px;
+}
+
+/* Önizleme kartı hover'da kendi desen hareketini canlı gösterir. */
+.bg-card:hover .bg-swatch-grid {
+  animation: swatch-pan-diag 3.6s linear infinite;
+}
+.bg-card:hover .bg-swatch-dots {
+  animation: swatch-pulse-fade 1.8s var(--ease-in-out) infinite;
+}
+.bg-card:hover .bg-swatch-scanlines {
+  animation: swatch-pan-y 2.2s linear infinite;
+}
+.bg-card:hover .bg-swatch-aurora {
+  animation: swatch-pan-diag 4.2s var(--ease-in-out) infinite alternate;
+}
+.bg-card:hover .bg-swatch-waves {
+  animation: swatch-pan-x 3s var(--ease-in-out) infinite alternate;
+}
+.bg-card:hover .bg-swatch-rain {
+  animation: swatch-pan-y 1.8s linear infinite;
+}
+.bg-card:hover .bg-swatch-spotlight {
+  animation: swatch-spotlight-sweep 2.8s var(--ease-in-out) infinite alternate;
+}
+.bg-card:hover .bg-swatch-neon {
+  filter: brightness(1.18);
+  transition: filter var(--dur-2) var(--ease-out);
+}
+@keyframes swatch-pan-diag {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 20px 20px;
+  }
+}
+@keyframes swatch-pan-y {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 24px;
+  }
+}
+@keyframes swatch-pan-x {
+  from {
+    background-position: -8px 0;
+  }
+  to {
+    background-position: 8px 0;
+  }
+}
+@keyframes swatch-pulse-fade {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes swatch-spotlight-sweep {
+  from {
+    background-position:
+      -10px 0,
+      0 0;
+  }
+  to {
+    background-position:
+      14px 4px,
+      0 0;
+  }
+}
+
+.bg-colors {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.bg-color {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--neon-accent, var(--accent));
+  cursor: pointer;
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+.bg-color[data-color='accent'] {
+  background: var(--accent);
+}
+.bg-color[data-color='cyan'] {
+  background: var(--neon-cyan);
+}
+.bg-color[data-color='violet'] {
+  background: var(--neon-violet);
+}
+.bg-color[data-color='magenta'] {
+  background: var(--neon-magenta);
+}
+.bg-color[data-color='amber'] {
+  background: var(--neon-amber);
+}
+.bg-color:hover {
+  transform: scale(1.12);
+  border-color: var(--text-primary);
+}
+.bg-color.active {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--accent-line);
+}
+.bg-color:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bg-upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--bg-inset);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--r-sm);
+}
+.bg-upload-preview {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+}
+.bg-upload-empty {
+  padding: var(--sp-4) 0;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+.bg-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 700px) {
+  .bg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

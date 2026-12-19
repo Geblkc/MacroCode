@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useT } from '../../lib/i18n';
 import { nextTabIndex } from '../../lib/tabNav';
@@ -90,6 +90,40 @@ export default function RightDock({
   }, [activeTab]);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const tabBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+
+  /** Aktif sekme göstergesini ölçüp `translateX` + `width` ile yumuşakça kaydırır. */
+  const syncIndicator = useCallback(() => {
+    const strip = tabsRef.current;
+    const ind = indicatorRef.current;
+    if (!strip || !ind) return;
+    const idx = shownTabs.indexOf(activeTab);
+    const btn = idx >= 0 ? tabBtnRefs.current[idx] : null;
+    if (!btn) {
+      ind.style.opacity = '0';
+      return;
+    }
+    const pad = 8;
+    const left = btn.offsetLeft + pad;
+    const w = Math.max(0, btn.offsetWidth - pad * 2);
+    ind.style.opacity = '1';
+    ind.style.width = `${w}px`;
+    ind.style.transform = `translateX(${left}px)`;
+  }, [activeTab, shownTabs]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    syncIndicator();
+  }, [open, syncIndicator, width]);
+
+  useEffect(() => {
+    if (!open) return;
+    const strip = tabsRef.current;
+    if (!strip || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncIndicator);
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [open, syncIndicator]);
 
   /** Faz 6: sekme şeridi klavyeyle gezinilebilir (↑↓←→ / Home / End). */
   const onTabKeyDown = useCallback(
@@ -173,6 +207,7 @@ export default function RightDock({
 
       <div className="dock-head">
         <div className="dock-tabs" role="tablist" aria-label={t('dock.title')} ref={tabsRef}>
+          <span className="dock-tab-indicator" aria-hidden="true" ref={indicatorRef} />
           {shownTabs.map((id, i) => (
             <button
               key={id}

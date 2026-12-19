@@ -81,6 +81,20 @@ function MessageLineInner({
     ? `turn-line turn-line-${type}${emphasis ? ' help-group' : ''}${className ? ` ${className}` : ''}`
     : `msg msg-${type}${emphasis ? ' help-group' : ''}${className ? ` ${className}` : ''}`;
 
+  // ── Kopyalama geri bildirimi ──
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 1400);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+
+  const handleCopy = () => {
+    if (!onCopy) return;
+    onCopy(content);
+    setCopied(true);
+  };
+
   // ── Faz 4: stream throttle (trailing-edge) ──
   // İçerik her delta'da değişir; render yalnız STREAM_RENDER_MS gecikmeyle yapılır.
   const [rendered, setRendered] = useState(content);
@@ -218,12 +232,12 @@ function MessageLineInner({
       {onCopy && content ? (
         <div className="msg-actions">
           <button
-            className="msg-action"
+            className={`msg-action${copied ? ' is-copied' : ''}`}
             title={t('message.copy')}
             aria-label={t('message.copy')}
-            onClick={() => onCopy(content)}
+            onClick={handleCopy}
           >
-            <Icon name="copy" size="sm" />
+            <Icon name={copied ? 'check' : 'copy'} size="sm" />
           </button>
         </div>
       ) : null}

@@ -202,13 +202,16 @@ export default function PixelMascot({ state, offset = 0 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<MascotState>(state);
   const offsetRef = useRef(offset);
+  const redrawStaticRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     stateRef.current = state;
+    redrawStaticRef.current?.();
   }, [state]);
 
   useEffect(() => {
     offsetRef.current = offset;
+    redrawStaticRef.current?.();
   }, [offset]);
 
   useEffect(() => {
@@ -218,28 +221,73 @@ export default function PixelMascot({ state, offset = 0 }: Props) {
 
     ctx.imageSmoothingEnabled = false;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const root = document.documentElement;
     let raf = 0;
 
+    const getMode = (): 'off' | 'subtle' | 'full' => {
+      if (reduce.matches) return 'off';
+      const attr = root.getAttribute('data-motion');
+      if (attr === 'off') return 'off';
+      if (attr === 'subtle') return 'subtle';
+      return 'full';
+    };
+
+    const drawStatic = () => {
+      draw(ctx, offsetRef.current, stateRef.current);
+    };
+
+    const stopLoop = () => {
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
     const frame = (ts: number) => {
-      draw(ctx, (reduce.matches ? 0 : ts) + offsetRef.current, stateRef.current);
+      const mode = getMode();
+      if (mode === 'off' || document.hidden) {
+        raf = 0;
+        if (mode === 'off') drawStatic();
+        return;
+      }
+      const speed = mode === 'subtle' ? 0.55 : 1;
+      draw(ctx, ts * speed + offsetRef.current, stateRef.current);
       raf = window.requestAnimationFrame(frame);
     };
 
-    raf = window.requestAnimationFrame(frame);
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        window.cancelAnimationFrame(raf);
-        raf = 0;
-      } else if (!raf) {
+    const sync = () => {
+      const mode = getMode();
+      if (mode === 'off') {
+        stopLoop();
+        redrawStaticRef.current = drawStatic;
+        drawStatic();
+        return;
+      }
+      redrawStaticRef.current = null;
+      if (!document.hidden && !raf) {
         raf = window.requestAnimationFrame(frame);
       }
     };
+
+    sync();
+
+    const onVisibility = () => {
+      if (document.hidden) stopLoop();
+      else sync();
+    };
+    const onReduceChange = () => sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+
     document.addEventListener('visibilitychange', onVisibility);
+    reduce.addEventListener?.('change', onReduceChange);
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      redrawStaticRef.current = null;
+      stopLoop();
+      observer.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      reduce.removeEventListener?.('change', onReduceChange);
     };
   }, []);
 

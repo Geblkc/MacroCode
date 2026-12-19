@@ -1,0 +1,591 @@
+/* ══════════════════════════════════════════════════════════════════
+   Görünüm — sohbet arka planı, hareket profilleri, mesaj girişleri
+   ─────────────────────────────────────────────────────────────────
+   `main.tsx` / `App.tsx` / ayar modalı `<html>` üzerine şu nitelikleri
+   ve değişkenleri yazar (bkz. `src/lib/appearance.ts`):
+     data-chat-bg        → none | grid | dots | scanlines | gradient |
+                            aurora | neon | waves | rain | spotlight | image
+     data-chat-bg-color  → accent | cyan | violet | magenta | amber
+     data-motion         → full | subtle | off
+     data-msg-anim       → rise | fade | slide | blur | none
+     --chat-bg-opacity   → 0..1
+     --chat-bg-blur      → 0..24px
+     --chat-bg-image     → url("data:...") | none
+   Renkler yalnız token/rgb üçlülerinden gelir; ham hex yalnız maske
+   gradyanlarındadır (renk değil, saydamlık maskesi).
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Neon renk paleti (rgb üçlüleri: alpha'lı karışımlar için) ── */
+html[data-chat-bg-color='accent'] {
+  --chat-bg-rgb: 0 230 118;
+  --chat-bg-rgb-2: 34 211 238;
+}
+html[data-chat-bg-color='cyan'] {
+  --chat-bg-rgb: 34 211 238;
+  --chat-bg-rgb-2: 167 139 250;
+}
+html[data-chat-bg-color='violet'] {
+  --chat-bg-rgb: 167 139 250;
+  --chat-bg-rgb-2: 244 114 182;
+}
+html[data-chat-bg-color='magenta'] {
+  --chat-bg-rgb: 244 114 182;
+  --chat-bg-rgb-2: 251 191 36;
+}
+html[data-chat-bg-color='amber'] {
+  --chat-bg-rgb: 251 191 36;
+  --chat-bg-rgb-2: 0 230 118;
+}
+
+/* ── Katman: içerikle aynı kaydırma alanında değil, sabit zemin ── */
+.chat-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  opacity: var(--chat-bg-opacity, 0.55);
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+
+.terminal-wrap {
+  isolation: isolate;
+}
+
+/* Arka plan katmanı alt kenarda (InputBar'a geçerken) keskin kesilmesin:
+   z-index: 0 + ::after → .chat-bg'nin üstünde, .terminal'in (z-index: 1)
+   altında kalır; böylece metinler hiç kararmadan tüm desenler aşağı doğru
+   yumuşakça --bg-base rengine erir. */
+.terminal-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    transparent 34%,
+    color-mix(in srgb, var(--bg-base) 18%, transparent) 54%,
+    color-mix(in srgb, var(--bg-base) 48%, transparent) 72%,
+    color-mix(in srgb, var(--bg-base) 82%, transparent) 88%,
+    var(--bg-base) 99%
+  );
+}
+
+.terminal {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-chat-bg='none'] .chat-bg,
+html[data-chat-bg='none'] .terminal-wrap::after {
+  display: none;
+}
+
+/* Ortak desen zemini: kenarlara doğru yumuşakça söner. */
+html[data-chat-bg='grid'] .chat-bg,
+html[data-chat-bg='dots'] .chat-bg,
+html[data-chat-bg='scanlines'] .chat-bg {
+  -webkit-mask-image: radial-gradient(ellipse at 50% 28%, #000 0%, transparent 80%);
+  mask-image: radial-gradient(ellipse at 50% 28%, #000 0%, transparent 80%);
+}
+
+/* Izgara */
+html[data-chat-bg='grid'] .chat-bg {
+  background-image:
+    linear-gradient(to right, rgb(var(--chat-bg-rgb) / 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--chat-bg-rgb) / 0.24) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Nokta matrisi */
+html[data-chat-bg='dots'] .chat-bg {
+  background-image: radial-gradient(
+    circle,
+    rgb(var(--chat-bg-rgb) / 0.34) 1.2px,
+    transparent 1.5px
+  );
+  background-size: 22px 22px;
+}
+
+/* Tarama çizgileri */
+html[data-chat-bg='scanlines'] .chat-bg {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgb(var(--chat-bg-rgb) / 0.16) 0,
+      rgb(var(--chat-bg-rgb) / 0.16) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(ellipse at 50% 0%, rgb(var(--chat-bg-rgb) / 0.12), transparent 65%);
+}
+
+/* Yumuşak gradyan ışıma */
+html[data-chat-bg='gradient'] .chat-bg {
+  background-image:
+    radial-gradient(ellipse 60% 50% at 12% 0%, rgb(var(--chat-bg-rgb) / 0.28), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 92% 100%, rgb(var(--chat-bg-rgb-2) / 0.22), transparent 70%);
+}
+
+/* Aurora — yavaşça süzülen iki ışık kütlesi */
+html[data-chat-bg='aurora'] .chat-bg::before,
+html[data-chat-bg='aurora'] .chat-bg::after {
+  content: '';
+  position: absolute;
+  width: 62%;
+  height: 62%;
+  border-radius: 50%;
+  filter: blur(72px);
+  opacity: 0.85;
+  will-change: transform;
+}
+html[data-chat-bg='aurora'] .chat-bg::before {
+  top: -18%;
+  left: -12%;
+  background: radial-gradient(circle, rgb(var(--chat-bg-rgb) / 0.55), transparent 66%);
+  animation: chat-aurora-a 22s var(--ease-in-out) infinite alternate;
+}
+html[data-chat-bg='aurora'] .chat-bg::after {
+  right: -14%;
+  bottom: -22%;
+  background: radial-gradient(circle, rgb(var(--chat-bg-rgb-2) / 0.45), transparent 66%);
+  animation: chat-aurora-b 27s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes chat-aurora-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(28%, 18%, 0) scale(1.18);
+  }
+}
+@keyframes chat-aurora-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  to {
+    transform: translate3d(-24%, -16%, 0) scale(0.94);
+  }
+}
+
+/* Neon — dönen konik ışık huzmesi + kenar karartması */
+html[data-chat-bg='neon'] .chat-bg {
+  background-image: radial-gradient(ellipse at 50% 50%, transparent 30%, var(--bg-base) 88%);
+}
+html[data-chat-bg='neon'] .chat-bg::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgb(var(--chat-bg-rgb) / 0.5) 72deg,
+    transparent 152deg,
+    rgb(var(--chat-bg-rgb-2) / 0.42) 244deg,
+    transparent 322deg
+  );
+  filter: blur(52px);
+  will-change: transform;
+  animation: chat-neon-spin 26s linear infinite;
+}
+/* Neon girişi: sohbet başladığında (katman remount) ışıma ortadan dışa doğru
+   açılır ve ortada kalıcı bir parıltıya dönüşür. Azaltılmış harekette global
+   kural süreyi 0.01ms'e indirir → ışıma doğrudan son halinde görünür. */
+html[data-chat-bg='neon'] .chat-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 55%,
+    rgb(var(--chat-bg-rgb) / 0.5),
+    rgb(var(--chat-bg-rgb-2) / 0.22) 34%,
+    transparent 68%
+  );
+  mix-blend-mode: screen;
+  animation: chat-neon-burst calc(var(--dur-4) * 1.8) var(--ease-out) both;
+}
+@keyframes chat-neon-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.12);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes chat-neon-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Dalgalar — üst üste süzülen iki ince ışık şeridi */
+html[data-chat-bg='waves'] .chat-bg {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% 108%,
+    rgb(var(--chat-bg-rgb) / 0.16),
+    transparent 70%
+  );
+}
+html[data-chat-bg='waves'] .chat-bg::before,
+html[data-chat-bg='waves'] .chat-bg::after {
+  content: '';
+  position: absolute;
+  inset: -25% -15%;
+  background-image: repeating-linear-gradient(
+    -11deg,
+    transparent 0,
+    transparent 26px,
+    rgb(var(--chat-bg-rgb) / 0.22) 27px,
+    transparent 29px
+  );
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 10%, transparent 82%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 10%, transparent 82%);
+  will-change: transform;
+}
+html[data-chat-bg='waves'] .chat-bg::before {
+  animation: chat-waves-a 24s var(--ease-in-out) infinite alternate;
+}
+html[data-chat-bg='waves'] .chat-bg::after {
+  background-image: repeating-linear-gradient(
+    8deg,
+    transparent 0,
+    transparent 34px,
+    rgb(var(--chat-bg-rgb-2) / 0.18) 35px,
+    transparent 37px
+  );
+  animation: chat-waves-b 31s var(--ease-in-out) infinite alternate;
+}
+@keyframes chat-waves-a {
+  from {
+    transform: translate3d(-4%, -3%, 0);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0);
+  }
+}
+@keyframes chat-waves-b {
+  from {
+    transform: translate3d(4%, 2%, 0);
+  }
+  to {
+    transform: translate3d(-4%, -3%, 0);
+  }
+}
+
+/* Akış — düşük opaklıkta dikey terminal izleri (saf CSS, GPU translate3d) */
+html[data-chat-bg='rain'] .chat-bg {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 72%, transparent 100%);
+}
+html[data-chat-bg='rain'] .chat-bg::before,
+html[data-chat-bg='rain'] .chat-bg::after {
+  content: '';
+  position: absolute;
+  inset: -120% 0 0 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+html[data-chat-bg='rain'] .chat-bg::before {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 28px,
+    rgb(var(--chat-bg-rgb) / 0.28) 29px,
+    transparent 30px
+  );
+  -webkit-mask-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 44px,
+    #000 96px,
+    transparent 176px
+  );
+  mask-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 44px,
+    #000 96px,
+    transparent 176px
+  );
+  animation: chat-rain-fall 18s linear infinite;
+}
+html[data-chat-bg='rain'] .chat-bg::after {
+  left: 14px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 46px,
+    rgb(var(--chat-bg-rgb-2) / 0.18) 47px,
+    transparent 48px
+  );
+  -webkit-mask-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 72px,
+    #000 120px,
+    transparent 240px
+  );
+  mask-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 72px,
+    #000 120px,
+    transparent 240px
+  );
+  animation: chat-rain-fall 26s linear infinite;
+}
+@keyframes chat-rain-fall {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 45%, 0);
+  }
+}
+
+/* Odak ışığı — imleç takipli yumuşak radyal parıltı + ince nokta matrisi */
+html[data-chat-bg='spotlight'] .chat-bg {
+  background-image:
+    radial-gradient(
+      520px circle at var(--mx, 50%) var(--my, 42%),
+      rgb(var(--chat-bg-rgb) / 0.34),
+      rgb(var(--chat-bg-rgb-2) / 0.14) 38%,
+      transparent 72%
+    ),
+    radial-gradient(circle, rgb(var(--chat-bg-rgb) / 0.14) 1px, transparent 1.3px);
+  background-size:
+    100% 100%,
+    24px 24px;
+}
+
+/* Özel görsel */
+html[data-chat-bg='image'] .chat-bg {
+  inset: -2px;
+  background-image: var(--chat-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--chat-bg-blur, 0px));
+}
+/* Okunabilirlik için ince karartma (görsel modunda içerik zemini korunur). */
+html[data-chat-bg='image'] .chat-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-base) 28%, transparent),
+    color-mix(in srgb, var(--bg-base) 62%, transparent)
+  );
+}
+
+/* ── Hareket profili: hafif ──
+   Süreler kısalır, ortam (arka plan) hareketi durur; giriş animasyonları kalır. */
+html[data-motion='subtle'] {
+  --dur-1: 70ms;
+  --dur-2: 110ms;
+  --dur-3: 170ms;
+  --dur-4: 240ms;
+  --dur-5: 320ms;
+}
+html[data-motion='subtle'] .chat-bg::before,
+html[data-motion='subtle'] .chat-bg::after,
+html[data-motion='subtle'] .welcome-logo,
+html[data-motion='subtle'] .composer.is-streaming::before,
+html[data-motion='subtle'] .agent-activity::after,
+html[data-motion='subtle'] .bg-card:hover .bg-swatch {
+  animation: none !important;
+}
+
+/* ── Hareket profili: kapalı ──
+   Tüm animasyon ve geçişler durur; durum göstergeleri statik kalır. */
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion='off'] .chat-bg::before,
+html[data-motion='off'] .chat-bg::after,
+html[data-motion='off'] .welcome-logo,
+html[data-motion='off'] .welcome-logo-stroke,
+html[data-motion='off'] .composer.is-streaming::before,
+html[data-motion='off'] .ai-turn.is-streaming > .turn-prefix,
+html[data-motion='off'] .agent-activity::after,
+html[data-motion='off'] .agent-activity-visual::after,
+html[data-motion='off'] .tool-row.running::after,
+html[data-motion='off'] .tool-status.run .icon,
+html[data-motion='off'] .thinking-dots i,
+html[data-motion='off'] .stream-dot,
+html[data-motion='off'] .pulse-dot,
+html[data-motion='off'] .caret,
+html[data-motion='off'] .spin,
+html[data-motion='off'] .tool-spin,
+html[data-motion='off'] .toast-progress,
+html[data-motion='off'] .inputbar-inner.dropping,
+html[data-motion='off'] .bg-card:hover .bg-swatch {
+  animation: none !important;
+}
+html[data-motion='off'] .welcome-logo-stroke {
+  stroke-dashoffset: 0 !important;
+}
+
+/* ── Mesaj giriş varyantları ──
+   `rise` varsayılandır (message.css `msg-rise`); burada yalnız diğer
+   varyantlar ve `none` ezilir. */
+@keyframes chat-msg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes chat-msg-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes chat-msg-blur {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+html[data-msg-anim='fade'] .msg,
+html[data-msg-anim='fade'] .terminal-view > .turn,
+html[data-msg-anim='fade'] .welcome {
+  animation-name: chat-msg-fade;
+}
+html[data-msg-anim='fade'] .terminal-view > .turn {
+  animation-duration: var(--dur-3);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+html[data-msg-anim='fade'] .welcome {
+  animation-duration: var(--dur-4);
+}
+
+html[data-msg-anim='slide'] .msg,
+html[data-msg-anim='slide'] .terminal-view > .turn,
+html[data-msg-anim='slide'] .welcome {
+  animation-name: chat-msg-slide;
+}
+html[data-msg-anim='slide'] .terminal-view > .turn {
+  animation-duration: var(--dur-3);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+html[data-msg-anim='slide'] .welcome {
+  animation-duration: var(--dur-4);
+}
+
+html[data-msg-anim='blur'] .msg,
+html[data-msg-anim='blur'] .terminal-view > .turn,
+html[data-msg-anim='blur'] .welcome {
+  animation-name: chat-msg-blur;
+}
+html[data-msg-anim='blur'] .terminal-view > .turn {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+html[data-msg-anim='blur'] .welcome {
+  animation-duration: var(--dur-5);
+}
+
+html[data-msg-anim='none'] .msg,
+html[data-msg-anim='none'] .terminal-view > .turn,
+html[data-msg-anim='none'] .welcome {
+  animation: none !important;
+}
+
+/* Uzun oturumlarda content-visibility aktifken animasyon kapalı kalır. */
+html[data-msg-anim] .terminal-view-cv > .msg,
+html[data-msg-anim] .terminal-view-cv > .turn {
+  animation: none !important;
+}
+
+/* ── Kabuk mikro etkileşimleri ── */
+.seg-btn:active,
+.icon-btn:active,
+.rail-btn:active {
+  transform: scale(0.96);
+}
+.jump-latest {
+  animation: chat-pop-in var(--dur-2) var(--ease-out);
+}
+@keyframes chat-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+/* `.jump-latest` tabanı `translateX(-50%)` kullanır — pop animasyonu
+   bitince aynı konumda kalır (fill-mode yok, taban kural geçerli). */
+
+/* ── Yüksek kontrast: desenler sadeleşir, ortam hareketi durur ── */
+[data-contrast='high'] .chat-bg {
+  opacity: calc(var(--chat-bg-opacity, 0.55) * 0.5);
+}
+[data-contrast='high'] .chat-bg::before,
+[data-contrast='high'] .chat-bg::after,
+[data-contrast='high'] .welcome-logo,
+[data-contrast='high'] .composer.is-streaming::before,
+[data-contrast='high'] .agent-activity::after,
+[data-contrast='high'] .bg-card:hover .bg-swatch {
+  animation: none !important;
+}
+
+/* ── Sistem tercihi: azaltılmış hareket her profili ezer ── */
+@media (prefers-reduced-motion: reduce) {
+  .chat-bg::before,
+  .chat-bg::after,
+  .welcome-logo,
+  .welcome-logo-stroke,
+  .composer.is-streaming::before,
+  .ai-turn.is-streaming > .turn-prefix,
+  .agent-activity::after,
+  .tool-row.running::after,
+  .toast-progress,
+  .inputbar-inner.dropping,
+  .bg-card:hover .bg-swatch {
+    animation: none !important;
+  }
+  .welcome-logo-stroke {
+    stroke-dashoffset: 0 !important;
+  }
+}

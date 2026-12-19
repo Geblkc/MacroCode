@@ -105,6 +105,7 @@ import { ALL_MODELS, getCapabilitiesForModel, getModel, hasProviderKey } from '.
 import { isStale } from './lib/providers/modelsDev';
 import { useT } from './lib/i18n';
 import { resolveLocale, setLocale } from './lib/i18n/core';
+import { applyAppearance } from './lib/appearance';
 
 function downloadFile(text: string, filename: string, mime: string): void {
   const blob = new Blob([text], { type: mime });
@@ -233,6 +234,13 @@ export default function App() {
   const language = useSettingsStore((s) => s.language);
   const contrast = useSettingsStore((s) => s.contrast);
   const uiFont = useSettingsStore((s) => s.uiFont);
+  const chatBackground = useSettingsStore((s) => s.chatBackground);
+  const chatBackgroundColor = useSettingsStore((s) => s.chatBackgroundColor);
+  const chatBackgroundOpacity = useSettingsStore((s) => s.chatBackgroundOpacity);
+  const chatBackgroundBlur = useSettingsStore((s) => s.chatBackgroundBlur);
+  const backgroundImage = useSettingsStore((s) => s.backgroundImage);
+  const motionLevel = useSettingsStore((s) => s.motionLevel);
+  const messageAnimation = useSettingsStore((s) => s.messageAnimation);
   const wsRoot = useWorkspaceStore((s) => s.root);
   const dockOpen = useDockStore((s) => s.open);
 
@@ -1936,6 +1944,27 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-uifont', uiFont);
   }, [uiFont]);
+
+  // Sohbet arka planı + hareket profili → <html> nitelikleri ve CSS değişkenleri.
+  useEffect(() => {
+    applyAppearance(document.documentElement, {
+      chatBackground,
+      chatBackgroundColor,
+      chatBackgroundOpacity,
+      chatBackgroundBlur,
+      backgroundImage,
+      motionLevel,
+      messageAnimation,
+    });
+  }, [
+    chatBackground,
+    chatBackgroundColor,
+    chatBackgroundOpacity,
+    chatBackgroundBlur,
+    backgroundImage,
+    motionLevel,
+    messageAnimation,
+  ]);
 
   // SQLite yansitma (gecikmeli; streaming'de her token'da yazmaz).
   useEffect(() => {

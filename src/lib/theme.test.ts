@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 const css = (name: string) => readFileSync(new URL(`../styles/${name}`, import.meta.url), 'utf8');
 
 const STYLE_FILES = [
+  'appearance.css',
   'agent-manager.css',
   'artifacts.css',
   'context.css',
@@ -175,6 +176,48 @@ describe('hareket azaltma', () => {
   it('nabız/spin animasyonları azaltılmış harekette durur', () => {
     const global = css('global.css');
     expect(global).toMatch(/\.pulse-dot[^{]*\{[^}]*animation:\s*none/s);
+  });
+});
+
+describe('sohbet arka planı ve hareket profilleri', () => {
+  const appearance = css('appearance.css');
+
+  it('tüm arka plan öncelikleri stil içinde tanımlı', () => {
+    for (const id of ['grid', 'dots', 'scanlines', 'gradient', 'aurora', 'neon', 'image']) {
+      expect(appearance, `${id} deseni eksik`).toContain(`data-chat-bg='${id}'`);
+    }
+  });
+
+  it('renk paleti token kullanır (ham hex yok)', () => {
+    const hex = appearance.match(/(?<![&\w])#[0-9a-fA-F]{3,8}\b/g) ?? [];
+    // Yalnız maske gradyanlarındaki #000 saydamlık maskesidir.
+    expect(hex.filter((h) => h.toLowerCase() !== '#000')).toEqual([]);
+  });
+
+  it('hareket profilleri (subtle/off) ve azaltılmış hareket ezilir', () => {
+    expect(appearance).toMatch(/\[data-motion='subtle'\][^{]*\{[^}]*--dur-1:/s);
+    expect(appearance).toMatch(/\[data-motion='off'\]\s*\*::before/);
+    expect(appearance).toMatch(/prefers-reduced-motion:\s*reduce/);
+    expect(appearance).toMatch(/\.chat-bg::before[^{]*\{[^}]*animation:\s*none\s*!important/s);
+  });
+
+  it('neon giriş ışıması (sohbet başlarken ortadan açılma) tanımlı', () => {
+    expect(appearance).toMatch(/html\[data-chat-bg='neon'\]\s*\.chat-bg::after/);
+    expect(appearance).toMatch(/@keyframes\s+chat-neon-burst/);
+    expect(appearance).toMatch(/chat-neon-burst[^;]*both/);
+  });
+
+  it('mesaj giriş varyantları ve yüksek kontrast sadeleşmesi var', () => {
+    expect(appearance).toMatch(/data-msg-anim='fade'/);
+    expect(appearance).toMatch(/data-msg-anim='slide'/);
+    expect(appearance).toMatch(/data-msg-anim='none'/);
+    expect(appearance).toMatch(/\[data-contrast='high'\]\s*\.chat-bg/);
+  });
+
+  it('ana giriş noktası görünümü ilk render öncesi uygular', () => {
+    const main = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+    expect(main).toMatch(/import\s+\{\s*applyAppearance\s*\}\s+from\s+'\.\/lib\/appearance'/);
+    expect(main).toMatch(/applyAppearanceToRoot\(\);/);
   });
 });
 

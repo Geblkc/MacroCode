@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../store/settings';
 import type { Provider } from '../../types';
 import type { CustomDraft, Draft, SecretDraft, TestConn } from './types';
 import { Icon } from '../icons';
+import ProviderLogo from '../ProviderLogo';
 import { openExternal } from '../../lib/openExternal';
 
 interface Props {
@@ -49,6 +50,8 @@ const OVERRIDABLE: Provider[] = [
 ];
 
 interface SecretRowProps {
+  /** Sağlayıcı kimliği (kart başlığında logo gösterimi için; özel uçlarda yok). */
+  provider?: Provider;
   label: string;
   secret: SecretDraft;
   placeholder: string;
@@ -110,6 +113,7 @@ function SecretCard(p: SecretRowProps) {
         <span
           className={`status-dot${stClass === 'ok' ? '' : stClass === 'err' ? ' warn' : ' off'}`}
         />
+        {p.provider ? <ProviderLogo provider={p.provider} size="md" /> : null}
         <h4>{p.label}</h4>
         {p.active ? <span className="chip on">{t('settings.providers.activeBadge')}</span> : null}
         <span className={`st ${stClass}`} title={stTitle}>
@@ -216,6 +220,7 @@ export default function ProvidersTab(props: Props) {
             return (
               <SecretCard
                 key={p}
+                provider={p}
                 label={def.label}
                 secret={s}
                 placeholder={def.placeholder}
@@ -263,6 +268,7 @@ export default function ProvidersTab(props: Props) {
                   <span
                     className={`status-dot${stClass === 'ok' ? '' : stClass === 'err' ? ' warn' : ' off'}`}
                   />
+                  <ProviderLogo provider={p} size="md" />
                   <h4>{def.label}</h4>
                   {activeProvider === p ? (
                     <span className="chip on">{t('settings.providers.activeBadge')}</span>
@@ -339,6 +345,7 @@ export default function ProvidersTab(props: Props) {
           return (
             <div key={p} className="field">
               <label className="field-label" htmlFor={`baseurl-${p}`}>
+                <ProviderLogo provider={p} size="sm" />
                 {t('settings.providers.baseUrlFor', { provider: PROVIDER_DEFS[p].label })}
               </label>
               <div className="input-group">

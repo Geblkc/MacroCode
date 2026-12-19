@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Model, Provider } from '../types';
+import { getProviderForModel } from '../lib/providers';
 import { Icon } from './icons';
+import ProviderLogo from './ProviderLogo';
 import ModelDropdown from './ModelDropdown';
 
 interface Props {
@@ -51,6 +53,8 @@ export default function ModelPicker({
   const known = models.some((m) => m.id === value);
   // Bilinmeyen değer: çağrı verdiyse o, yoksa listede olmayan değer kendisi.
   const extra = extraValue || (value && !known ? value : null);
+  const selectedProvider =
+    models.find((m) => m.id === value)?.provider ?? getProviderForModel(value);
 
   return (
     <div className="model-field">
@@ -63,6 +67,7 @@ export default function ModelPicker({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
+        {selectedProvider ? <ProviderLogo provider={selectedProvider} size="sm" /> : null}
         <span className="mval">{value || placeholder || emptyLabel || ''}</span>
         <Icon name="chevron-down" size="sm" />
       </button>

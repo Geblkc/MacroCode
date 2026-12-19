@@ -1,5 +1,23 @@
+import { useRef, useState, type ChangeEvent } from 'react';
 import { LOCALES, LOCALE_META } from '../../lib/i18n/types';
 import { useT } from '../../lib/i18n';
+import type { TranslationKey } from '../../lib/i18n/locales/tr';
+import {
+  CHAT_BACKGROUND_COLORS,
+  CHAT_BACKGROUND_IDS,
+  MESSAGE_ANIMATIONS,
+  MOTION_LEVELS,
+  type ChatBackgroundColor,
+  type ChatBackgroundId,
+  type MessageAnimation,
+  type MotionLevel,
+} from '../../lib/appearance';
+import {
+  BackgroundImageLoadError,
+  readBackgroundImage,
+  type BackgroundImageError,
+} from '../../lib/backgroundImage';
+import { toast } from '../../lib/toast';
 import { DOCK_TABS, DOCK_TAB_META } from '../../store/dock';
 import Switch from '../Switch';
 import type { Draft } from './types';
@@ -9,6 +27,50 @@ interface Props {
   patch: (p: Partial<Draft>) => void;
 }
 
+const BG_LABEL_KEYS: Record<ChatBackgroundId, TranslationKey> = {
+  none: 'settings.appearance.bg.none',
+  grid: 'settings.appearance.bg.grid',
+  dots: 'settings.appearance.bg.dots',
+  scanlines: 'settings.appearance.bg.scanlines',
+  gradient: 'settings.appearance.bg.gradient',
+  aurora: 'settings.appearance.bg.aurora',
+  neon: 'settings.appearance.bg.neon',
+  waves: 'settings.appearance.bg.waves',
+  rain: 'settings.appearance.bg.rain',
+  spotlight: 'settings.appearance.bg.spotlight',
+  image: 'settings.appearance.bg.image',
+};
+
+const BG_COLOR_KEYS: Record<ChatBackgroundColor, TranslationKey> = {
+  accent: 'settings.appearance.bgColor.accent',
+  cyan: 'settings.appearance.bgColor.cyan',
+  violet: 'settings.appearance.bgColor.violet',
+  magenta: 'settings.appearance.bgColor.magenta',
+  amber: 'settings.appearance.bgColor.amber',
+};
+
+const MOTION_KEYS: Record<MotionLevel, TranslationKey> = {
+  full: 'settings.appearance.motion.full',
+  subtle: 'settings.appearance.motion.subtle',
+  off: 'settings.appearance.motion.off',
+};
+
+const MSG_ANIM_KEYS: Record<MessageAnimation, TranslationKey> = {
+  rise: 'settings.appearance.msgAnim.rise',
+  fade: 'settings.appearance.msgAnim.fade',
+  slide: 'settings.appearance.msgAnim.slide',
+  blur: 'settings.appearance.msgAnim.blur',
+  none: 'settings.appearance.msgAnim.none',
+};
+
+const IMAGE_ERROR_KEYS: Record<BackgroundImageError, TranslationKey> = {
+  type: 'settings.appearance.bgImageUnsupported',
+  'input-size': 'settings.appearance.bgImageInputTooLarge',
+  decode: 'settings.appearance.bgImageDecode',
+  'too-large': 'settings.appearance.bgImageTooLarge',
+  'no-canvas': 'settings.appearance.bgImageNoCanvas',
+};
+
 /**
  * Görünüm & Dil ayarları.
  *
@@ -17,6 +79,28 @@ interface Props {
  */
 export default function AppearanceTab({ draft, patch }: Props) {
   const t = useT();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+
+  const onPickImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImageBusy(true);
+    try {
+      const dataUrl = await readBackgroundImage(file);
+      patch({ backgroundImage: dataUrl, chatBackground: 'image' });
+      toast.ok(t('settings.appearance.bgImageLoaded'));
+    } catch (err) {
+      const code = err instanceof BackgroundImageLoadError ? err.code : 'decode';
+      toast.err(t(IMAGE_ERROR_KEYS[code]));
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const usesColor = draft.chatBackground !== 'none' && draft.chatBackground !== 'image';
+
   return (
     <div>
       <div className="sec" id="setting-appearance-view">
@@ -85,6 +169,191 @@ export default function AppearanceTab({ draft, patch }: Props) {
             label={t('settings.appearance.timestamps')}
           />
           <span>{t('settings.appearance.timestampsNote')}</span>
+        </div>
+      </div>
+
+      <div className="sec" id="setting-chat-background">
+        <div className="sec-title">{t('settings.appearance.backgroundSection')}</div>
+        <span className="field-note">{t('settings.appearance.backgroundNote')}</span>
+
+        <div
+          className="bg-grid"
+          role="radiogroup"
+          aria-label={t('settings.appearance.backgroundSection')}
+        >
+          {CHAT_BACKGROUND_IDS.map((id) => {
+            const active = draft.chatBackground === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`bg-card${active ? ' active' : ''}`}
+                onClick={() => patch({ chatBackground: id })}
+              >
+                <span className={`bg-swatch bg-swatch-${id}`} aria-hidden="true" />
+                <span className="bg-card-label">{t(BG_LABEL_KEYS[id])}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {usesColor ? (
+          <div className="field">
+            <label className="field-label">{t('settings.appearance.bgColor')}</label>
+            <div
+              className="bg-colors"
+              role="radiogroup"
+              aria-label={t('settings.appearance.bgColor')}
+            >
+              {CHAT_BACKGROUND_COLORS.map((c) => {
+                const active = draft.chatBackgroundColor === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    title={t(BG_COLOR_KEYS[c])}
+                    aria-label={t(BG_COLOR_KEYS[c])}
+                    className={`bg-color${active ? ' active' : ''}`}
+                    data-color={c}
+                    onClick={() => patch({ chatBackgroundColor: c })}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {draft.chatBackground !== 'none' ? (
+          <div className="field">
+            <label className="field-label">
+              {t('settings.appearance.bgOpacity', { value: draft.chatBackgroundOpacity })}
+            </label>
+            <input
+              className="slider"
+              type="range"
+              min={0}
+              max={100}
+              value={draft.chatBackgroundOpacity}
+              onChange={(e) => patch({ chatBackgroundOpacity: Number(e.target.value) })}
+            />
+            <div className="slider-scale">
+              <span>0%</span>
+              <span>100%</span>
+            </div>
+          </div>
+        ) : null}
+
+        {draft.chatBackground === 'image' ? (
+          <>
+            <div className="field">
+              <label className="field-label">
+                {t('settings.appearance.bgBlur', { value: draft.chatBackgroundBlur })}
+              </label>
+              <input
+                className="slider"
+                type="range"
+                min={0}
+                max={24}
+                value={draft.chatBackgroundBlur}
+                onChange={(e) => patch({ chatBackgroundBlur: Number(e.target.value) })}
+              />
+              <div className="slider-scale">
+                <span>0px</span>
+                <span>24px</span>
+              </div>
+            </div>
+            <div className="bg-upload" id="setting-bg-image">
+              {draft.backgroundImage ? (
+                <img
+                  className="bg-upload-preview"
+                  src={draft.backgroundImage}
+                  alt={t('settings.appearance.bgImagePreview')}
+                />
+              ) : (
+                <span className="bg-upload-empty">{t('settings.appearance.bgImageEmpty')}</span>
+              )}
+              <div className="bg-upload-actions">
+                <input
+                  ref={fileRef}
+                  className="sr-only"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/*"
+                  onChange={(e) => void onPickImage(e)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={imageBusy}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {imageBusy
+                    ? t('settings.appearance.bgImageBusy')
+                    : draft.backgroundImage
+                      ? t('settings.appearance.bgImageReplace')
+                      : t('settings.appearance.bgImageUpload')}
+                </button>
+                {draft.backgroundImage ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() => patch({ backgroundImage: '', chatBackground: 'none' })}
+                  >
+                    {t('settings.appearance.bgImageRemove')}
+                  </button>
+                ) : null}
+              </div>
+              <span className="field-note">{t('settings.appearance.bgImageHint')}</span>
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      <div className="sec" id="setting-motion">
+        <div className="sec-title">{t('settings.appearance.motionSection')}</div>
+        <span className="field-note">{t('settings.appearance.motionNote')}</span>
+
+        <div className="field">
+          <label className="field-label">{t('settings.appearance.motionLevel')}</label>
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-label={t('settings.appearance.motionLevel')}
+          >
+            {MOTION_LEVELS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={draft.motionLevel === v}
+                className={`seg-btn${draft.motionLevel === v ? ' active' : ''}`}
+                onClick={() => patch({ motionLevel: v })}
+              >
+                {t(MOTION_KEYS[v])}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="setting-msg-anim">
+            {t('settings.appearance.msgAnim')}
+          </label>
+          <select
+            id="setting-msg-anim"
+            className="input"
+            value={draft.messageAnimation}
+            onChange={(e) => patch({ messageAnimation: e.target.value as MessageAnimation })}
+          >
+            {MESSAGE_ANIMATIONS.map((v) => (
+              <option key={v} value={v}>
+                {t(MSG_ANIM_KEYS[v])}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

@@ -66,6 +66,11 @@
   --col-err: #ff8a8a;
   --col-warn: #ffc861;
   --col-tool: #6fd6ff;
+  /* Neon aksan paleti (sohbet arka planı renk seçici — appearance.css). */
+  --neon-cyan: #22d3ee;
+  --neon-violet: #a78bfa;
+  --neon-magenta: #f472b6;
+  --neon-amber: #fbbf24;
 
   /* Mod/efor rozetleri — rgb üçlüsü olarak tutulur; böylece aynı renk hem
      düz hem alpha'lı (tint/border) varyantta kullanılabilir. Yüksek kontrast
@@ -127,10 +132,12 @@
   /* ── Hareket ── */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.5, 1);
   --dur-1: 90ms;
   --dur-2: 160ms;
   --dur-3: 240ms;
   --dur-4: 420ms;
+  --dur-5: 680ms;
   /* Hızlı etkileşimler (rozetler, menü seçenekleri, :active geri bildirimi). */
   --t-fast: var(--dur-1);
 
@@ -315,6 +322,35 @@ body {
 }
 
 /* ══════════════════════════════════════════════════════════════════
+   Sağlayıcı logoları (ProviderLogo.tsx) — tek renk, currentColor
+   ══════════════════════════════════════════════════════════════════ */
+
+.provider-logo {
+  display: inline-block;
+  flex-shrink: 0;
+  color: currentColor;
+  vertical-align: middle;
+}
+.provider-logo-sm {
+  width: 14px;
+  height: 14px;
+}
+.provider-logo-md {
+  width: 18px;
+  height: 18px;
+}
+.provider-wordmark {
+  width: auto;
+  height: auto;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ══════════════════════════════════════════════════════════════════
    Hata sınırı (ErrorBoundary) — render hatasında kurtarma ekranı
    ══════════════════════════════════════════════════════════════════ */
 
@@ -402,7 +438,9 @@ body {
   .tool-status.run .icon,
   .thinking-dots i,
   .stream-dot,
-  .pulse-dot {
+  .pulse-dot,
+  .caret,
+  .spin {
     animation: none !important;
   }
 

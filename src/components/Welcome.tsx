@@ -42,9 +42,17 @@ export default function Welcome({ onRootCommand }: Props) {
           filter="url(#welcome-glow)"
         >
           {/* m */}
-          <path d="M90 335 V205 M90 250 C90 220 115 205 138 205 C163 205 185 220 185 250 V335 M185 250 C185 220 208 205 232 205 C257 205 280 220 280 250 V335" />
+          <path
+            className="welcome-logo-stroke welcome-logo-m"
+            pathLength={1}
+            d="M90 335 V205 M90 250 C90 220 115 205 138 205 C163 205 185 220 185 250 V335 M185 250 C185 220 208 205 232 205 C257 205 280 220 280 250 V335"
+          />
           {/* < */}
-          <path d="M430 165 L340 270 L430 375" />
+          <path
+            className="welcome-logo-stroke welcome-logo-lt"
+            pathLength={1}
+            d="M430 165 L340 270 L430 375"
+          />
         </g>
       </svg>
       <h1>MacroCode</h1>

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useSettingsStore } from './store/settings';
+import { applyAppearance } from './lib/appearance';
 import { useSessionStore } from './store/session';
 import { installPerf, perfObserveSessionStore, perfMark } from './lib/perf';
 import './styles/fonts.css';
@@ -25,6 +26,7 @@ import './styles/stats.css';
 import './styles/session-history.css';
 import './styles/toast.css';
 import './styles/utilities.css';
+import './styles/appearance.css';
 
 /**
  * Görünüm tercihlerini ilk React render'ından ÖNCE uygular.
@@ -36,14 +38,15 @@ import './styles/utilities.css';
  * senkron olduğu için burada gerçek değerleri hemen yazıyoruz. `App.tsx`
  * efektleri aynı nitelikleri sonraki değişikliklerde güncellemeye devam eder.
  */
-function applyAppearance() {
-  const { contrast, uiFont } = useSettingsStore.getState();
+function applyAppearanceToRoot() {
+  const s = useSettingsStore.getState();
   const root = document.documentElement;
-  root.setAttribute('data-contrast', contrast);
-  root.setAttribute('data-uifont', uiFont);
+  root.setAttribute('data-contrast', s.contrast);
+  root.setAttribute('data-uifont', s.uiFont);
+  applyAppearance(root, s);
 }
 
-applyAppearance();
+applyAppearanceToRoot();
 
 // Faz 0 — ölçüm altyapısı: dev'de otomatik, release'te `macrocode-perf=1`
 // (veya `/perf on`) ile. Kapalıyken tüm kancalar tek `if` ile döner.

@@ -303,3 +303,114 @@ describe('settings — sağ panel sekmeleri', () => {
     expect(persisted.hiddenDockTabs).toEqual(['browser']);
   });
 });
+
+describe('settings — sohbet arka planı ve hareket', () => {
+  afterEach(() => {
+    const s = useSettingsStore.getState();
+    s.setChatBackground('neon');
+    s.setChatBackgroundColor('accent');
+    s.setChatBackgroundOpacity(55);
+    s.setChatBackgroundBlur(6);
+    s.setBackgroundImage('');
+    s.setMotionLevel('full');
+    s.setMessageAnimation('rise');
+  });
+
+  it('varsayılanlar mevcut görünümü korur', () => {
+    const s = useSettingsStore.getState();
+    expect(s.chatBackground).toBe('neon');
+    expect(s.chatBackgroundColor).toBe('accent');
+    expect(s.chatBackgroundOpacity).toBe(55);
+    expect(s.chatBackgroundBlur).toBe(6);
+    expect(s.backgroundImage).toBe('');
+    expect(s.motionLevel).toBe('full');
+    expect(s.messageAnimation).toBe('rise');
+  });
+
+  it('setter’lar değerleri sınırlar ve doğrular', () => {
+    const s = useSettingsStore.getState();
+    s.setChatBackground('neon');
+    s.setChatBackgroundColor('magenta');
+    s.setChatBackgroundOpacity(250);
+    s.setChatBackgroundBlur(-3);
+    s.setMotionLevel('subtle');
+    s.setMessageAnimation('slide');
+    const next = useSettingsStore.getState();
+    expect(next.chatBackground).toBe('neon');
+    expect(next.chatBackgroundColor).toBe('magenta');
+    expect(next.chatBackgroundOpacity).toBe(100);
+    expect(next.chatBackgroundBlur).toBe(0);
+    expect(next.motionLevel).toBe('subtle');
+    expect(next.messageAnimation).toBe('slide');
+
+    s.setChatBackground('yok' as never);
+    s.setMotionLevel('turbo' as never);
+    s.setMessageAnimation('spin' as never);
+    expect(useSettingsStore.getState().chatBackground).toBe('neon');
+    expect(useSettingsStore.getState().motionLevel).toBe('full');
+    expect(useSettingsStore.getState().messageAnimation).toBe('rise');
+  });
+
+  it('görsel yalnız güvenli data URL ise kabul edilir', () => {
+    const s = useSettingsStore.getState();
+    const ok = 'data:image/webp;base64,UklGRhIAAABXRUJQ';
+    s.setBackgroundImage(ok);
+    expect(useSettingsStore.getState().backgroundImage).toBe(ok);
+    s.setBackgroundImage('javascript:alert(1)');
+    expect(useSettingsStore.getState().backgroundImage).toBe('');
+  });
+
+  it('görünüm alanları persist edilir', () => {
+    const s = useSettingsStore.getState();
+    s.setChatBackground('grid');
+    s.setChatBackgroundColor('cyan');
+    s.setChatBackgroundOpacity(30);
+    s.setChatBackgroundBlur(12);
+    s.setMotionLevel('off');
+    s.setMessageAnimation('fade');
+    const opts = (
+      useSettingsStore as unknown as {
+        persist: { getOptions: () => { partialize?: (s: unknown) => Record<string, unknown> } };
+      }
+    ).persist.getOptions();
+    const persisted = opts.partialize?.(useSettingsStore.getState()) ?? {};
+    expect(persisted.chatBackground).toBe('grid');
+    expect(persisted.chatBackgroundColor).toBe('cyan');
+    expect(persisted.chatBackgroundOpacity).toBe(30);
+    expect(persisted.chatBackgroundBlur).toBe(12);
+    expect(persisted.motionLevel).toBe('off');
+    expect(persisted.messageAnimation).toBe('fade');
+  });
+
+  it('eski/bozuk persist kaydı merge sırasında normalize edilir', () => {
+    const opts = (
+      useSettingsStore as unknown as {
+        persist: {
+          getOptions: () => {
+            merge?: (
+              persisted: unknown,
+              current: ReturnType<typeof useSettingsStore.getState>,
+            ) => ReturnType<typeof useSettingsStore.getState>;
+          };
+        };
+      }
+    ).persist.getOptions();
+    const current = useSettingsStore.getState();
+    const merged = opts.merge?.(
+      {
+        chatBackground: 'neon',
+        chatBackgroundColor: 'bozuk',
+        motionLevel: 'yok',
+        backgroundImage: 'javascript:alert(1)',
+        chatBackgroundOpacity: 900,
+      },
+      current,
+    );
+    expect(merged?.chatBackground).toBe('neon');
+    expect(merged?.chatBackgroundColor).toBe('accent');
+    expect(merged?.motionLevel).toBe('full');
+    expect(merged?.messageAnimation).toBe('rise');
+    expect(merged?.backgroundImage).toBe('');
+    expect(merged?.chatBackgroundOpacity).toBe(100);
+  });
+});

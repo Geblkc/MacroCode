@@ -12,6 +12,7 @@ import { useSettingsStore } from '../store/settings';
 import { useSessionStore } from '../store/session';
 import { useT } from '../lib/i18n';
 import { Icon } from './icons';
+import ProviderLogo from './ProviderLogo';
 import ModelDropdown from './ModelDropdown';
 
 interface Props {
@@ -108,6 +109,7 @@ export default function ChatModelSelector({ onOpenSettings, onDone }: Props) {
         aria-label={t('titlebar.modelSelect')}
         onClick={() => setOpen((v) => !v)}
       >
+        <ProviderLogo provider={displayProvider} size="sm" />
         <span className={`status-dot${keyMissing ? ' warn' : ''}`} aria-hidden="true" />
         <span className="mname">{displayName}</span>
         <Icon name="chevron-down" size="sm" />

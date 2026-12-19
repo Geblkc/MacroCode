@@ -46,6 +46,13 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     clockFormat: '24h',
     showTimestamps: true,
     hiddenDockTabs: [],
+    chatBackground: 'none',
+    chatBackgroundColor: 'accent',
+    chatBackgroundOpacity: 55,
+    chatBackgroundBlur: 6,
+    backgroundImage: '',
+    motionLevel: 'full',
+    messageAnimation: 'rise',
     language: 'auto',
     ...overrides,
   };

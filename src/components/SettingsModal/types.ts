@@ -2,6 +2,12 @@ import type { CustomEndpoint, CustomModel, ModelParams, ModelPrice, Provider } f
 import type { IconName } from '../icons';
 import type { TranslationKey } from '../../lib/i18n/locales/tr';
 import type { LanguageSetting } from '../../lib/i18n/types';
+import type {
+  ChatBackgroundColor,
+  ChatBackgroundId,
+  MessageAnimation,
+  MotionLevel,
+} from '../../lib/appearance';
 import { parseCustomLine } from '../../lib/engine/policy';
 import type { DockTab } from '../../store/dock';
 
@@ -127,6 +133,20 @@ export interface Draft {
   showTimestamps: boolean;
   /** Görünüm: sağ panelde gizlenen sekmeler (boş = tümü görünür). */
   hiddenDockTabs: DockTab[];
+  /** Görünüm: sohbet arka planı deseni/görseli. */
+  chatBackground: ChatBackgroundId;
+  /** Görünüm: arka plan neon vurgu rengi. */
+  chatBackgroundColor: ChatBackgroundColor;
+  /** Görünüm: arka plan katmanı opaklığı (0–100). */
+  chatBackgroundOpacity: number;
+  /** Görünüm: görsel arka plan bulanıklığı (0–24px). */
+  chatBackgroundBlur: number;
+  /** Görünüm: özel arka plan görseli (sıkıştırılmış data URL; boş = yok). */
+  backgroundImage: string;
+  /** Görünüm: hareket profili (tam / hafif / kapalı). */
+  motionLevel: MotionLevel;
+  /** Görünüm: mesaj giriş animasyonu stili. */
+  messageAnimation: MessageAnimation;
   /** Arayüz dili: 'auto' = sistem diline göre çözülür. */
   language: LanguageSetting;
 }
@@ -251,6 +271,13 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
     'clockFormat',
     'showTimestamps',
     'hiddenDockTabs',
+    'chatBackground',
+    'chatBackgroundColor',
+    'chatBackgroundOpacity',
+    'chatBackgroundBlur',
+    'backgroundImage',
+    'motionLevel',
+    'messageAnimation',
     'language',
   ],
   providers: ['secrets', 'ollamaUrl', 'baseUrlOverride', 'customs', 'activeEndpointId'],

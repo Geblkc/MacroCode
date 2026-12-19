@@ -39,6 +39,7 @@ import AdvancedTab from './AdvancedTab';
 import AppearanceTab from './AppearanceTab';
 import AboutTab from './AboutTab';
 import { searchSettings, type SettingEntry } from './search';
+import { applyAppearance, pickAppearance } from '../../lib/appearance';
 import { Icon } from '../icons';
 import type {
   AcpDraft,
@@ -137,6 +138,13 @@ function blankDraft(): Draft {
     clockFormat: '24h',
     showTimestamps: true,
     hiddenDockTabs: [],
+    chatBackground: 'neon',
+    chatBackgroundColor: 'accent',
+    chatBackgroundOpacity: 55,
+    chatBackgroundBlur: 6,
+    backgroundImage: '',
+    motionLevel: 'full',
+    messageAnimation: 'rise',
     language: 'auto',
   };
 }
@@ -225,6 +233,13 @@ export default function SettingsModal({ open, onClose }: Props) {
     next.clockFormat = s.clockFormat;
     next.showTimestamps = s.showTimestamps;
     next.hiddenDockTabs = [...s.hiddenDockTabs];
+    next.chatBackground = s.chatBackground;
+    next.chatBackgroundColor = s.chatBackgroundColor;
+    next.chatBackgroundOpacity = s.chatBackgroundOpacity;
+    next.chatBackgroundBlur = s.chatBackgroundBlur;
+    next.backgroundImage = s.backgroundImage;
+    next.motionLevel = s.motionLevel;
+    next.messageAnimation = s.messageAnimation;
     next.language = s.language;
     next.mcps = s.mcpServers.map((m) => ({
       key: m.id,
@@ -343,8 +358,13 @@ export default function SettingsModal({ open, onClose }: Props) {
       root.style.setProperty('--font-size', `${s.fontSize}px`);
       root.setAttribute('data-contrast', s.contrast);
       root.setAttribute('data-uifont', s.uiFont);
+      applyAppearance(root, s);
     };
   }, [open]);
+
+  // Taslaktaki görünüm alanları — önizleme efektini yalnız bunlar değişince
+  // çalıştırır (diğer sekmelerde yazarken gereksiz kök güncellemesi olmaz).
+  const draftAppearance = useMemo(() => pickAppearance(draft), [draft]);
 
   useEffect(() => {
     if (!open) return;
@@ -352,7 +372,8 @@ export default function SettingsModal({ open, onClose }: Props) {
     root.style.setProperty('--font-size', `${draft.fontSize}px`);
     root.setAttribute('data-contrast', draft.contrast);
     root.setAttribute('data-uifont', draft.uiFont);
-  }, [open, draft.fontSize, draft.contrast, draft.uiFont]);
+    applyAppearance(root, draftAppearance);
+  }, [open, draft.fontSize, draft.contrast, draft.uiFont, draftAppearance]);
 
   const changedTabs = useMemo(() => dirtyTabs(draft, initial), [draft, initial]);
   const searchHits = useMemo(
@@ -940,6 +961,13 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setClockFormat(draft.clockFormat);
     s.setShowTimestamps(draft.showTimestamps);
     s.setHiddenDockTabs(draft.hiddenDockTabs);
+    s.setChatBackground(draft.chatBackground);
+    s.setChatBackgroundColor(draft.chatBackgroundColor);
+    s.setChatBackgroundOpacity(draft.chatBackgroundOpacity);
+    s.setChatBackgroundBlur(draft.chatBackgroundBlur);
+    s.setBackgroundImage(draft.backgroundImage);
+    s.setMotionLevel(draft.motionLevel);
+    s.setMessageAnimation(draft.messageAnimation);
     s.setLanguage(draft.language);
     const known = ALL_MODELS.find((m) => m.id === draft.currentModel);
     if (known) {

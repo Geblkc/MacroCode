@@ -521,7 +521,7 @@ export default function InputBar({
           </div>
         )}
 
-        <div className="composer">
+        <div className={`composer${streaming ? ' is-streaming' : ''}`}>
           {pending.length > 0 && (
             <div className="pending-images">
               {pending.map((url, i) => (

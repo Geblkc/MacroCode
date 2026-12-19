@@ -221,6 +221,58 @@
 .ai-turn > .turn-prefix {
   color: var(--accent);
 }
+.ai-turn.is-streaming > .turn-prefix {
+  animation: turn-prefix-pulse 1.3s var(--ease-in-out) infinite;
+}
+.ai-turn.is-done > .turn-prefix {
+  animation: turn-done-pop 0.9s var(--ease-out);
+}
+.ai-turn.is-done .turn-head {
+  animation: turn-done-sheen 0.9s var(--ease-out);
+}
+@keyframes turn-prefix-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    text-shadow: 0 0 0 transparent;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 75%, transparent);
+    transform: scale(1.12);
+  }
+}
+@keyframes turn-done-pop {
+  0% {
+    text-shadow: 0 0 14px var(--accent);
+    transform: scale(1.22);
+  }
+  100% {
+    text-shadow: 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+@keyframes turn-done-sheen {
+  0% {
+    color: var(--accent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  100% {
+    color: inherit;
+    text-shadow: none;
+  }
+}
+.mini-icon.is-copied {
+  color: var(--accent);
+  animation: copy-pop var(--dur-3) var(--ease-spring);
+}
+.turn.match-current {
+  box-shadow: inset 2px 0 0 var(--accent);
+  padding-left: 8px;
+  border-radius: var(--r-xs);
+  animation: match-pulse 0.85s var(--ease-out);
+}
 /* Nokta, harf taban çizgisinde küçük kaldığı için boyut/padding ayrı ayarlanır. */
 .system-turn > .turn-prefix {
   color: var(--col-sys);
@@ -429,6 +481,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tool-row.running {
+  position: relative;
+  overflow: hidden;
+}
+.tool-row.running::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: tool-progress-slide 1.5s var(--ease-in-out) infinite;
+  pointer-events: none;
+}
+@keyframes tool-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
 .tool-row.running .tool-name {
   color: var(--text-primary);
 }
@@ -450,6 +526,17 @@
 
 .tool-stream-expanded {
   padding: 6px;
+  animation: tool-expand-in var(--dur-2) var(--ease-out) both;
+}
+@keyframes tool-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .tool-stream-expanded .tool {
   margin-bottom: 0;
@@ -730,6 +817,12 @@
     border-left-color: var(--accent);
   }
   .turn {
+    animation: none;
+  }
+  .ai-turn.is-streaming > .turn-prefix,
+  .ai-turn.is-done > .turn-prefix,
+  .ai-turn.is-done .turn-head,
+  .turn.match-current {
     animation: none;
   }
 }

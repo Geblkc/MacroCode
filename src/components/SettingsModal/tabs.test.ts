@@ -93,3 +93,23 @@ describe('dirtyTabs — değişen sekmeler', () => {
     expect(dirtyTabs(b, a)).toEqual(['providers']);
   });
 });
+
+describe('dirtyTabs — görünüm ayarları', () => {
+  it('sohbet arka planı değişince Görünüm sekmesi işaretlenir', () => {
+    expect(
+      dirtyTabs(
+        { chatBackground: 'neon' } as unknown as Draft,
+        { chatBackground: 'none' } as unknown as Draft,
+      ),
+    ).toEqual(['appearance']);
+  });
+
+  it('hareket profili ve mesaj animasyonu değişikliği de Görünüm’e düşer', () => {
+    expect(
+      dirtyTabs(
+        { motionLevel: 'off', messageAnimation: 'fade' } as unknown as Draft,
+        { motionLevel: 'full', messageAnimation: 'rise' } as unknown as Draft,
+      ),
+    ).toEqual(['appearance']);
+  });
+});

@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../lib/i18n';
 import type { AgentMode } from '../../types';
 import { Icon } from '../icons';
@@ -24,6 +24,8 @@ interface Props {
   footer?: ReactNode;
   /** Arama vurgusu sınıfı (tur düzeyinde de uygulanır). */
   className?: string;
+  /** Akış sürüyor mu (aktif başlık/işaret nabzı ve bitişte kısa parlama). */
+  isStreaming?: boolean;
 }
 
 /**
@@ -52,10 +54,38 @@ function AgentTurn({
   children,
   footer,
   className,
+  isStreaming,
 }: Props) {
   const t = useT();
   const isUser = role === 'user';
   const isSystem = role === 'system';
+
+  // Kopyalama sonrası kısa "onay" ikonu geri bildirimi.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 1400);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+
+  // Akış true -> false geçişinde tek seferlik tamamlanma parlaması.
+  const prevStreamingRef = useRef(Boolean(isStreaming));
+  const [justDone, setJustDone] = useState(false);
+  useEffect(() => {
+    if (prevStreamingRef.current && !isStreaming) {
+      setJustDone(true);
+      const id = window.setTimeout(() => setJustDone(false), 950);
+      prevStreamingRef.current = Boolean(isStreaming);
+      return () => window.clearTimeout(id);
+    }
+    prevStreamingRef.current = Boolean(isStreaming);
+  }, [isStreaming]);
+
+  const handleCopy = () => {
+    if (!onCopy) return;
+    onCopy();
+    setCopied(true);
+  };
 
   // Ekran okuyucu için tur kimliği (prefix `aria-hidden` olduğundan gerekli).
   const speaker = isUser ? t('turn.you') : isSystem ? t('taskHeader.kicker') : t('turn.assistant');
@@ -70,8 +100,8 @@ function AgentTurn({
   return (
     <div
       className={`turn ${isUser ? 'user-turn' : isSystem ? 'system-turn' : 'ai-turn'}${
-        className ? ` ${className}` : ''
-      }`}
+        isStreaming ? ' is-streaming' : ''
+      }${justDone ? ' is-done' : ''}${className ? ` ${className}` : ''}`}
     >
       <span className="turn-prefix" aria-hidden="true">
         {isUser ? '❯' : isSystem ? '·' : '◆'}
@@ -95,12 +125,12 @@ function AgentTurn({
                 {onCopy && canCopy ? (
                   <button
                     type="button"
-                    className="mini-icon"
+                    className={`mini-icon${copied ? ' is-copied' : ''}`}
                     title={t('turn.copy')}
                     aria-label={t('turn.copy')}
-                    onClick={onCopy}
+                    onClick={handleCopy}
                   >
-                    <Icon name="copy" size="sm" />
+                    <Icon name={copied ? 'check' : 'copy'} size="sm" />
                   </button>
                 ) : null}
                 {onRetry ? (

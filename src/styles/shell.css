@@ -590,7 +590,7 @@
 .model-field-btn {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--sp-2);
   width: 100%;
   text-align: left;
@@ -599,6 +599,8 @@
   color: var(--text-primary);
 }
 .model-field-btn .mval {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -655,6 +657,9 @@
 }
 
 .model-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-ui);
   font-size: var(--fs-2xs);
   font-weight: 600;
@@ -716,6 +721,12 @@
 
 .model-item-lock {
   color: var(--text-tertiary);
+}
+.model-item-lock span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .model-item-lock:hover {
   color: var(--col-warn);
@@ -1330,6 +1341,7 @@
   outline: 2px dashed var(--accent);
   outline-offset: 6px;
   border-radius: var(--r-lg);
+  animation: drop-outline-pulse 1.4s var(--ease-in-out) infinite;
 }
 
 .drop-hint {
@@ -1338,13 +1350,33 @@
   z-index: 5;
   display: grid;
   place-items: center;
-  background: var(--bg-panel);
+  background: color-mix(in srgb, var(--bg-panel) 92%, var(--accent) 8%);
   border: 1px dashed var(--accent);
   border-radius: var(--r-lg);
   color: var(--accent);
   font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   pointer-events: none;
+  animation: drop-hint-in var(--dur-2) var(--ease-spring);
+}
+@keyframes drop-outline-pulse {
+  0%,
+  100% {
+    outline-offset: 5px;
+  }
+  50% {
+    outline-offset: 8px;
+  }
+}
+@keyframes drop-hint-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ── Slash komut önerisi (inputbar üstünde, terminal menu desenli) ── */
@@ -1452,6 +1484,7 @@
 /* ── Kompozör (tek yüzey) ── */
 
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1465,6 +1498,47 @@
 .composer:focus-within {
   border-color: var(--accent-line);
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* Streaming sırasında kompozör kenarlığında ince dönen ışık halkası.
+   `overflow: hidden` kullanılmaz: içindeki model/efor menüleri kırpılmasın. */
+@property --composer-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.composer.is-streaming {
+  border-color: var(--accent-line);
+}
+.composer.is-streaming::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--composer-angle),
+    transparent 0deg,
+    color-mix(in srgb, var(--accent) 80%, transparent) 60deg,
+    color-mix(in srgb, var(--col-tool) 55%, transparent) 120deg,
+    transparent 190deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+  animation: composer-shimmer 3.2s linear infinite;
+}
+@keyframes composer-shimmer {
+  to {
+    --composer-angle: 360deg;
+  }
 }
 
 /* Metin satırı (prototip `.composer-row`): solda mono `❯` öneki. */

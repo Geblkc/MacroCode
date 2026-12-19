@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import MessageLine from './MessageLine';
 import ApprovalCard from './ApprovalCard';
 import Welcome from './Welcome';
+import ChatBackground from './ChatBackground';
 import AgentTurn from './agent/AgentTurn';
 import TaskHeader from './agent/TaskHeader';
 import ToolStream from './agent/ToolStream';
@@ -622,6 +623,9 @@ export default function Terminal({
 
   return (
     <div className="terminal-wrap">
+      {/* `key`: boş karşılama → sohbet geçişinde (veya oturum değişiminde)
+          katman remount olur, neon giriş ışıması yeniden oynar. */}
+      <ChatBackground key={isEmpty ? 'welcome' : `chat-${session?.id ?? 'none'}`} />
       {/* Konuşma içi arama (Ctrl F) — prototip `.searchbar`: terminalin üstünde
           yapışkan şerit. Mantık değişmedi: `lib/search.ts` + stepHit; yalnız
           görünüm mockup'a hizalandı (önceki/sonraki düğmeleri + kapat). */}
@@ -816,6 +820,7 @@ export default function Terminal({
                     agentName={turn.agentName}
                     mode={turn.role === 'assistant' ? (session?.agentMode ?? 'build') : undefined}
                     className={marks}
+                    isStreaming={turn.role === 'assistant' && isLastTurn && streaming}
                     canCopy={canCopy}
                     onCopy={canCopy ? () => copy(copyTextFull) : undefined}
                     onRetry={onRetry}
