@@ -71,9 +71,18 @@ interface Props {
    * `false` dönerse (klasör yok / çalışan iş var) panel uyarı gösterir.
    */
   onOpenSessionInScope?: (sessionId: string) => Promise<boolean>;
+  /**
+   * Bir oturum açıldıktan sonra çağrılır (kapsam içi veya kapsam geçişiyle).
+   * App görünümü sohbete çevirir: Agent Manager ekranındayken geçmişten
+   * oturum seçmek hiçbir şey değiştirmemiş gibi görünüyordu.
+   */
+  onSessionSelected?: (sessionId: string) => void;
 }
 
-export default function SessionHistoryPanel({ onOpenSessionInScope }: Props = {}) {
+export default function SessionHistoryPanel({
+  onOpenSessionInScope,
+  onSessionSelected,
+}: Props = {}) {
   const t = useT();
   const sessions = useSessionStore((s) => s.sessions);
   const activeId = useSessionStore((s) => s.activeSessionId);
@@ -125,6 +134,7 @@ export default function SessionHistoryPanel({ onOpenSessionInScope }: Props = {}
     const store = useSessionStore.getState();
     if (isSessionArchived(session)) store.restoreSession(session.id);
     else store.setActiveSession(session.id);
+    onSessionSelected?.(session.id);
     showToast(t('sessionHistory.restoreToast'), 'ok');
     // Panel açık kalır: kullanıcı listede gezinmeye devam edebilir.
   };
@@ -148,6 +158,7 @@ export default function SessionHistoryPanel({ onOpenSessionInScope }: Props = {}
     const store = useSessionStore.getState();
     // Arşivsiz hedef köprüde zaten aktifleştirildi; arşivli olan geri yüklemeyle açılır.
     if (isSessionArchived(session)) store.restoreSession(session.id);
+    onSessionSelected?.(session.id);
     showToast(t('sessionHistory.openScopeToast'), 'ok');
   };
 

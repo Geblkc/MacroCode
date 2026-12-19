@@ -41,6 +41,11 @@ import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
 import { sameScope, scopeSwitchBlock, isInScope, scopeOfSession } from './lib/workspaceScope';
+import {
+  bootOwnsSelection,
+  resolveBootActiveAfterDb,
+  shouldApplyDbSnapshot,
+} from './lib/bootSession';
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
 import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
@@ -1652,6 +1657,15 @@ export default function App() {
   useEffect(() => {
     if (bootedRef.current) return;
     bootedRef.current = true;
+    /**
+     * Boot başında aktif oturum — kullanıcı seçiminin referansı.
+     *
+     * Boot asenkron ilerler (ayar/katalog/DB) ve sonunda iki yazma yapar
+     * (DB anlık görüntüsü + taze açılış oturumu). Kullanıcı bu arada
+     * Sidebar'dan başka bir oturuma geçtiyse bu iki yazma seçimini ezerdi.
+     * `bootOwnsSelection` ile seçim korunur.
+     */
+    const bootActiveId = useSessionStore.getState().activeSessionId;
     void (async () => {
       await useSettingsStore.getState().loadFromStore();
       // models.dev kataloğu: önbellekten anında yükle (ağ yok), bayatsa
@@ -1689,10 +1703,25 @@ export default function App() {
           const st = useSessionStore.getState();
           const dbFresh = Math.max(0, ...fromDb.sessions.map((s) => s.updatedAt ?? 0));
           const tlsFresh = Math.max(0, ...st.sessions.map((s) => s.updatedAt ?? 0));
-          if (dbFresh >= tlsFresh) {
+          const currentActiveId = useSessionStore.getState().activeSessionId;
+          // Kullanıcı boot sırasında bir oturuma geçtiyse DB anlık görüntüsü
+          // onun seçimini ezmemeli. Seçtiği oturum DB'de yoksa (yalnız
+          // localStorage'da kalmış) liste de ezilmez — sohbet kaybolmasın.
+          if (
+            shouldApplyDbSnapshot({
+              bootActiveId,
+              currentActiveId,
+              dbSessionIds: fromDb.sessions.map((s) => s.id),
+              dbFreshEnough: dbFresh >= tlsFresh,
+            })
+          ) {
             useSessionStore.setState({
               sessions: fromDb.sessions,
-              activeSessionId: fromDb.activeSessionId,
+              activeSessionId: resolveBootActiveAfterDb(
+                bootActiveId,
+                currentActiveId,
+                fromDb.activeSessionId,
+              ),
             });
           }
         }
@@ -1702,8 +1731,13 @@ export default function App() {
       // Açılış: her seferinde taze, boş oturum açılır ve aktif yapılır.
       // Eski oturumlar silinmez — DB'de kalır, sidebar/geçmişten erişilir.
       // (Yeni oturum açık klasöre damgalanır; kök yoksa genel kovaya.)
+      //
+      // Ancak kullanıcı boot sırasında bir oturuma geçtiyse o seçim korunur:
+      // aksi halde tıklanan oturum bir an görünüp taze boş sohbetle ezilirdi.
       try {
-        useSessionStore.getState().createBootSession();
+        if (bootOwnsSelection(bootActiveId, useSessionStore.getState().activeSessionId)) {
+          useSessionStore.getState().createBootSession();
+        }
       } catch {
         // Açılış hatası boot'u durdurmaz; aşağıdaki "oturum yoksa aç" yedeği var.
       }
@@ -2161,6 +2195,12 @@ export default function App() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const openStats = useCallback(() => setStatsOpen(true), []);
   const openHistory = useCallback(() => useDockStore.getState().toggleAt('history'), []);
+  /**
+   * Oturum seçimi (Sidebar / Oturum geçmişi) → Agent Manager ekranından
+   * sohbete dön. Kimlik kararlı olmalı: memo'lu Sidebar'ın prop'u streaming
+   * sırasında değişirse memo anlamsız kalır.
+   */
+  const showChatView = useCallback(() => setView('chat'), []);
   const sidebarClear = useCallback(() => {
     if (!activeId) return;
     // İkon tek tıkla görünümü temizlemesin — geri alınamaz algısı + kazara tıklama.
@@ -2305,6 +2345,9 @@ export default function App() {
           onImportFile={importBackupFile}
           onRequestDelete={requestDelete}
           onRequestPurge={requestPurge}
+          // Sidebar'dan oturum seçimi Agent Manager ekranında kalmasın:
+          // seçim her zaman sohbet görünümüne döner.
+          onSessionSelected={showChatView}
         />
         <div className="main-col">
           {view === 'agents' ? (
@@ -2393,6 +2436,8 @@ export default function App() {
               onRestoreSnapshot={turnRestoreSnapshot}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenSessionInScope={openSessionInScope}
+              // Geçmişten oturum açmak da Agent Manager ekranını kapatır.
+              onSessionSelected={showChatView}
             />
           </Suspense>
         )}

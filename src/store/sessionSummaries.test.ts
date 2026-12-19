@@ -166,6 +166,16 @@ describe('Workspace kapsamı — özet ve süzme', () => {
     expect(selectGeneralSummaries(summaries).map((s) => s.id)).toEqual(['b', 'd']);
   });
 
+  it('selectGeneralSummaries hariç tutulan kimlikleri düşürür (aynı oturum iki satır olmaz)', () => {
+    const list = [mk('a', { workspace: '/p/a' }), mk('b'), mk('c')];
+    const summaries = selectSessionSummaries(list);
+    // Sidebar, kapsam listesinde sabitlenen aktif oturumu genel gruptan düşürür.
+    expect(selectGeneralSummaries(summaries).map((s) => s.id)).toEqual(['b', 'c']);
+    expect(selectGeneralSummaries(summaries, new Set(['b'])).map((s) => s.id)).toEqual(['c']);
+    // Kapsam listesinde olmayan bir kimseyi düşürmek genel kovayı etkilemez.
+    expect(selectGeneralSummaries(summaries, new Set(['a'])).map((s) => s.id)).toEqual(['b', 'c']);
+  });
+
   it('countOutside kapsam yazımı farklı olsa da aynı klasörü saymaz', () => {
     const summaries = selectSessionSummaries([mk('a', { workspace: '/p/a' })]);
     expect(countOutside(summaries, '/p/a/')).toBe(0);

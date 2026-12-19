@@ -27,6 +27,15 @@ interface Props {
   onRequestDelete: (id: string, name: string) => void;
   /** Kalıcı silme isteği — boş oturumda App onay sormadan siler. */
   onRequestPurge: (id: string, name: string) => void;
+  /**
+   * Kullanıcı listeden bir oturum seçti.
+   *
+   * Sidebar aktif oturumu kendisi değiştirir (`setActiveSession`); bu geri
+   * çağrı App'in görünümü sohbete çevirmesi için vardır: kullanıcı Agent
+   * Manager ekranındayken Sidebar'dan oturum seçtiğinde hiçbir şey
+   * değişmemiş gibi görünüyordu ("oturumlar değişmiyor").
+   */
+  onSessionSelected?: (id: string) => void;
 }
 
 interface Group {
@@ -123,6 +132,7 @@ function Sidebar({
   onImportFile,
   onRequestDelete,
   onRequestPurge,
+  onSessionSelected,
 }: Props) {
   const t = useT();
   const sessions = useSessionSummaries();
@@ -160,11 +170,21 @@ function Sidebar({
     [activeSessions, wsRoot, activeId],
   );
 
-  /** Klasörsüz oturumlar — klasör açıkken ayrı grup; klasör yokken zaten scoped kümede. */
-  const generalSessions = useMemo(
-    () => (wsRoot ? selectGeneralSummaries(activeSessions) : []),
-    [activeSessions, wsRoot],
-  );
+  /**
+   * Klasörsüz oturumlar — klasör açıkken ayrı grup; klasör yokken zaten scoped kümede.
+   *
+   * `scopedSessions` aktif oturumu **sabitlediği** için (pinnedId) klasörsüz
+   * bir oturum aktifken hem scoped hem genel listede görünüyordu: aynı sohbet
+   * iki satır olarak listeleniyor, biri seçili görünüyordu. Sabitlenmiş kimlik
+   * genel gruptan düşürülür → her oturum tek satır.
+   */
+  const generalSessions = useMemo(() => {
+    if (!wsRoot) return [];
+    // Kapsam listesinde zaten görünen kimlikler (aktif oturum sabitlemesi
+    // dahil) "Genel" grubunda tekrar etmez → her sohbet tek satır.
+    const shown = new Set(scopedSessions.map((s) => s.id));
+    return selectGeneralSummaries(activeSessions, shown);
+  }, [activeSessions, wsRoot, scopedSessions]);
 
   /** Karar 1a (korunur): kapsam dışındaki sohbetler yalnız ipucuyla bildirilir. */
   const outsideCount = useMemo(
@@ -436,7 +456,10 @@ function Sidebar({
                       type="button"
                       className="session-main"
                       aria-current={active}
-                      onClick={() => store().setActiveSession(s.id)}
+                      onClick={() => {
+                        store().setActiveSession(s.id);
+                        onSessionSelected?.(s.id);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'F2') {
                           e.preventDefault();

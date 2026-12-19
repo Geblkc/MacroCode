@@ -131,8 +131,13 @@ export function selectSummariesInScope(
  * klasörün damgalı oturumları bu kümeye **girmez**. Arşiv süzmesi çağıranın
  * işidir (`selectSummariesInScope` ile aynı sözleşme).
  */
-export function selectGeneralSummaries(summaries: readonly SessionSummary[]): SessionSummary[] {
-  return summaries.filter((s) => scopeKey(s.workspace) === '');
+export function selectGeneralSummaries(
+  summaries: readonly SessionSummary[],
+  excludeIds?: ReadonlySet<string>,
+): SessionSummary[] {
+  return summaries.filter(
+    (s) => scopeKey(s.workspace) === '' && !(excludeIds && excludeIds.has(s.id)),
+  );
 }
 
 /**

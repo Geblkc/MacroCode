@@ -37,6 +37,8 @@ interface Props {
    * `false` → geçiş yapılamadı (klasör yok / çalışan iş var); panel uyarır.
    */
   onOpenSessionInScope?: (sessionId: string) => Promise<boolean>;
+  /** Oturum geçmişinden bir sohbet açıldı (App görünümü sohbete çevirir). */
+  onSessionSelected?: (sessionId: string) => void;
 }
 
 /**
@@ -54,6 +56,7 @@ export default function RightDock({
   onRestoreSnapshot,
   onOpenSettings,
   onOpenSessionInScope,
+  onSessionSelected,
 }: Props) {
   const t = useT();
   const open = useDockStore((s) => s.open);
@@ -281,7 +284,10 @@ export default function RightDock({
         )}
         {visited.includes('history') && (
           <div className="dock-pane" hidden={activeTab !== 'history'}>
-            <SessionHistoryPanel onOpenSessionInScope={onOpenSessionInScope} />
+            <SessionHistoryPanel
+              onOpenSessionInScope={onOpenSessionInScope}
+              onSessionSelected={onSessionSelected}
+            />
           </div>
         )}
       </div>
