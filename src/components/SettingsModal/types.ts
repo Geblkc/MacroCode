@@ -3,6 +3,7 @@ import type { IconName } from '../icons';
 import type { TranslationKey } from '../../lib/i18n/locales/tr';
 import type { LanguageSetting } from '../../lib/i18n/types';
 import { parseCustomLine } from '../../lib/engine/policy';
+import type { DockTab } from '../../store/dock';
 
 export { nextTabIndex } from '../../lib/tabNav';
 
@@ -124,6 +125,8 @@ export interface Draft {
   clockFormat: '24h' | '12h';
   /** Görünüm: terminalde zaman damgası gösterilsin mi. */
   showTimestamps: boolean;
+  /** Görünüm: sağ panelde gizlenen sekmeler (boş = tümü görünür). */
+  hiddenDockTabs: DockTab[];
   /** Arayüz dili: 'auto' = sistem diline göre çözülür. */
   language: LanguageSetting;
 }
@@ -241,7 +244,15 @@ export function secretHasValue(s: SecretDraft): boolean {
 
 /** Hangi `Draft` alanlarının hangi sekmede gösterildiği (dirty rozeti için). */
 const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
-  appearance: ['fontSize', 'contrast', 'uiFont', 'clockFormat', 'showTimestamps', 'language'],
+  appearance: [
+    'fontSize',
+    'contrast',
+    'uiFont',
+    'clockFormat',
+    'showTimestamps',
+    'hiddenDockTabs',
+    'language',
+  ],
   providers: ['secrets', 'ollamaUrl', 'baseUrlOverride', 'customs', 'activeEndpointId'],
   models: ['currentModel', 'customModels', 'disabledModels'],
   params: ['modelParams', 'fallbackModel', 'prices'],

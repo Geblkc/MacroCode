@@ -268,3 +268,38 @@ describe('settings — MCP timeout', () => {
     s.setMcpTimeoutMs(120_000);
   });
 });
+
+describe('settings — sağ panel sekmeleri', () => {
+  afterEach(() => {
+    useSettingsStore.getState().setHiddenDockTabs([]);
+  });
+
+  it('varsayılan olarak hiçbir sekme gizli değildir', () => {
+    expect(useSettingsStore.getState().hiddenDockTabs).toEqual([]);
+  });
+
+  it('setHiddenDockTabs bilinmeyen değerleri ayıklar ve sıraya sokar', () => {
+    useSettingsStore.getState().setHiddenDockTabs(['context', 'artifacts'] as never);
+    expect(useSettingsStore.getState().hiddenDockTabs).toEqual(['artifacts', 'context']);
+    useSettingsStore.getState().setHiddenDockTabs(['yok'] as never);
+    expect(useSettingsStore.getState().hiddenDockTabs).toEqual([]);
+  });
+
+  it('toggleDockTab sekmeyi gizler ve tekrar açtırır', () => {
+    useSettingsStore.getState().toggleDockTab('team');
+    expect(useSettingsStore.getState().hiddenDockTabs).toEqual(['team']);
+    useSettingsStore.getState().toggleDockTab('team');
+    expect(useSettingsStore.getState().hiddenDockTabs).toEqual([]);
+  });
+
+  it('hiddenDockTabs persist edilir', () => {
+    useSettingsStore.getState().setHiddenDockTabs(['browser']);
+    const opts = (
+      useSettingsStore as unknown as {
+        persist: { getOptions: () => { partialize?: (s: unknown) => Record<string, unknown> } };
+      }
+    ).persist.getOptions();
+    const persisted = opts.partialize?.(useSettingsStore.getState()) ?? {};
+    expect(persisted.hiddenDockTabs).toEqual(['browser']);
+  });
+});

@@ -43,6 +43,7 @@ import { discoverProviderModels } from '../lib/providers/discovery';
 import { isTauri } from '../lib/tauri';
 import { t } from '../lib/i18n/core';
 import type { LanguageSetting } from '../lib/i18n/types';
+import { normalizeHiddenDockTabs, type DockTab } from './dock';
 
 export { isTauri };
 
@@ -164,6 +165,11 @@ interface SettingsStore {
   sidebarWidth: number;
   /** Görünüm: sidebar daraltılmış mı (ikon rayı). */
   sidebarCollapsed: boolean;
+  /**
+   * Görünüm: sağ panelde gizlenen sekmeler. Ayarlar → Görünüm'den
+   * eklenip kaldırılır; boş = tüm sekmeler görünür.
+   */
+  hiddenDockTabs: DockTab[];
   /** Arayüz dili: 'auto' = sistem diline göre çözülür. */
   language: LanguageSetting;
   /** Açılışta günde en fazla bir kez güncelleme kontrolü yapılsın mı. */
@@ -233,6 +239,10 @@ interface SettingsStore {
   setShowTimestamps: (v: boolean) => void;
   setSidebarWidth: (px: number) => void;
   setSidebarCollapsed: (v: boolean) => void;
+  /** Sağ panel sekmelerini gizle/göster (bilinmeyen değerler ayıklanır). */
+  setHiddenDockTabs: (tabs: DockTab[]) => void;
+  /** Tek sekmeyi gizli/görünür yapar. */
+  toggleDockTab: (tab: DockTab) => void;
   setLanguage: (v: LanguageSetting) => void;
   setAutoUpdateCheck: (v: boolean) => void;
   setLastUpdateCheck: (ts: number) => void;
@@ -320,6 +330,7 @@ export const useSettingsStore = create<SettingsStore>()(
       showTimestamps: true,
       sidebarWidth: SIDEBAR_DEFAULT,
       sidebarCollapsed: false,
+      hiddenDockTabs: [],
       language: 'auto',
       autoUpdateCheck: true,
       lastUpdateCheck: 0,
@@ -605,6 +616,15 @@ export const useSettingsStore = create<SettingsStore>()(
       setShowTimestamps: (v) => set({ showTimestamps: v }),
       setSidebarWidth: (px) => set({ sidebarWidth: clampSidebarWidth(px) }),
       setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),
+      setHiddenDockTabs: (tabs) => set({ hiddenDockTabs: normalizeHiddenDockTabs(tabs) }),
+      toggleDockTab: (tab) =>
+        set((s) => ({
+          hiddenDockTabs: normalizeHiddenDockTabs(
+            s.hiddenDockTabs.includes(tab)
+              ? s.hiddenDockTabs.filter((x) => x !== tab)
+              : [...s.hiddenDockTabs, tab],
+          ),
+        })),
       setLanguage: (v) => set({ language: v }),
       setAutoUpdateCheck: (v) => set({ autoUpdateCheck: v }),
       setLastUpdateCheck: (ts) => set({ lastUpdateCheck: ts }),
@@ -795,12 +815,26 @@ export const useSettingsStore = create<SettingsStore>()(
               showTimestamps: s.showTimestamps,
               sidebarWidth: s.sidebarWidth,
               sidebarCollapsed: s.sidebarCollapsed,
+              hiddenDockTabs: s.hiddenDockTabs,
               language: s.language,
               autoUpdateCheck: s.autoUpdateCheck,
               lastUpdateCheck: s.lastUpdateCheck,
               ignoredUpdateVersion: s.ignoredUpdateVersion,
             }
           : { ...s, modelsDevCatalog: null, liveCatalog: null, liveErrors: {}, liveBusy: {} },
+      /**
+       * Kayıtlı `hiddenDockTabs` doğrulanır: eski sürüm değerleri (ör. `git`)
+       * veya bozuk kayıtlar dock'u gizli/boş bırakmasın.
+       */
+      merge: (persisted, current) => {
+        const p = persisted as { hiddenDockTabs?: unknown } | undefined;
+        if (!p || p.hiddenDockTabs === undefined) return current;
+        return {
+          ...current,
+          ...p,
+          hiddenDockTabs: normalizeHiddenDockTabs(p.hiddenDockTabs),
+        };
+      },
     },
   ),
 );

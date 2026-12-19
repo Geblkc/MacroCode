@@ -136,6 +136,7 @@ function blankDraft(): Draft {
     uiFont: 'inter',
     clockFormat: '24h',
     showTimestamps: true,
+    hiddenDockTabs: [],
     language: 'auto',
   };
 }
@@ -223,6 +224,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     next.uiFont = s.uiFont;
     next.clockFormat = s.clockFormat;
     next.showTimestamps = s.showTimestamps;
+    next.hiddenDockTabs = [...s.hiddenDockTabs];
     next.language = s.language;
     next.mcps = s.mcpServers.map((m) => ({
       key: m.id,
@@ -937,6 +939,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setUiFont(draft.uiFont);
     s.setClockFormat(draft.clockFormat);
     s.setShowTimestamps(draft.showTimestamps);
+    s.setHiddenDockTabs(draft.hiddenDockTabs);
     s.setLanguage(draft.language);
     const known = ALL_MODELS.find((m) => m.id === draft.currentModel);
     if (known) {

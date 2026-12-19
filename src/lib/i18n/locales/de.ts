@@ -598,6 +598,9 @@ export const de: Record<TranslationKey, Message> = {
   'settings.appearance.viewSection': 'Darstellung',
   'settings.appearance.timestamps': 'Zeitstempel',
   'settings.appearance.timestampsNote': 'Nachrichtenzeiten im Terminal anzeigen',
+  'settings.appearance.dockSection': 'Rechtes Panel',
+  'settings.appearance.dockSectionNote':
+    'Wähle die Tabs für das rechte Panel und die Seitenleiste. Ausgeblendete Tabs verschwinden aus dem Panel.',
   'settings.chat.thinkingBlock': 'Denkblock',
   'settings.chat.thinkingBlockNote': 'Denkblock (Reasoning) anzeigen',
   'settings.chat.cachePrompts': 'Prompt-Cache',
@@ -1563,6 +1566,9 @@ export const de: Record<TranslationKey, Message> = {
   'dock.tab.overview.short': 'Infos',
   'dock.tab.history.short': 'Verlauf',
   'dock.tab.acp.short': 'ACP',
+  'dock.allHidden': 'Alle Panels sind ausgeblendet',
+  'dock.allHiddenHint': 'Aktiviere mindestens einen Tab unter Einstellungen → Darstellung.',
+  'dock.openSettings': 'Einstellungen öffnen',
 
   'artifacts.kicker': 'ARTEFAKTE',
   'artifacts.empty': 'Noch keine Artefakte',

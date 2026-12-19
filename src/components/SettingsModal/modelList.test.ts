@@ -45,6 +45,7 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     uiFont: 'inter',
     clockFormat: '24h',
     showTimestamps: true,
+    hiddenDockTabs: [],
     language: 'auto',
     ...overrides,
   };

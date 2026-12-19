@@ -596,6 +596,9 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.appearance.viewSection': 'Apparence',
   'settings.appearance.timestamps': 'Horodatage',
   'settings.appearance.timestampsNote': 'Afficher l’heure des messages dans le terminal',
+  'settings.appearance.dockSection': 'Panneau de droite',
+  'settings.appearance.dockSectionNote':
+    'Choisissez les onglets affichés dans le panneau de droite et la barre latérale. Les onglets masqués disparaissent du panneau.',
   'settings.chat.thinkingBlock': 'Bloc de raisonnement',
   'settings.chat.thinkingBlockNote': 'Afficher le bloc de raisonnement',
   'settings.chat.cachePrompts': 'Cache de prompts',
@@ -1566,6 +1569,9 @@ export const fr: Record<TranslationKey, Message> = {
   'dock.tab.overview.short': 'Résumé',
   'dock.tab.history.short': 'Histo',
   'dock.tab.acp.short': 'ACP',
+  'dock.allHidden': 'Tous les panneaux sont masqués',
+  'dock.allHiddenHint': 'Activez au moins un onglet dans Paramètres → Apparence.',
+  'dock.openSettings': 'Ouvrir les paramètres',
 
   'artifacts.kicker': 'ARTEFACTS',
   'artifacts.empty': 'Aucun artefact pour le moment',

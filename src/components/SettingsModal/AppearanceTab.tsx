@@ -1,5 +1,6 @@
 import { LOCALES, LOCALE_META } from '../../lib/i18n/types';
 import { useT } from '../../lib/i18n';
+import { DOCK_TABS, DOCK_TAB_META } from '../../store/dock';
 import Switch from '../Switch';
 import type { Draft } from './types';
 
@@ -85,6 +86,31 @@ export default function AppearanceTab({ draft, patch }: Props) {
           />
           <span>{t('settings.appearance.timestampsNote')}</span>
         </div>
+      </div>
+
+      <div className="sec" id="setting-dock-tabs">
+        <div className="sec-title">{t('settings.appearance.dockSection')}</div>
+        <span className="field-note">{t('settings.appearance.dockSectionNote')}</span>
+
+        {DOCK_TABS.map((id) => {
+          const visible = !draft.hiddenDockTabs.includes(id);
+          return (
+            <div className="checkrow" key={id} id={`setting-dock-tab-${id}`}>
+              <Switch
+                checked={visible}
+                onChange={(v) =>
+                  patch({
+                    hiddenDockTabs: v
+                      ? draft.hiddenDockTabs.filter((x) => x !== id)
+                      : [...draft.hiddenDockTabs, id],
+                  })
+                }
+                label={t(DOCK_TAB_META[id].labelKey)}
+              />
+              <span>{t(DOCK_TAB_META[id].labelKey)}</span>
+            </div>
+          );
+        })}
       </div>
 
       <div className="sec" id="setting-language">

@@ -44,6 +44,8 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
   const toggleAt = useDockStore((s) => s.toggleAt);
   const sidebarCollapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const setSidebarCollapsed = useSettingsStore((s) => s.setSidebarCollapsed);
+  // Sağ panel sekmeleri ayarlardan gizlenebilir; ray da o öğeleri göstermez.
+  const hiddenDockTabs = useSettingsStore((s) => s.hiddenDockTabs);
 
   // Aktif oturumda çalışan ajan var mı? (nokta rozeti)
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
@@ -59,8 +61,9 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
     { id: 'tasks', icon: 'list-checks', labelKey: 'rail.tasks' },
   ];
 
-  // İkinci grup: sağ dock sekmeleri.
-  const panels: RailItem[] = [
+  // İkinci grup: sağ dock sekmeleri. Ayarlar → Görünüm'de gizlenen sekmeler
+  // ray'de de görünmez (tek kaynak: `hiddenDockTabs`).
+  const allPanels: RailItem[] = [
     { id: 'artifacts', icon: 'spark', labelKey: 'rail.artifacts', tab: 'artifacts' },
     { id: 'git', icon: 'branch', labelKey: 'rail.git', tab: 'changes' },
     { id: 'terminal', icon: 'terminal', labelKey: 'rail.terminal', tab: 'terminal' },
@@ -69,6 +72,7 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
     { id: 'overview', icon: 'bar-chart', labelKey: 'rail.overview', tab: 'overview' },
     { id: 'history', icon: 'clock', labelKey: 'rail.history', tab: 'history' },
   ];
+  const panels = allPanels.filter((item) => !item.tab || !hiddenDockTabs.includes(item.tab));
 
   const renderItem = (item: RailItem) => {
     const active = item.tab

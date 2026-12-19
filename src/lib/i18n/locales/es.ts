@@ -599,6 +599,9 @@ export const es: Record<TranslationKey, Message> = {
   'settings.appearance.viewSection': 'Apariencia',
   'settings.appearance.timestamps': 'Marcas de tiempo',
   'settings.appearance.timestampsNote': 'Mostrar la hora de los mensajes en el terminal',
+  'settings.appearance.dockSection': 'Panel derecho',
+  'settings.appearance.dockSectionNote':
+    'Elige las pestañas que se muestran en el panel derecho y en la barra lateral. Las pestañas ocultas se quitan del panel.',
   'settings.chat.thinkingBlock': 'Bloque de razonamiento',
   'settings.chat.thinkingBlockNote': 'Mostrar el bloque de razonamiento',
   'settings.chat.cachePrompts': 'Caché de prompts',
@@ -1570,6 +1573,9 @@ export const es: Record<TranslationKey, Message> = {
   'dock.tab.overview.short': 'Resumen',
   'dock.tab.history.short': 'Historial',
   'dock.tab.acp.short': 'ACP',
+  'dock.allHidden': 'Todos los paneles están ocultos',
+  'dock.allHiddenHint': 'Activa al menos una pestaña en Ajustes → Apariencia.',
+  'dock.openSettings': 'Abrir ajustes',
 
   'artifacts.kicker': 'ARTEFACTOS',
   'artifacts.empty': 'Aún no hay artefactos',

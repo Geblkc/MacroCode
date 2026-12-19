@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useT } from '../../lib/i18n';
-import type { TranslationKey } from '../../lib/i18n';
 import { nextTabIndex } from '../../lib/tabNav';
-import { useDockStore, DOCK_MIN_WIDTH, DOCK_MAX_WIDTH, type DockTab } from '../../store/dock';
+import {
+  useDockStore,
+  DOCK_MIN_WIDTH,
+  DOCK_MAX_WIDTH,
+  DOCK_TAB_META,
+  resolveDockTab,
+  visibleDockTabs,
+  type DockTab,
+} from '../../store/dock';
 import { useGitStore } from '../../store/git';
+import { useSettingsStore } from '../../store/settings';
 import { useWorkspaceStore } from '../../store/workspace';
 import { Icon } from '../icons';
 import GitPanel from '../git/GitPanel';
@@ -32,20 +40,9 @@ interface Props {
 }
 
 /**
- * 7 sekme tam etiketlerle en geniş dock'a (560px) bile sığmıyor. Şeritte
- * kısa etiket gösterilir; tam ad `title` ve `aria-label` ile korunur.
+ * Sekme şeridi Ayarlar → Görünüm'de gizlenen sekmeleri çizmez. Etiketler
+ * `DOCK_TAB_META` tablosundan gelir (ray ve ayarlar listesiyle tek kaynak).
  */
-const TABS: Array<{ id: DockTab; labelKey: TranslationKey; shortKey: TranslationKey }> = [
-  { id: 'artifacts', labelKey: 'dock.tab.artifacts', shortKey: 'dock.tab.artifacts.short' },
-  { id: 'changes', labelKey: 'dock.tab.changes', shortKey: 'dock.tab.changes.short' },
-  { id: 'browser', labelKey: 'dock.tab.browser', shortKey: 'dock.tab.browser.short' },
-  { id: 'terminal', labelKey: 'dock.tab.terminal', shortKey: 'dock.tab.terminal.short' },
-  { id: 'context', labelKey: 'dock.tab.context', shortKey: 'dock.tab.context.short' },
-  { id: 'team', labelKey: 'dock.tab.team', shortKey: 'dock.tab.team.short' },
-  { id: 'acp', labelKey: 'dock.tab.acp', shortKey: 'dock.tab.acp.short' },
-  { id: 'overview', labelKey: 'dock.tab.overview', shortKey: 'dock.tab.overview.short' },
-  { id: 'history', labelKey: 'dock.tab.history', shortKey: 'dock.tab.history.short' },
-];
 
 /**
  * Sağ dock — Artifacts, Değişiklikler, Tarayıcı, Terminal, Bağlam, Genel bakış
@@ -66,28 +63,41 @@ export default function RightDock({
   const setTab = useDockStore((s) => s.setTab);
   const setOpen = useDockStore((s) => s.setOpen);
 
+  const hiddenTabs = useSettingsStore((s) => s.hiddenDockTabs);
+
   const root = useWorkspaceStore((s) => s.root);
   const gitLoading = useGitStore((s) => s.loading);
   const refreshGit = useGitStore((s) => s.refresh);
+
+  /**
+   * Ayarlar → Görünüm'den gizlenen sekmeler şeritte çizilmez. Aktif sekme
+   * gizlenmişse ilk görünür sekmeye düşülür (boş panel açılmaz).
+   */
+  const shownTabs = useMemo(() => visibleDockTabs(hiddenTabs), [hiddenTabs]);
+  const activeTab = useMemo(() => resolveDockTab(tab, hiddenTabs), [tab, hiddenTabs]);
+  useEffect(() => {
+    if (activeTab !== tab) setTab(activeTab);
+  }, [activeTab, tab, setTab]);
+
   // Ziyaret edilen paneller mount'ta kalır (arama/filtre/scroll sekme değişiminde
   // kaybolmasın) — SettingsModal'ın visited deseniyle aynı.
-  const [visited, setVisited] = useState<DockTab[]>(() => [tab]);
+  const [visited, setVisited] = useState<DockTab[]>(() => [activeTab]);
   useEffect(() => {
-    setVisited((v) => (v.includes(tab) ? v : [...v, tab]));
-  }, [tab]);
+    setVisited((v) => (v.includes(activeTab) ? v : [...v, activeTab]));
+  }, [activeTab]);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const tabBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   /** Faz 6: sekme şeridi klavyeyle gezinilebilir (↑↓←→ / Home / End). */
   const onTabKeyDown = useCallback(
     (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-      const next = nextTabIndex(e.key, index, TABS.length);
+      const next = nextTabIndex(e.key, index, shownTabs.length);
       if (next < 0) return;
       e.preventDefault();
-      setTab(TABS[next].id);
+      setTab(shownTabs[next]);
       tabBtnRefs.current[next]?.focus();
     },
-    [setTab],
+    [setTab, shownTabs],
   );
 
   /**
@@ -138,7 +148,12 @@ export default function RightDock({
   if (!open) return null;
 
   return (
-    <aside className="right-dock" style={{ width }} aria-label={t('dock.title')} data-tab={tab}>
+    <aside
+      className="right-dock"
+      style={{ width }}
+      aria-label={t('dock.title')}
+      data-tab={activeTab}
+    >
       <div
         className="dock-resize"
         onPointerDown={startResize}
@@ -155,29 +170,29 @@ export default function RightDock({
 
       <div className="dock-head">
         <div className="dock-tabs" role="tablist" aria-label={t('dock.title')} ref={tabsRef}>
-          {TABS.map((item, i) => (
+          {shownTabs.map((id, i) => (
             <button
-              key={item.id}
+              key={id}
               role="tab"
-              id={`dock-tab-${item.id}`}
-              aria-selected={tab === item.id}
+              id={`dock-tab-${id}`}
+              aria-selected={activeTab === id}
               aria-controls="dock-content"
-              tabIndex={tab === item.id ? 0 : -1}
-              className={`dock-tab${tab === item.id ? ' active' : ''}`}
-              onClick={() => setTab(item.id)}
+              tabIndex={activeTab === id ? 0 : -1}
+              className={`dock-tab${activeTab === id ? ' active' : ''}`}
+              onClick={() => setTab(id)}
               onKeyDown={(e) => onTabKeyDown(e, i)}
-              title={t(item.labelKey)}
-              aria-label={t(item.labelKey)}
+              title={t(DOCK_TAB_META[id].labelKey)}
+              aria-label={t(DOCK_TAB_META[id].labelKey)}
               ref={(el) => {
                 tabBtnRefs.current[i] = el;
               }}
             >
-              <span className="dock-tab-label">{t(item.shortKey)}</span>
+              <span className="dock-tab-label">{t(DOCK_TAB_META[id].shortKey)}</span>
             </button>
           ))}
         </div>
         <div className="dock-head-actions">
-          {tab === 'changes' ? (
+          {activeTab === 'changes' ? (
             <button
               className="icon-btn"
               title={t('common.refresh')}
@@ -204,10 +219,25 @@ export default function RightDock({
         id="dock-content"
         role="tabpanel"
         tabIndex={0}
-        aria-labelledby={`dock-tab-${tab}`}
+        aria-labelledby={`dock-tab-${activeTab}`}
       >
+        {shownTabs.length === 0 ? (
+          // Tüm sekmeler Ayarlar'dan gizlendi: boş panel yerine yönlendirme.
+          <div className="dock-pane">
+            <div className="ctx-empty">
+              <Icon name="panel" size="lg" />
+              <p>{t('dock.allHidden')}</p>
+              <span>{t('dock.allHiddenHint')}</span>
+              {onOpenSettings ? (
+                <button className="mini-btn" onClick={onOpenSettings}>
+                  {t('dock.openSettings')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         {visited.includes('artifacts') && (
-          <div className="dock-pane" hidden={tab !== 'artifacts'}>
+          <div className="dock-pane" hidden={activeTab !== 'artifacts'}>
             <ArtifactsPane
               onOpenChanges={() => setTab('changes')}
               onRestoreSnapshot={onRestoreSnapshot}
@@ -215,42 +245,42 @@ export default function RightDock({
           </div>
         )}
         {visited.includes('changes') && (
-          <div className="dock-pane" hidden={tab !== 'changes'}>
-            <GitPanel confirm={confirm} active={tab === 'changes'} />
+          <div className="dock-pane" hidden={activeTab !== 'changes'}>
+            <GitPanel confirm={confirm} active={activeTab === 'changes'} />
           </div>
         )}
         {visited.includes('browser') && (
-          <div className="dock-pane" hidden={tab !== 'browser'}>
+          <div className="dock-pane" hidden={activeTab !== 'browser'}>
             <BrowserPane />
           </div>
         )}
         {visited.includes('terminal') && (
-          <div className="dock-pane" hidden={tab !== 'terminal'}>
+          <div className="dock-pane" hidden={activeTab !== 'terminal'}>
             <TerminalPane />
           </div>
         )}
         {visited.includes('context') && (
-          <div className="dock-pane" hidden={tab !== 'context'}>
+          <div className="dock-pane" hidden={activeTab !== 'context'}>
             <ContextPanel />
           </div>
         )}
         {visited.includes('team') && (
-          <div className="dock-pane" hidden={tab !== 'team'}>
+          <div className="dock-pane" hidden={activeTab !== 'team'}>
             <TeamPane onOpenSettings={onOpenSettings} />
           </div>
         )}
         {visited.includes('acp') && (
-          <div className="dock-pane" hidden={tab !== 'acp'}>
+          <div className="dock-pane" hidden={activeTab !== 'acp'}>
             <AcpPane onOpenSettings={onOpenSettings} />
           </div>
         )}
         {visited.includes('overview') && (
-          <div className="dock-pane" hidden={tab !== 'overview'}>
+          <div className="dock-pane" hidden={activeTab !== 'overview'}>
             <OverviewPanel />
           </div>
         )}
         {visited.includes('history') && (
-          <div className="dock-pane" hidden={tab !== 'history'}>
+          <div className="dock-pane" hidden={activeTab !== 'history'}>
             <SessionHistoryPanel onOpenSessionInScope={onOpenSessionInScope} />
           </div>
         )}

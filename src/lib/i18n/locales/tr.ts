@@ -589,6 +589,9 @@ export const tr = {
   'settings.appearance.clock12': '12 saat',
   'settings.appearance.timestamps': 'Zaman damgası',
   'settings.appearance.timestampsNote': 'Terminalde mesaj saatlerini göster',
+  'settings.appearance.dockSection': 'Sağ panel',
+  'settings.appearance.dockSectionNote':
+    'Sağ panelde ve kenar rayında görünecek sekmeleri seç. Kapalı sekmeler panelden kaldırılır.',
   'settings.chat.thinkingBlock': 'Düşünme bloğu',
   'settings.chat.thinkingBlockNote': 'Düşünme (reasoning) bloğunu göster',
   'settings.chat.cachePrompts': 'Prompt önbelleği',
@@ -1521,6 +1524,9 @@ export const tr = {
   'dock.tab.overview.short': 'Özet',
   'dock.tab.history.short': 'Geçmiş',
   'dock.tab.acp.short': 'ACP',
+  'dock.allHidden': 'Tüm paneller gizli',
+  'dock.allHiddenHint': 'Ayarlar → Görünüm bölümünden en az bir sekme aç.',
+  'dock.openSettings': 'Ayarları aç',
 
   'artifacts.kicker': 'ÇIKTILAR',
   'artifacts.empty': 'Bu oturumda henüz çıktı yok',

@@ -583,6 +583,9 @@ export const en: Record<TranslationKey, Message> = {
   'settings.appearance.viewSection': 'Appearance',
   'settings.appearance.timestamps': 'Timestamps',
   'settings.appearance.timestampsNote': 'Show message times in the terminal',
+  'settings.appearance.dockSection': 'Right panel',
+  'settings.appearance.dockSectionNote':
+    'Pick the tabs shown in the right panel and the side rail. Hidden tabs are removed from the panel.',
   'settings.chat.thinkingBlock': 'Thinking block',
   'settings.chat.thinkingBlockNote': 'Show the reasoning block',
   'settings.chat.cachePrompts': 'Prompt cache',
@@ -1531,6 +1534,9 @@ export const en: Record<TranslationKey, Message> = {
   'dock.tab.overview.short': 'Summary',
   'dock.tab.history.short': 'History',
   'dock.tab.acp.short': 'ACP',
+  'dock.allHidden': 'All panels are hidden',
+  'dock.allHiddenHint': 'Enable at least one tab in Settings → Appearance.',
+  'dock.openSettings': 'Open settings',
 
   'artifacts.kicker': 'ARTIFACTS',
   'artifacts.empty': 'No artifacts yet',

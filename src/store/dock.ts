@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import type { TranslationKey } from '../lib/i18n';
 
 export type DockTab =
   | 'artifacts'
@@ -42,6 +43,64 @@ export const DOCK_TABS: readonly DockTab[] = [
 export function normalizeDockTab(value: unknown): DockTab {
   if (value === 'git') return 'changes';
   return DOCK_TABS.includes(value as DockTab) ? (value as DockTab) : 'artifacts';
+}
+
+/**
+ * Sekme etiketleri — sekme şeridi, ayarlar (gizle/göster listesi) ve ray
+ * aynı tabloyu kullanır. Sıra `DOCK_TABS` ile aynıdır (görünüm sırası).
+ *
+ * 7+ sekme tam etiketlerle en geniş dock'a (560px) bile sığmıyor. Şeritte
+ * kısa etiket gösterilir; tam ad `title` ve `aria-label` ile korunur.
+ */
+export const DOCK_TAB_META: Record<
+  DockTab,
+  { labelKey: TranslationKey; shortKey: TranslationKey }
+> = {
+  artifacts: { labelKey: 'dock.tab.artifacts', shortKey: 'dock.tab.artifacts.short' },
+  changes: { labelKey: 'dock.tab.changes', shortKey: 'dock.tab.changes.short' },
+  browser: { labelKey: 'dock.tab.browser', shortKey: 'dock.tab.browser.short' },
+  terminal: { labelKey: 'dock.tab.terminal', shortKey: 'dock.tab.terminal.short' },
+  context: { labelKey: 'dock.tab.context', shortKey: 'dock.tab.context.short' },
+  team: { labelKey: 'dock.tab.team', shortKey: 'dock.tab.team.short' },
+  acp: { labelKey: 'dock.tab.acp', shortKey: 'dock.tab.acp.short' },
+  overview: { labelKey: 'dock.tab.overview', shortKey: 'dock.tab.overview.short' },
+  history: { labelKey: 'dock.tab.history', shortKey: 'dock.tab.history.short' },
+};
+
+/**
+ * Ayarlardan kaydedilen "gizli sekmeler" değerini normalize eder.
+ *
+ * Bilinmeyen/eski değerler (ör. `git`) atılır, tekrarlar temizlenir. Sonuç
+ * her zaman `DOCK_TABS` sırasındadır.
+ */
+export function normalizeHiddenDockTabs(value: unknown): DockTab[] {
+  if (!Array.isArray(value)) return [];
+  const wanted = new Set<DockTab>();
+  for (const item of value) {
+    const tab = normalizeDockTab(item);
+    // Bilinmeyen değerler `artifacts`'a düşer — onları gizli sayma.
+    if (DOCK_TABS.includes(item as DockTab)) wanted.add(tab);
+    else if (item === 'git') wanted.add('changes');
+  }
+  return DOCK_TABS.filter((tab) => wanted.has(tab));
+}
+
+/** Gizli olmayan sekmeler (dock şeridi ve ray bu listeyi kullanır). */
+export function visibleDockTabs(hidden: readonly DockTab[]): DockTab[] {
+  return DOCK_TABS.filter((tab) => !hidden.includes(tab));
+}
+
+/**
+ * Aktif sekmeyi görünür bir sekmeye çözer.
+ *
+ * Kullanıcı aktif sekmeyi ayarlardan gizlerse dock boş panel göstermemeli:
+ * ilk görünür sekmeye düşer. Tüm sekmeler gizliyse giriş korunur (dock
+ * "tümü gizli" bilgisini gösterir).
+ */
+export function resolveDockTab(tab: DockTab, hidden: readonly DockTab[]): DockTab {
+  if (!hidden.includes(tab)) return tab;
+  const first = visibleDockTabs(hidden)[0];
+  return first ?? tab;
 }
 
 export const DOCK_MIN_WIDTH = 280;
