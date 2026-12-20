@@ -2,6 +2,43 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.2] — 2026-12-20
+
+Full notes: [`docs/releases/v1.4.2.md`](docs/releases/v1.4.2.md).
+
+### Added
+- External agents over ACP (Agent Client Protocol): a Settings tab for agent
+  definitions (command, args, env, secrets in the OS keychain) and a right-dock
+  ACP pane streaming thoughts, tool calls and plans with a permission queue.
+- Team worktree mode: each writable worker gets its own git worktree and
+  branch under `.macrocode/worktrees`, commits its work, and the lead merges
+  it with an approval-gated merge tool. Abandoned worktrees are found at boot
+  and can be discarded from the Team pane.
+- "General" sidebar group for folderless chats; they take part in search,
+  rename and Tab cycling.
+- Appearance settings: hide right-dock tabs, chat backgrounds (11 patterns or
+  a user image with opacity/blur), and a motion profile (full/subtle/off) with
+  message entrance animations.
+- Provider logos in the settings modal, model dropdown, chat model selector and
+  model picker.
+- Dedicated update screen: one card shows version, date and notes, then a
+  progress ring while installing; boot check, `/update` and About share it.
+
+### Changed
+- Every launch opens a fresh empty session instead of resuming the previous
+  one; old sessions are kept.
+- Tool calls and code blocks are restyled flatter; outputs are syntax
+  highlighted and code copy becomes a hover icon.
+- Toasts animate out with a progress bar and pause on hover/focus; copy buttons
+  confirm with a check icon; the dock tab indicator slides between tabs.
+- Lazy-loaded heavy surfaces, per-session composer drafts, safer external
+  links, improved keyboard/accessibility across pickers, separators and cards.
+
+### Fixed
+- Picking a session is no longer overridden by boot, switching from the Agent
+  Manager view returns to chat, and a scoped session no longer appears twice in
+  the sidebar.
+
 ## [1.4.1] — 2026-12-14
 
 Full notes: [`docs/releases/v1.4.1.md`](docs/releases/v1.4.1.md).
