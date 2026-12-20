@@ -1,0 +1,363 @@
+/* ══════════════════════════════════════════════════════════════════
+   Güncelleme ekranı — uyarı kartı + kurulum/yükleme ekranı
+   ─────────────────────────────────────────────────────────────────
+   Katman sırası: ayarlar modalı (300) < onay kutusu (310) < bu yüzey
+   (320) < toast (400). Kurulum sürerken kapatma kilitlidir: overlay'e
+   tıklamak ve Esc yok sayılır (bkz. components/UpdateNotice.tsx).
+   ══════════════════════════════════════════════════════════════════ */
+
+.update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  animation: modal-fade var(--dur-2) var(--ease-out);
+}
+
+.update-card {
+  width: min(560px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+  overflow: hidden;
+  animation: modal-in var(--dur-3) var(--ease-out);
+}
+
+/* ── Uyarı başlığı ─────────────────────────────────────────────────── */
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, var(--accent-glow), transparent);
+}
+
+.update-banner-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.update-banner-icon.is-err {
+  border-color: color-mix(in srgb, var(--col-err) 40%, transparent);
+  background: color-mix(in srgb, var(--col-err) 12%, transparent);
+  color: var(--col-err);
+}
+
+.update-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.update-title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.update-sub {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Kapatma düğmesi modal başlığındaki `.modal-close` stilini paylaşır. */
+.update-banner .modal-close {
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
+/* ── Gövde: sürüm karşılaştırması + notlar ─────────────────────────── */
+
+.update-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.update-versions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+}
+
+.update-version-old {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+.update-arrow {
+  color: var(--text-faint);
+}
+
+.update-version-new {
+  padding: 1px var(--sp-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.update-date {
+  margin-left: auto;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.update-notes {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+  padding: var(--sp-4);
+  min-height: 0;
+}
+
+.update-notes-title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: var(--sp-3);
+}
+
+.update-notes-text {
+  margin: 0;
+  max-height: 210px;
+  overflow-y: auto;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.update-notes-empty {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.update-warn {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--col-warn) 35%, transparent);
+  background: color-mix(in srgb, var(--col-warn) 10%, transparent);
+  color: var(--col-warn);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.update-error {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--col-err) 40%, transparent);
+  background: color-mix(in srgb, var(--col-err) 10%, transparent);
+  color: var(--col-err);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ── Alt eylem çubuğu ──────────────────────────────────────────────── */
+
+.update-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-4) var(--sp-5);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.update-spacer {
+  flex: 1;
+}
+
+/* ── Yükleme ekranı ───────────────────────────────────────────────── */
+
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-7) var(--sp-5);
+  text-align: center;
+}
+/* Yükleme ekranında eylem düğmesi yok: odak programatik olarak karta verilir.
+   Görsel halka yalnız klavyeden odaklanınca gösterilir (fare tıklamasında değil). */
+.update-progress:focus {
+  outline: none;
+}
+.update-progress:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: var(--r-md);
+}
+
+.update-ring {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+}
+
+.update-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.update-ring-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 6;
+}
+
+.update-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-4) var(--ease-out);
+}
+
+/* Toplam boyut bilinmiyor: kısa yay dönerek belirsiz ilerleme gösterir. */
+.update-ring.is-indeterminate svg {
+  animation: update-ring-spin 1.4s linear infinite;
+}
+.update-ring.is-indeterminate .update-ring-fill {
+  transition: none;
+}
+
+@keyframes update-ring-spin {
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+.update-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-ring-label .icon {
+  color: var(--accent);
+}
+
+.update-progress-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.update-progress-title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-progress-sub {
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-progress-hint {
+  max-width: 42ch;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  line-height: 1.6;
+}
+
+.update-progress-version {
+  margin-top: var(--sp-2);
+  padding: 1px var(--sp-3);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-inset);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Duyarlılık ve hareket ─────────────────────────────────────────── */
+
+@media (max-width: 560px) {
+  .update-overlay {
+    padding: var(--sp-3);
+  }
+  .update-foot {
+    justify-content: stretch;
+  }
+  .update-foot .btn {
+    flex: 1;
+  }
+  .update-spacer {
+    display: none;
+  }
+  .update-date {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-ring.is-indeterminate svg {
+    animation: none;
+  }
+  .update-ring-fill {
+    transition: none;
+  }
+}
+
+html[data-motion='off'] .update-ring.is-indeterminate svg {
+  animation: none;
+}
+html[data-motion='off'] .update-ring-fill {
+  transition: none;
+}

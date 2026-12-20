@@ -1342,6 +1342,24 @@ export const fr: Record<TranslationKey, Message> = {
   'update.copyLink': 'Copier le lien',
   'update.browserDev':
     '! l’installation automatique est indisponible en mode développement navigateur · mettez à jour manuellement depuis la page de release',
+  'update.screen.availableTitle': 'Nouvelle version disponible',
+  'update.screen.availableSub': 'MacroCode v{version} est publiée · tu utilises v{current}',
+  'update.screen.releaseDate': 'publiée le {date}',
+  'update.screen.notesTitle': 'Nouveautés de cette version',
+  'update.screen.noNotes': 'Aucune note de version publiée.',
+  'update.screen.ignore': 'Ignorer cette version',
+  'update.screen.installingTitle': 'Installation de la mise à jour',
+  'update.screen.preparing': 'préparation du téléchargement…',
+  'update.screen.bytes': '{downloaded} / {total} téléchargés',
+  'update.screen.restarting': 'Redémarrage',
+  'update.screen.restartHint':
+    'L’application redémarrera d’elle-même à la fin de l’installation. Ne ferme pas cet écran.',
+  'update.screen.errorTitle': 'La mise à jour n’a pas pu être installée',
+  'update.screen.errorSub':
+    'L’installation de v{version} ne s’est pas terminée · tu peux réessayer',
+  'update.screen.retry': 'Réessayer',
+  'update.screen.unsupported':
+    'Cette installation ({kind}) ne peut pas se mettre à jour automatiquement · installe le paquet manuellement depuis la page de release.',
   'session.defaultName': 'nouvelle session',
 
   /* ── Intégration Git ── */

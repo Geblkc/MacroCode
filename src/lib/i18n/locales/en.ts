@@ -1308,6 +1308,23 @@ export const en: Record<TranslationKey, Message> = {
   'update.copyLink': 'Copy link',
   'update.browserDev':
     '! automatic install is unavailable in browser dev mode · update manually from the release page',
+  'update.screen.availableTitle': 'New version ready',
+  'update.screen.availableSub': 'MacroCode v{version} has been released · you are on v{current}',
+  'update.screen.releaseDate': 'released {date}',
+  'update.screen.notesTitle': "What's new",
+  'update.screen.noNotes': 'No release notes published.',
+  'update.screen.ignore': 'Ignore this version',
+  'update.screen.installingTitle': 'Installing update',
+  'update.screen.preparing': 'preparing download…',
+  'update.screen.bytes': '{downloaded} / {total} downloaded',
+  'update.screen.restarting': 'Restarting',
+  'update.screen.restartHint':
+    'The app will restart by itself once the install finishes. Do not close this screen.',
+  'update.screen.errorTitle': 'Update could not be installed',
+  'update.screen.errorSub': 'v{version} installation did not finish · you can try again',
+  'update.screen.retry': 'Try again',
+  'update.screen.unsupported':
+    'This installation ({kind}) cannot update automatically · install the package manually from the release page.',
   'session.defaultName': 'new session',
 
   /* ── Git integration ── */

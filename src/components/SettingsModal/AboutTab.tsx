@@ -4,9 +4,6 @@ import { APP_NAME, APP_VERSION, LICENSE, PLATFORMS, REPO_URL } from '../../lib/a
 import { ALL_MODELS, PROVIDER_IDS } from '../../lib/providers';
 import {
   checkForUpdate,
-  downloadAndInstallUpdate,
-  downloadPercent,
-  formatBytes,
   openReleasePage,
   releasePageUrl,
   updateSupport,
@@ -14,6 +11,7 @@ import {
   type UpdateSupport,
 } from '../../lib/update';
 import { useSettingsStore } from '../../store/settings';
+import { useUpdateStore } from '../../store/update';
 import { copyText } from '../../lib/clipboard';
 import { Icon } from '../icons';
 import Switch from '../Switch';
@@ -25,8 +23,7 @@ type UpdateStatus =
   | { kind: 'checking' }
   | { kind: 'uptodate' }
   | { kind: 'available'; info: UpdateInfo }
-  | { kind: 'installing'; info: UpdateInfo; percent: number; downloaded: number; total: number }
-  | { kind: 'error'; message: string; phase: 'check' | 'install' };
+  | { kind: 'error'; message: string };
 
 /**
  * Hakkında sekmesi — sürüm, lisans, kaynak bağlantısı, güncelleme.
@@ -43,6 +40,8 @@ export default function AboutTab() {
   const setAutoUpdateCheck = useSettingsStore((s) => s.setAutoUpdateCheck);
   const setLastUpdateCheck = useSettingsStore((s) => s.setLastUpdateCheck);
   const setIgnoredUpdateVersion = useSettingsStore((s) => s.setIgnoredUpdateVersion);
+  /** Kurulum sürerken yeni kontrol başlatılamaz (ekran store tarafından sürülür). */
+  const installing = useUpdateStore((s) => s.phase === 'installing' || s.phase === 'restarting');
 
   useEffect(() => {
     let alive = true;
@@ -62,32 +61,26 @@ export default function AboutTab() {
       setIgnoredUpdateVersion('');
       setStatus(info ? { kind: 'available', info } : { kind: 'uptodate' });
     } catch (e) {
-      setStatus({
-        kind: 'error',
-        phase: 'check',
-        message: e instanceof Error ? e.message : String(e),
-      });
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
   }, [setLastUpdateCheck, setIgnoredUpdateVersion]);
 
-  const install = useCallback((info: UpdateInfo) => {
-    setStatus({ kind: 'installing', info, percent: 0, downloaded: 0, total: 0 });
-    void downloadAndInstallUpdate((p) => {
-      setStatus({
-        kind: 'installing',
-        info,
-        percent: downloadPercent(p),
-        downloaded: p.downloaded,
-        total: p.total,
-      });
-    }).catch((e: unknown) => {
-      setStatus({
-        kind: 'error',
-        phase: 'install',
-        message: e instanceof Error ? e.message : String(e),
-      });
-    });
-  }, []);
+  /**
+   * Kurulumu güncelleme ekranına devreder (`store/update.ts`).
+   *
+   * İndirme + kurulum tek yerde sürülür: sekme içi durum satırı yerine
+   * uygulama kökündeki yükleme ekranı (ilerleme halkası) gösterilir. İki ayrı
+   * kurulum akışı olsaydı aynı anda iki indirme başlatılabilirdi.
+   */
+  const install = useCallback(
+    (info: UpdateInfo) => {
+      setStatus({ kind: 'idle' });
+      const store = useUpdateStore.getState();
+      store.show(info, support);
+      void store.startInstall();
+    },
+    [support],
+  );
 
   const openPage = useCallback(
     async (url?: string) => {
@@ -213,7 +206,7 @@ export default function AboutTab() {
           <button
             className="btn btn-sm"
             onClick={() => void check()}
-            disabled={status.kind === 'checking' || status.kind === 'installing'}
+            disabled={status.kind === 'checking' || installing}
           >
             <Icon name="refresh" size="sm" />
             {status.kind === 'checking' ? t('update.checkingShort') : t('update.checkNow')}
@@ -263,26 +256,8 @@ export default function AboutTab() {
           </div>
         ) : null}
 
-        {status.kind === 'installing' ? (
-          <div className="field-note">
-            {status.percent >= 0
-              ? t('update.downloadProgress', {
-                  percent: status.percent,
-                  downloaded: formatBytes(status.downloaded),
-                  total: formatBytes(status.total),
-                })
-              : t('update.downloadProgressUnknown', {
-                  downloaded: formatBytes(status.downloaded),
-                })}
-          </div>
-        ) : null}
-
         {status.kind === 'error' ? (
-          <div className="field-note">
-            {status.phase === 'install'
-              ? t('update.installFailed', { message: status.message })
-              : t('update.checkFailed', { message: status.message })}
-          </div>
+          <div className="field-note">{t('update.checkFailed', { message: status.message })}</div>
         ) : null}
       </div>
     </div>

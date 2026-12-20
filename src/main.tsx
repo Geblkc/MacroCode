@@ -25,6 +25,7 @@ import './styles/context.css';
 import './styles/stats.css';
 import './styles/session-history.css';
 import './styles/toast.css';
+import './styles/update-screen.css';
 import './styles/utilities.css';
 import './styles/appearance.css';
 

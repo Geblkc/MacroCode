@@ -33,6 +33,7 @@ const STYLE_FILES = [
   'stats.css',
   'toast.css',
   'turn.css',
+  'update-screen.css',
   'utilities.css',
 ];
 

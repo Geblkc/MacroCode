@@ -1339,6 +1339,25 @@ export const de: Record<TranslationKey, Message> = {
   'update.copyLink': 'Link kopieren',
   'update.browserDev':
     '! die automatische Installation ist im Browser-Entwicklungsmodus nicht verfügbar · manuell über die Release-Seite aktualisieren',
+  'update.screen.availableTitle': 'Neue Version bereit',
+  'update.screen.availableSub':
+    'MacroCode v{version} wurde veröffentlicht · du verwendest v{current}',
+  'update.screen.releaseDate': 'veröffentlicht am {date}',
+  'update.screen.notesTitle': 'Neu in dieser Version',
+  'update.screen.noNotes': 'Keine Versionshinweise veröffentlicht.',
+  'update.screen.ignore': 'Diese Version ignorieren',
+  'update.screen.installingTitle': 'Update wird installiert',
+  'update.screen.preparing': 'Download wird vorbereitet…',
+  'update.screen.bytes': '{downloaded} / {total} heruntergeladen',
+  'update.screen.restarting': 'Neustart läuft',
+  'update.screen.restartHint':
+    'Die App startet nach der Installation von selbst neu. Schließe diesen Bildschirm nicht.',
+  'update.screen.errorTitle': 'Update konnte nicht installiert werden',
+  'update.screen.errorSub':
+    'Die Installation von v{version} wurde nicht abgeschlossen · du kannst es erneut versuchen',
+  'update.screen.retry': 'Erneut versuchen',
+  'update.screen.unsupported':
+    'Diese Installation ({kind}) kann nicht automatisch aktualisiert werden · installiere das Paket manuell von der Release-Seite.',
   'session.defaultName': 'neue Sitzung',
 
   /* ── Git-Integration ── */

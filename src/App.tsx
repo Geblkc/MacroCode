@@ -15,6 +15,7 @@ const SnapshotsModal = lazy(() => import('./components/SnapshotsModal'));
 const RightDock = lazy(() => import('./components/dock/RightDock'));
 const AgentManager = lazy(() => import('./components/AgentManager'));
 import ToastHost from './components/Toast';
+import UpdateNotice from './components/UpdateNotice';
 import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
 import { getActiveAgentRun, useAgent } from './hooks/useAgent';
@@ -91,8 +92,6 @@ import { APP_VERSION } from './lib/appInfo';
 import {
   checkForUpdate,
   compactNotes,
-  downloadAndInstallUpdate,
-  downloadPercent,
   formatBytes,
   openReleasePage,
   releasePageUrl,
@@ -101,6 +100,7 @@ import {
   updateSupport,
   type UpdateInfo,
 } from './lib/update';
+import { useUpdateStore } from './store/update';
 import { ALL_MODELS, getCapabilitiesForModel, getModel, hasProviderKey } from './lib/providers';
 import { isStale } from './lib/providers/modelsDev';
 import { useT } from './lib/i18n';
@@ -704,63 +704,79 @@ export default function App() {
     [pushExtra, t],
   );
 
-  /** Güncellemeyi indirir + kurar (onay `/update` akışında alınır). */
+  /**
+   * Güncellemeyi indirir + kurar.
+   *
+   * İlerleme ekranı `store/update.ts` tarafından sürülür (uygulama kökündeki
+   * `UpdateNotice` bunu dinler). Terminal extras satırları aynı olaylardan
+   * üretilir — akışın iki yerde ayrı ayrı ilerlememesi için tek kaynak kullanılır.
+   */
   const runUpdateInstall = useCallback(
     async (sessionId: string, info: UpdateInfo) => {
       pushExtra(sessionId, {
         type: 'sys',
         content: t('update.installing', { version: info.version }),
       });
+      const store = useUpdateStore.getState();
+      // Yükleme ekranı hemen açılır; destek bilgisi çoğu zaman store'da hazır
+      // (`/update check` veya açılış kontrolü `show` ile birlikte vermişti).
+      store.show(info, store.support);
+      void updateSupport().then((support) => {
+        // Yalnız bildirim fazındaysa tamamla; kurulum başladıysa dokunma.
+        if (useUpdateStore.getState().phase === 'available') {
+          useUpdateStore.setState({ support });
+        }
+      });
+
       let lastPercent = -10;
       let lastAt = 0;
-      try {
-        await downloadAndInstallUpdate((p) => {
-          if (p.phase === 'finished') {
+      await store.startInstall({
+        onEvent: (e) => {
+          if (e.kind === 'relaunching') {
+            pushExtra(sessionId, { type: 'sys', content: t('update.relaunching') });
+            return;
+          }
+          if (e.kind === 'failed') {
+            pushExtra(sessionId, {
+              type: 'err',
+              content: t('update.installFailed', { message: e.message }),
+            });
+            const url = lastUpdateRef.current?.url;
+            if (url) {
+              pushExtra(sessionId, { type: 'sys', content: t('update.manualHint', { url }) });
+            }
+            return;
+          }
+          if (e.kind === 'finished') {
             pushExtra(sessionId, { type: 'sys', content: t('update.installed') });
             return;
           }
           const now = Date.now();
-          const percent = downloadPercent(p);
-          if (percent < 0) {
+          if (e.percent < 0) {
             if (now - lastAt < 1000) return;
             lastAt = now;
             pushExtra(sessionId, {
               type: 'sys',
               content: t('update.downloadProgressUnknown', {
-                downloaded: formatBytes(p.downloaded),
+                downloaded: formatBytes(e.downloaded),
               }),
             });
             return;
           }
           // Her %10'da bir veya en fazla saniyede bir satır (terminal spam'i yok).
-          if (percent < lastPercent + 10 && now - lastAt < 1000) return;
-          lastPercent = percent;
+          if (e.percent < lastPercent + 10 && now - lastAt < 1000) return;
+          lastPercent = e.percent;
           lastAt = now;
           pushExtra(sessionId, {
             type: 'sys',
             content: t('update.downloadProgress', {
-              percent,
-              downloaded: formatBytes(p.downloaded),
-              total: formatBytes(p.total),
+              percent: e.percent,
+              downloaded: formatBytes(e.downloaded),
+              total: formatBytes(e.total),
             }),
           });
-        });
-        pushExtra(sessionId, { type: 'sys', content: t('update.relaunching') });
-      } catch (e) {
-        pushExtra(sessionId, {
-          type: 'err',
-          content: t('update.installFailed', {
-            message: e instanceof Error ? e.message : String(e),
-          }),
-        });
-        const url = lastUpdateRef.current?.url;
-        if (url) {
-          pushExtra(sessionId, {
-            type: 'sys',
-            content: t('update.manualHint', { url }),
-          });
-        }
-      }
+        },
+      });
     },
     [pushExtra, t],
   );
@@ -967,19 +983,10 @@ export default function App() {
               type: 'sys',
               content: t('update.manualHint', { url: info.url }),
             });
-            return;
           }
-          // Tam otomatik kurulum: kullanıcı onayı ile indir + kur + yeniden başlat.
-          setConfirmReq({
-            title: t('update.installTitle'),
-            message: t('update.installMessage', { version: info.version }),
-            confirmLabel: t('update.installConfirm'),
-            cancelLabel: t('common.cancel'),
-            initialFocus: 'cancel',
-            onConfirm: () => {
-              void runUpdateInstall(sessionId, info);
-            },
-          });
+          // Güncelleme ekranı: sürüm notları + kurulum/seçenekler tek yüzeyde.
+          // Otomatik kurulum desteklenmiyorsa da açılır (elle kurulum yolu).
+          useUpdateStore.getState().show(info, support);
           return;
         }
         if (action === 'install') {
@@ -1872,6 +1879,9 @@ export default function App() {
                   content: t('update.availableShort', { version: info.version }),
                 });
               }
+              // Ekranda uyarı kartı: sürüm notları + kurulum/seçenekler.
+              // (Terminal satırı geçmiş kaydı olarak kalır.)
+              useUpdateStore.getState().show(info, await updateSupport());
             } catch {
               // Ağ hatası boot'u etkilemez.
             }
@@ -2116,6 +2126,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (settingsOpen || statsOpen || snapshotsOpen || confirmReq !== null) return;
+      // Güncelleme ekranı açıkken kısayollar pasif (store üzerinden okunur:
+      // bu efekt modal durumu için yeniden kurulmak zorunda kalmasın).
+      if (useUpdateStore.getState().phase !== 'idle') return;
       // IME bestesi sırasında kısayollar tetiklenmez (Faz 4).
       if (e.isComposing) return;
       // Shift+Tab mod döngüsü: ask → plan → build (Alt ile geriye).
@@ -2494,6 +2507,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      <UpdateNotice />
       <ConfirmDialog
         open={confirmReq !== null}
         title={confirmReq?.title ?? ''}

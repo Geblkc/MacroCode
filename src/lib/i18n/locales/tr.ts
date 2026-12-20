@@ -1305,6 +1305,23 @@ export const tr = {
   'update.copyLink': 'Bağlantıyı kopyala',
   'update.browserDev':
     '! tarayıcı geliştirme modunda otomatik kurulum yok · release sayfasından elle güncelle',
+  'update.screen.availableTitle': 'Yeni sürüm hazır',
+  'update.screen.availableSub': 'MacroCode v{version} yayınlandı · şu an v{current} kullanıyorsun',
+  'update.screen.releaseDate': 'yayın {date}',
+  'update.screen.notesTitle': 'Bu sürümde neler var',
+  'update.screen.noNotes': 'Sürüm notu yayınlanmamış.',
+  'update.screen.ignore': 'Bu sürümü yok say',
+  'update.screen.installingTitle': 'Güncelleme kuruluyor',
+  'update.screen.preparing': 'indirme hazırlanıyor…',
+  'update.screen.bytes': '{downloaded} / {total} indirildi',
+  'update.screen.restarting': 'Yeniden başlatılıyor',
+  'update.screen.restartHint':
+    'Kurulum bitince uygulama kendini yeniden başlatacak. Bu ekranı kapatma.',
+  'update.screen.errorTitle': 'Güncelleme kurulamadı',
+  'update.screen.errorSub': 'v{version} kurulumu tamamlanamadı · yeniden deneyebilirsin',
+  'update.screen.retry': 'Yeniden dene',
+  'update.screen.unsupported':
+    'Bu kurulum ({kind}) otomatik güncellenemiyor · paketi release sayfasından elle kur.',
   'session.defaultName': 'yeni session',
 
   /* ── Git entegrasyonu ── */
