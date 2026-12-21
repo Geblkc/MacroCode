@@ -12,10 +12,9 @@ import type { ExtraLine, Message, Session, TerminalLine, ToolEvent } from '../ty
 import { createTimelineModel } from '../lib/timelineModel';
 import {
   TURN_WINDOW,
-  buildTurns,
-  findDiffPreview,
+  createTurnsModel,
   formatDuration,
-  toolsOf,
+  turnDiffPreview,
   turnDuration,
   windowTurns,
 } from '../lib/turns';
@@ -421,20 +420,21 @@ export default function Terminal({
   const [hitIdx, setHitIdx] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const hits = useMemo(
-    () =>
-      findHits(
-        // Araç çıktısı ve reasoning metni de aranabilir olsun (vurgu yine satır bazlı).
-        view.map((l) => ({
-          key: l.key,
-          text: [l.content, l.reasoning ?? '', l.tool?.output ?? '', l.tool?.args ?? '']
-            .filter(Boolean)
-            .join('\n'),
-        })),
-        query,
-      ),
-    [view, query],
-  );
+  const hits = useMemo(() => {
+    // Boş sorguda eşleşme yok: her delta'da tüm satırlar için yeni arama metni
+    // kurmak (tool çıktıları 12 KB'a kadar) en pahalı türev işiydi → atla.
+    if (!query.trim()) return [];
+    return findHits(
+      // Araç çıktısı ve reasoning metni de aranabilir olsun (vurgu yine satır bazlı).
+      view.map((l) => ({
+        key: l.key,
+        text: [l.content, l.reasoning ?? '', l.tool?.output ?? '', l.tool?.args ?? '']
+          .filter(Boolean)
+          .join('\n'),
+      })),
+      query,
+    );
+  }, [view, query]);
   // Yazarken satırlar azalabilir (streaming/extras) — indeks güvenli tutulur.
   const curHit = hits.length === 0 ? -1 : Math.min(hitIdx, hits.length - 1);
 
@@ -508,7 +508,8 @@ export default function Terminal({
 
   // ── Faz 3 — turn gruplama (saf motor) ──
   // Görünüm satırları konuşma turlarına bölünür; içerik/memo/arama bozulmaz.
-  const turns = useMemo(() => buildTurns(view), [view]);
+  const turnsModel = useRef(createTurnsModel<ViewLine>()).current;
+  const turns = useMemo(() => turnsModel.build(view), [view, turnsModel]);
 
   /**
    * Faz 6 — uzun konuşmalarda pencereleme. Son `TURN_WINDOW` turu çizilir;
@@ -593,9 +594,8 @@ export default function Terminal({
     const map = new Map<string, { diff: DiffPreview | null }>();
     for (const turn of turns) {
       if (turn.role !== 'assistant') continue;
-      const tools = toolsOf(turn);
-      if (tools.length === 0) continue;
-      const diff = findDiffPreview(tools);
+      // Faz 7 (P0-C): tur nesnesi değişmedikçe tarama yok (WeakMap önbelleği).
+      const diff = turnDiffPreview(turn);
       if (diff) map.set(turn.key, { diff });
     }
     return map;

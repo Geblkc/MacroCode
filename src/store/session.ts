@@ -16,6 +16,8 @@ import {
   scopeOfSession,
 } from '../lib/workspaceScope';
 import { useWorkspaceStore } from './workspace';
+import { clearComposerDraft } from '../lib/composerDrafts';
+import { dropSessionInsights } from '../lib/sessionInsightsCache';
 
 export function createId(): string {
   return secureRandomId();
@@ -361,6 +363,10 @@ export const useSessionStore = create<SessionStore>()(
         });
         // Kalıcı silinen oturum hiçbir kapsamda hatırlanmamalı.
         useWorkspaceStore.getState().forgetSession(id);
+        // Yarım kalmış composer taslağı da düşsün (bellek birikimi önlemi).
+        clearComposerDraft(id);
+        // Türev önbelleği de düşsün (silinen oturumun insights'ı bellekte kalmasın).
+        dropSessionInsights(id);
       },
 
       renameSession: (id, name) => {
@@ -536,6 +542,8 @@ export const useSessionStore = create<SessionStore>()(
 
       restoreMessageSnapshot: (sessionId, messageId, snapshot) =>
         set((s) => ({
+          // Geri alma içerik + toolCalls değiştirir → türevleri tazele.
+          usageRevision: s.usageRevision + 1,
           sessions: s.sessions.map((sess) => {
             if (sess.id !== sessionId) return sess;
             const idx = sess.messages.findIndex((m) => m.id === messageId);

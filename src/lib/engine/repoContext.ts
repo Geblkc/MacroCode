@@ -196,8 +196,31 @@ export function composeProjectBlock(ctx: {
 interface CacheEntry {
   sig: string;
   value: RepoContext;
+  /** Önbelleğin son doğrulandığı an (stale-while-revalidate yaşı). */
+  checkedAt: number;
 }
+
+/**
+ * Faz 7 (P0-A) — önbellek **taze önce, sonra doğrula** (stale-while-revalidate).
+ *
+ * Önceden her turda `list_tree` IPC'si beklenir, imza karşılaştırılır ve ancak
+ * sonra önbellekten dönülürdü → istek öncesi seri bir gidiş-dönüş. Artık yaşı
+ * `REPO_CONTEXT_STALE_MS` altındaki kayıt **hemen** döner; tazeleme arka planda
+ * tek seferde (uçuşta bir tane) koşar. Bayat kayıt yoksa eski davranış: bekle.
+ */
 const cache = new Map<string, CacheEntry>();
+/** Aynı anahtar için eşzamanlı tazeleme olmasın. */
+const inflight = new Map<string, Promise<RepoContext>>();
+
+/** Bu yaşın altındaki önbellek beklemeden döner (arka planda tazelenir). */
+export const REPO_CONTEXT_STALE_MS = 30_000;
+
+function cacheKey(root: string, maxChars: number): string {
+  // Harita bütçesi (modele göre ölçeklenir) farklı bir metin üretir → anahtarın
+  // parçası. Önceden yalnız kök anahtardı: model değişince eski modelin
+  // kırpılmış haritası dönüyordu.
+  return `${root}\u0000${maxChars}`;
+}
 
 function signature(entries: TreeEntry[]): string {
   // Dosya listesi + boyut + mtime imzası: düzenlenen dosya ilk/son sırada
@@ -237,6 +260,53 @@ export async function buildRepoContext(
   // bu bir hata değil, sessizce boş geçilir (agent zaten Tauri gerektirir).
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   if (!isTauri) return empty;
+
+  // Harita boyutu: modelin context penceresine göre ölçekli.
+  // (Not: `window` global'ı gölgelenmesin diye `ctxWindow` adı kullanıldı.)
+  const ctxWindow = opts.model ? windowFor(opts.model, opts.customModels ?? []) : 200_000;
+  const maxChars = opts.maxChars ?? Math.min(8000, Math.floor(ctxWindow * 0.02));
+  const key = cacheKey(root, maxChars);
+
+  // Faz 7 (P0-A): taze kayıt varsa IPC'yi hiç beklemeden dön. Bayat kayıtta
+  // eskisini hemen ver, tazelemeyi arka planda (uçuşta tek) başlat. Kayıt
+  // yoksa eski davranış: bekle.
+  const cached = cache.get(key);
+  if (cached) {
+    if (Date.now() - cached.checkedAt < REPO_CONTEXT_STALE_MS) return cached.value;
+    // Arka plan tazelemesi: hata akışı bozmasın (eski değer zaten döndü).
+    void refreshRepoContext(key, root, maxChars).catch(() => undefined);
+    return cached.value;
+  }
+  return refreshRepoContext(key, root, maxChars);
+}
+
+/**
+ * Önbelleği doğrulayıp gerekirse yeniden kurar. Aynı anahtar için eşzamanlı
+ * çağrılar tek uçuşa düşer (sunucu gecikmesinde üst üste `list_tree` atılmaz).
+ */
+function refreshRepoContext(key: string, root: string, maxChars: number): Promise<RepoContext> {
+  const running = inflight.get(key);
+  if (running) return running;
+  const p = computeRepoContext(key, root, maxChars).finally(() => {
+    if (inflight.get(key) === p) inflight.delete(key);
+  });
+  inflight.set(key, p);
+  return p;
+}
+
+async function computeRepoContext(
+  key: string,
+  root: string,
+  maxChars: number,
+): Promise<RepoContext> {
+  const empty: RepoContext = {
+    root,
+    text: '',
+    fileCount: 0,
+    keyFiles: [],
+    memory: '',
+    error: null,
+  };
   let tree: TreeEntry[] = [];
   try {
     tree = await listTree(root, 400);
@@ -246,15 +316,12 @@ export async function buildRepoContext(
   }
   const paths = tree.map((e) => e.path);
   const sig = signature(tree);
-  const cached = cache.get(root);
+  const cached = cache.get(key);
   if (cached && cached.sig === sig) {
+    // İçerik aynı: yalnız doğrulama zamanı tazelenir (yeniden kurulum yok).
+    cached.checkedAt = Date.now();
     return cached.value;
   }
-
-  // Harita boyutu: modelin context penceresine göre ölçekli.
-  // (Not: `window` global'ı gölgelenmesin diye `ctxWindow` adı kullanıldı.)
-  const ctxWindow = opts.model ? windowFor(opts.model, opts.customModels ?? []) : 200_000;
-  const maxChars = opts.maxChars ?? Math.min(8000, Math.floor(ctxWindow * 0.02));
 
   // Faz C — dosya başı özetleri: haritadaki dosyaların **ne içerdiğini** tek
   // satırda gösterir. Model yanlış dosyayı okumadan önce konumlanır.
@@ -318,13 +385,14 @@ export async function buildRepoContext(
     heads: budget.heads.size,
     error: null,
   };
-  cache.set(root, { sig, value });
+  cache.set(key, { sig, value, checkedAt: Date.now() });
   return value;
 }
 
 /** Önbelleği temizle (workspace değişti / test). */
 export function clearRepoContextCache(): void {
   cache.clear();
+  inflight.clear();
 }
 
 /** Kalıcı hafızaya not ekle (Rust `memory_append`). */

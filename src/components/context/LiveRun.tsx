@@ -10,10 +10,12 @@ import ToolFeed from './ToolFeed';
 interface Props {
   insights: SessionInsights;
   activity: AgentActivity | null;
+  /** Panel görünür mü; `false` iken canlı sayaç tick atmaz. */
+  active?: boolean;
 }
 
 /** Bağlam panelinin canlı bölümü: şu an, tick şeridi, feed ve tur özeti. */
-export default function LiveRun({ insights, activity }: Props) {
+export default function LiveRun({ insights, activity, active }: Props) {
   const t = useT();
   const current = insights.currentTurn;
 
@@ -35,7 +37,7 @@ export default function LiveRun({ insights, activity }: Props) {
 
   return (
     <section className="ctx-live" aria-label={t('context.live.title')}>
-      {activity ? <LiveNow activity={activity} /> : null}
+      {activity ? <LiveNow activity={activity} active={active} /> : null}
 
       {events.length > 0 ? (
         <div className="ctx-ribbon-row">

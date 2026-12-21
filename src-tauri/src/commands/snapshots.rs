@@ -29,6 +29,17 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
 const MAX_DEPTH: usize = 64;
+/// Workspace başına tutulan azami snapshot sayısı. Sınır olmadan her
+/// `create_snapshot` + her `restore_snapshot` (otomatik güvenlik kopyası)
+/// diskte 50 MB'a kadar yeni bir kopya bırakıyordu.
+const MAX_SNAPSHOTS: usize = 20;
+/// `before-restore-*` güvenlik kopyaları için daha sıkı sınır: bunlar normal
+/// snapshot'ları itip disk bütçesini yemesin.
+const MAX_SAFETY_SNAPSHOTS: usize = 3;
+
+fn is_safety_snapshot(s: &SnapshotInfo) -> bool {
+    s.label.starts_with("before-restore-")
+}
 
 /// Aynı anda birden fazla create/restore/delete çalışmasın (manifest yarışı).
 static OP_LOCK: Mutex<()> = Mutex::new(());
@@ -318,8 +329,59 @@ fn build_snapshot(
     result?;
 
     manifest.push(info.clone());
+    prune_snapshots(snap_dir, base, manifest);
     let _ = root; // root yalnızca jail çağrılarında kullanılıyor (collect içinde base)
     Ok(info)
+}
+
+/// Snapshot sayısını sınırlar: en eski kayıtları manifest'ten ve diskten düşürür.
+///
+/// İki ayrı bütçe: normal snapshot'lar `MAX_SNAPSHOTS`, `before-restore-*`
+/// güvenlik kopyaları `MAX_SAFETY_SNAPSHOTS`. Yeni eklenen (en yeni
+/// `created_at`) kayıt hiçbir zaman silinmez — sayı sınırı aşılsa bile.
+fn prune_snapshots(snap_dir: &Path, base: &Path, manifest: &mut Vec<SnapshotInfo>) {
+    let mut removed = 0usize;
+    for (limit, safety) in [(MAX_SNAPSHOTS, false), (MAX_SAFETY_SNAPSHOTS, true)] {
+        loop {
+            // Bu kategoriden en eski kayıt (en küçük created_at).
+            let oldest = manifest
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| is_safety_snapshot(s) == safety)
+                .min_by_key(|(_, s)| s.created_at)
+                .map(|(i, s)| (i, s.created_at));
+            let Some((idx, _)) = oldest else { break };
+            let count = manifest
+                .iter()
+                .filter(|s| is_safety_snapshot(s) == safety)
+                .count();
+            if count <= limit {
+                break;
+            }
+            // `min_by_key` ilk en küçük indeksi döner; yeni eklenen kayıt
+            // manifest'in SONUNDADIR, eşit zaman damgasında bile korunur.
+            let entry = manifest.remove(idx);
+            drop_entry_dir(snap_dir, base, &entry.id);
+            removed += 1;
+            if removed > system_guard_limit() {
+                break;
+            }
+        }
+    }
+}
+
+/// Silme döngüsüne karşı üst sınır (manifest bozulsa bile sonsuz dönmesin).
+fn system_guard_limit() -> usize {
+    MAX_SNAPSHOTS + MAX_SAFETY_SNAPSHOTS
+}
+
+/// Snapshot klasörünü jail içinde güvenle siler (symlink takip etmez).
+fn drop_entry_dir(snap_dir: &Path, base: &Path, id: &str) {
+    let dir = snap_dir.join(id);
+    let canon = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+    if canon.starts_with(base) {
+        let _ = fs::remove_dir_all(&canon);
+    }
 }
 
 /// B1 — geri yükleme yazımı: tek kaynak `fs::atomic_write_exclusive`
@@ -651,5 +713,67 @@ mod tests {
 
         let _ = fs::remove_dir_all(&kok);
         let _ = fs::remove_dir_all(&dis);
+    }
+
+    /// Snapshot sayısı sınırı: `MAX_SNAPSHOTS` üstü en eski kayıtlar düşer,
+    /// yeni eklenen korunur ve diskteki klasörleri de temizlenir.
+    #[tokio::test]
+    async fn snapshot_sayisi_siniri_asilinca_en_eskiler_silinir() {
+        let root = tmp_root("prune");
+        fs::write(root.join("a.ts"), "A").unwrap();
+        let root_s = root.to_str().unwrap().to_string();
+
+        // MAX_SNAPSHOTS + 2 tane üret (bütçeyi aş).
+        let total = MAX_SNAPSHOTS + 2;
+        for i in 0..total {
+            create_snapshot(root_s.clone(), Some(format!("s{i}")))
+                .await
+                .unwrap();
+        }
+        let list = list_snapshots(root_s.clone()).await.unwrap();
+        assert_eq!(list.len(), MAX_SNAPSHOTS, "sınır uygulanmadı");
+        // En yeni kayıt hayatta olmalı (manifest sonuna eklenir).
+        assert!(list.iter().any(|s| s.label == format!("s{}", total - 1)));
+        // En eski kayıt gitmiş olmalı.
+        assert!(!list.iter().any(|s| s.label == "s0"));
+
+        // Diskteki klasör sayısı da manifest ile uyuşmalı (yetim kopya yok).
+        let snap_dir = root.join(".macrocode").join(SNAPSHOTS_SUBDIR);
+        let dirs = fs::read_dir(&snap_dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+            .count();
+        assert_eq!(dirs, MAX_SNAPSHOTS, "diskte yetim snapshot klasörü kaldı");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// `before-restore-*` güvenlik kopyaları ayrı ve daha sıkı bütçeye tabidir.
+    #[tokio::test]
+    async fn guvenlik_kopyalari_ayri_butcede_sinirlanir() {
+        let root = tmp_root("prune-safety");
+        fs::write(root.join("a.ts"), "A").unwrap();
+        let root_s = root.to_str().unwrap().to_string();
+
+        let first = create_snapshot(root_s.clone(), Some("ilk".into()))
+            .await
+            .unwrap();
+        // MAX_SAFETY_SNAPSHOTS + 1 kez restore → her biri güvenlik kopyası üretir.
+        for _ in 0..=MAX_SAFETY_SNAPSHOTS {
+            restore_snapshot(root_s.clone(), first.id.clone())
+                .await
+                .unwrap();
+        }
+        let list = list_snapshots(root_s.clone()).await.unwrap();
+        let safety = list
+            .iter()
+            .filter(|s| s.label.starts_with("before-restore-"))
+            .count();
+        assert_eq!(safety, MAX_SAFETY_SNAPSHOTS, "güvenlik kopyası bütçesi");
+        // Asıl snapshot silinmedi.
+        assert!(list.iter().any(|s| s.id == first.id));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -80,6 +80,7 @@ import { copyText } from './lib/clipboard';
 import {
   createSessionPersister,
   loadSessionsFromDb,
+  sweepRetentionOnce,
   readAuditLog,
   saveSessionsToDb,
   sqlError,
@@ -106,6 +107,7 @@ import { isStale } from './lib/providers/modelsDev';
 import { useT } from './lib/i18n';
 import { resolveLocale, setLocale } from './lib/i18n/core';
 import { applyAppearance } from './lib/appearance';
+import { markBootReady } from './lib/splash';
 
 function downloadFile(text: string, filename: string, mime: string): void {
   const blob = new Blob([text], { type: mime });
@@ -1706,9 +1708,29 @@ export default function App() {
           // API listesi kritik değil — mevcut katalog kullanılır.
         }
       })();
+      // Retansiyon: usage_events/audit_log tabloları hiç budanmıyordu.
+      // Boot'ta bir kez, arka planda; açılışı bloklamaz (hata yutar).
+      void sweepRetentionOnce();
       // Kalicilik onceligi: SQLite > localStorage (zustand persist).
+      //
+      // Kullanıcı boot sırasında henüz bir oturuma geçmediyse DB anlık
+      // görüntüsünü uygulamak boot'un kendi yazmasıdır; bu aktif oturum
+      // değişimi "kullanıcı seçti" sanılmamalı. Aksi halde DB aktif oturumu
+      // localStorage'daki aktif kimlikten farklı olduğunda (ör. önceki
+      // açılışta localStorage yazması gecikmişse) aşağıdaki taze açılış
+      // oturumu atlanır ve uygulama her açılışta eski oturumu açar
+      // ("oturum değişmiyor").
+      let bootStillOwnsSelection = bootOwnsSelection(
+        bootActiveId,
+        useSessionStore.getState().activeSessionId,
+      );
       try {
         const fromDb = await loadSessionsFromDb();
+        // DB okuması beklenirken kullanıcı başka oturuma geçmiş olabilir.
+        bootStillOwnsSelection = bootOwnsSelection(
+          bootActiveId,
+          useSessionStore.getState().activeSessionId,
+        );
         if (fromDb && fromDb.sessions.length > 0) {
           // O7 düzeltmesi: SQLite > localStorage önceliği yalnızca DB "taze"
           // iken geçerli; localStorage'daki son debounced yazma DB
@@ -1749,8 +1771,10 @@ export default function App() {
       //
       // Ancak kullanıcı boot sırasında bir oturuma geçtiyse o seçim korunur:
       // aksi halde tıklanan oturum bir an görünüp taze boş sohbetle ezilirdi.
+      // Karar DB anlık görüntüsünden ÖNCE alınan sahiplikle verilir; DB'nin
+      // kendi yazdığı aktif oturum kullanıcı seçimi sayılmaz.
       try {
-        if (bootOwnsSelection(bootActiveId, useSessionStore.getState().activeSessionId)) {
+        if (bootStillOwnsSelection) {
           useSessionStore.getState().createBootSession();
         }
       } catch {
@@ -1931,6 +1955,11 @@ export default function App() {
     })();
   }, [pushExtra, reportRetry, restorePendingRuns, t]);
 
+  // Boot bitince splash'e haber ver: en az 3.5 sn dolduysa fade-out başlar.
+  useEffect(() => {
+    if (booted) markBootReady();
+  }, [booted]);
+
   // Yazı boyutu ayarı -> CSS değişkeni (SettingsModal'dan canlı uygulanır).
   useEffect(() => {
     document.documentElement.style.setProperty('--font-size', `${fontSize}px`);
@@ -1978,9 +2007,14 @@ export default function App() {
 
   // SQLite yansitma (gecikmeli; streaming'de her token'da yazmaz).
   useEffect(() => {
-    const persister = createSessionPersister((sessions, activeId) => {
-      void saveSessionsToDb(sessions, activeId);
-    });
+    const persister = createSessionPersister(
+      (sessions, activeId, options) => {
+        // Kısmi yazma: yalnız kirlenen oturumlar (`options` verilmişse).
+        void saveSessionsToDb(sessions, activeId, undefined, options);
+      },
+      800,
+      { partial: true },
+    );
     const unsub = useSessionStore.subscribe((s) => {
       persister.schedule(s.sessions, s.activeSessionId);
     });
@@ -2236,6 +2270,28 @@ export default function App() {
   // değişmesin (aksi halde memo anlamsız kalır).
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const openStats = useCallback(() => setStatsOpen(true), []);
+  /**
+   * Faz 7 (P0-E) — Titlebar/Rail'e giden satır içi closure'lar sabitlendi.
+   *
+   * `onOpenSnapshots={() => setSnapshotsOpen(true)}` gibi ifadeler her render'da
+   * yeni kimlik üretiyordu; `memo`'lu bileşenlerde memo'yu anlamsız kılıyor ve
+   * streaming sırasında (saniyede ~25 render) gereksiz commit'ler doğuruyordu.
+   */
+  const openSnapshots = useCallback(() => setSnapshotsOpen(true), []);
+  const openContextTab = useCallback(() => useDockStore.getState().openAt('context'), []);
+  const openTeamTab = useCallback(() => useDockStore.getState().openAt('team'), []);
+  const newSession = useCallback(() => useSessionStore.getState().createSession(), []);
+  /**
+   * `/root` komutu: kimlik TÜM bileşen ömrü boyunca sabit kalır.
+   *
+   * `runRootCommand` `t`/`pushExtra` bağımlılıklarıyla yeniden üretilebiliyor;
+   * onu doğrudan props'a koymak `Titlebar`/`Welcome` gibi memo'lu bileşenlerde
+   * her dil/overtime değişiminde kimliği değiştirirdi. Ref üzerinden çağıran
+   * sabit bir sarmalayıcı hem bunu hem de satır içi closure'ı ortadan kaldırır.
+   */
+  const rootCommandRef = useRef(runRootCommand);
+  rootCommandRef.current = runRootCommand;
+  const titlebarRootCommand = useCallback((arg: string) => void rootCommandRef.current(arg), []);
   const openHistory = useCallback(() => useDockStore.getState().toggleAt('history'), []);
   /**
    * Oturum seçimi (Sidebar / Oturum geçmişi) → Agent Manager ekranından
@@ -2365,15 +2421,15 @@ export default function App() {
     <div className="app">
       <Titlebar
         sessionName={session?.name ?? 'macrocode'}
-        onOpenSnapshots={() => setSnapshotsOpen(true)}
-        onRootCommand={(arg) => void runRootCommand(arg)}
+        onOpenSnapshots={openSnapshots}
+        onRootCommand={titlebarRootCommand}
         // Sağ üstteki düğme Bağlam panelini açar (yeşil dişli artık rayda).
-        onOpenContext={() => useDockStore.getState().openAt('context')}
-        onNewSession={() => useSessionStore.getState().createSession()}
+        onOpenContext={openContextTab}
+        onNewSession={newSession}
       />
       <div className="shell">
         <Rail
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
           onTasksClick={railTasksClick}
           view={view}
           onViewChange={setView}
@@ -2436,7 +2492,7 @@ export default function App() {
                 onAlwaysAllow={(cmd) => {
                   if (activeId) handleAlwaysAllow(activeId, cmd);
                 }}
-                onRootCommand={(arg) => void runRootCommand(arg)}
+                onRootCommand={titlebarRootCommand}
                 onFocusInput={() => inputFocus.current?.()}
                 searchEnabled={!settingsOpen && !statsOpen && !snapshotsOpen && confirmReq === null}
                 onInspectChanges={turnInspectChanges}
@@ -2465,8 +2521,8 @@ export default function App() {
                     useSessionStore.getState().setAgentMode(activeId, m);
                   }
                 }}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onOpenTeam={() => useDockStore.getState().openAt('team')}
+                onOpenSettings={openSettings}
+                onOpenTeam={openTeamTab}
               />
             </>
           )}
@@ -2476,7 +2532,7 @@ export default function App() {
             <RightDock
               confirm={askConfirm}
               onRestoreSnapshot={turnRestoreSnapshot}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={openSettings}
               onOpenSessionInScope={openSessionInScope}
               // Geçmişten oturum açmak da Agent Manager ekranını kapatır.
               onSessionSelected={showChatView}

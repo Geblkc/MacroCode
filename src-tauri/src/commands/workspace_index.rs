@@ -21,6 +21,10 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 /// Güvenlik valfi: patolojik büyük ağaçlarda belleği sınırsız büyütme.
 const INDEX_MAX_ENTRIES: usize = 100_000;
 const INDEX_MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// Aynı anda bellekte tutulan kök sayısı. Sınırsız sayaçta her açılan
+/// proje bir daha düşmüyordu: her slot 100 bin dosyalık `Vec<TreeEntry>` +
+/// bir `notify` watcher (inotify/fsevents FD'si) tutuyor.
+const INDEX_MAX_SLOTS: usize = 4;
 
 struct IndexSlot {
     root: PathBuf,
@@ -32,6 +36,51 @@ struct IndexSlot {
     build_lock: Mutex<()>,
     /// Watcher'ı canlı tutar; callback yalnızca atomik bayrağı işaretler.
     _watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    /// LRU damgası (monoton sayaç; slot her erişimde güncellenir).
+    last_used: std::sync::atomic::AtomicU64,
+}
+
+static USE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn touch(slot: &IndexSlot) {
+    // Global monoton sayaç → slot'lar arasında karşılaştırılabilir sıra.
+    let seq = USE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    slot.last_used.store(seq, Ordering::Relaxed);
+}
+
+/// `INDEX_MAX_SLOTS`'u aştıysa en eski (en az kullanılan) durumları düşürür.
+///
+/// Saf fonksiyon: `(anahtar, son kullanım damgası)` listesinden silinecek
+/// anahtarları döndürür. `keep_key` asla seçilmez. Böylece LRU kararı
+/// registry olmadan da test edilebilir.
+fn lru_victims(entries: &[(String, u64)], keep_key: &str, limit: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut remaining = entries.len();
+    let mut sorted: Vec<&(String, u64)> = entries.iter().collect();
+    sorted.sort_by_key(|(_, ts)| *ts);
+    for (key, _) in sorted {
+        if remaining <= limit {
+            break;
+        }
+        if key == keep_key {
+            continue;
+        }
+        out.push(key.clone());
+        remaining -= 1;
+    }
+    out
+}
+
+/// Registry `INDEX_MAX_SLOTS`'u aştıysa en eski (en az kullanılan) slotları düşürür.
+/// Düşen slotun `Arc` sayacı sıfıra inince watcher da kapanır (FD serbest).
+fn evict_oldest(reg: &mut HashMap<String, Arc<IndexSlot>>, keep_key: &str) {
+    let entries: Vec<(String, u64)> = reg
+        .iter()
+        .map(|(k, s)| (k.clone(), s.last_used.load(Ordering::Relaxed)))
+        .collect();
+    for key in lru_victims(&entries, keep_key, INDEX_MAX_SLOTS) {
+        reg.remove(&key);
+    }
 }
 
 static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<IndexSlot>>>> = OnceLock::new();
@@ -47,6 +96,7 @@ fn slot_for(root: &str) -> Result<Arc<IndexSlot>, String> {
         .lock()
         .map_err(|_| "workspace indeksi kilidi zehirlendi".to_string())?;
     if let Some(slot) = reg.get(&key) {
+        touch(slot);
         return Ok(slot.clone());
     }
 
@@ -57,9 +107,12 @@ fn slot_for(root: &str) -> Result<Arc<IndexSlot>, String> {
         files: RwLock::new(None),
         build_lock: Mutex::new(()),
         _watcher: Mutex::new(None),
+        last_used: std::sync::atomic::AtomicU64::new(0),
     });
+    touch(&slot);
     attach_watcher(&slot, &canon);
-    reg.insert(key, slot.clone());
+    reg.insert(key.clone(), slot.clone());
+    evict_oldest(&mut reg, &key);
     Ok(slot)
 }
 
@@ -197,9 +250,9 @@ pub(crate) fn build_index(root: &Path) -> Result<Vec<TreeEntry>, String> {
 /// Test/teşhis için indeksi bellekten atar (watcher düşer).
 #[allow(dead_code)]
 pub(crate) fn clear() {
-    if let Ok(mut reg) = registry().lock() {
-        reg.clear();
-    }
+    // Testler paralel koşarken bir panik kilidi zehirleyebilir; toparla.
+    let mut reg = registry().lock().unwrap_or_else(|e| e.into_inner());
+    reg.clear();
 }
 
 /// Bir snapshot'ın ne zaman üretildiğini raporlar (teşhis/test).
@@ -220,6 +273,10 @@ pub(crate) fn is_cached(root: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Registry global olduğundan slot sayısını ölçen testler paralel
+    /// koşarsa birbirinin slot'larını görür → testleri serileştir.
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     fn kok(ad: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!(
@@ -278,5 +335,105 @@ mod tests {
         let second = snapshot(r).unwrap();
         assert_eq!(second.len(), 2);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// LRU kararı saf fonksiyonda test edilir (global registry'den bağımsız;
+    /// testler paralel koşarken başka testler de registry'ye slot ekler).
+    #[test]
+    fn lru_en_eski_kayitlari_secer_ve_korunan_anahtara_dokunmaz() {
+        let entries: Vec<(String, u64)> = vec![
+            ("a".into(), 1),
+            ("b".into(), 2),
+            ("c".into(), 3),
+            ("d".into(), 4),
+        ];
+        // 4 kayıt, limit 2 → en eski iki (a, b) düşer.
+        let mut victims = lru_victims(&entries, "keep", 2);
+        victims.sort();
+        assert_eq!(victims, vec!["a".to_string(), "b".to_string()]);
+
+        // `keep_key` asla seçilmez: a en eski olsa da korunur.
+        let victims = lru_victims(&entries, "a", 2);
+        assert!(!victims.contains(&"a".to_string()));
+        assert_eq!(victims.len(), 2);
+
+        // Sınır zaten aşılmıyorsa kimse düşmez.
+        assert!(lru_victims(&entries, "keep", 4).is_empty());
+        assert!(lru_victims(&entries, "keep", 10).is_empty());
+    }
+
+    #[test]
+    fn lru_victims_tum_anahtarlar_korunuyorsa_bosalir() {
+        let entries: Vec<(String, u64)> = vec![("a".into(), 1), ("b".into(), 2), ("c".into(), 3)];
+        // Tek korunan anahtar + limit 0 → korunan dışındakiler gider.
+        let mut victims = lru_victims(&entries, "b", 0);
+        victims.sort();
+        assert_eq!(victims, vec!["a".to_string(), "c".to_string()]);
+
+        // Tüm anahtarlar korunuyorsa (tek giriş, o da keep) → boş.
+        let only: Vec<(String, u64)> = vec![("a".into(), 1)];
+        assert!(lru_victims(&only, "a", 0).is_empty());
+    }
+
+    /// `evict_oldest` registry'yi `INDEX_MAX_SLOTS` üstüne koymaz (yerel map
+    /// ile test edilir; global registry'ye dokunmaz).
+    #[test]
+    fn evict_oldest_yerel_map_siniri_as_maz() {
+        fn slot(ts: u64) -> Arc<IndexSlot> {
+            Arc::new(IndexSlot {
+                root: PathBuf::new(),
+                dirty: AtomicBool::new(true),
+                watcher_ok: AtomicBool::new(false),
+                files: RwLock::new(None),
+                build_lock: Mutex::new(()),
+                _watcher: Mutex::new(None),
+                last_used: std::sync::atomic::AtomicU64::new(ts),
+            })
+        }
+        let mut map: HashMap<String, Arc<IndexSlot>> = HashMap::new();
+        for i in 0..(INDEX_MAX_SLOTS + 3) as u64 {
+            map.insert(format!("k{i}"), slot(i + 1));
+        }
+        evict_oldest(&mut map, "keep");
+        assert_eq!(map.len(), INDEX_MAX_SLOTS, "sınır uygulanmadı");
+        // En eski üç düşmüş olmalı.
+        assert!(!map.contains_key("k0"));
+        assert!(!map.contains_key("k1"));
+        assert!(!map.contains_key("k2"));
+        assert!(map.contains_key(&format!("k{}", INDEX_MAX_SLOTS + 2)));
+    }
+
+    /// Global registry'ye dokunan test: slot sayısı sınırı + erişimin LRU
+    /// sırasını tazelemesi. Testler paralel koştuğu için `TEST_LOCK` ile
+    /// serileştirilir ve başlangıçta registry temizlenir.
+    #[test]
+    fn erisim_lru_sirasini_tazeler() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear();
+        let a = kok("lru-touch-a");
+        let b = kok("lru-touch-b");
+        std::fs::write(a.join("a.ts"), "x").unwrap();
+        std::fs::write(b.join("b.ts"), "y").unwrap();
+        let key_a = canonical_root(a.to_str().unwrap())
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let key_b = canonical_root(b.to_str().unwrap())
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let _ = snapshot(a.to_str().unwrap()).unwrap();
+        let _ = snapshot(b.to_str().unwrap()).unwrap();
+        // a'ya tekrar eriş → a'nın damgası b'den yeni olur.
+        let _ = snapshot(a.to_str().unwrap()).unwrap();
+        {
+            let reg = registry().lock().unwrap();
+            let ts_a = reg[&key_a].last_used.load(Ordering::Relaxed);
+            let ts_b = reg[&key_b].last_used.load(Ordering::Relaxed);
+            assert!(ts_a > ts_b, "erişim LRU sırasını tazelemeli");
+        }
+        clear();
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
     }
 }

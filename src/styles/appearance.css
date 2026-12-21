@@ -447,6 +447,16 @@ html[data-motion='off'] .welcome-logo-stroke {
   stroke-dashoffset: 0 !important;
 }
 
+/* ── Pencere arka planda (visibilitychange) ──
+   Sonsuz ortam animasyonları (aurora, waves, neon, rain) gizli sekmede
+   duraklatılır; geri gelince kaldığı yerden devam eder. `data-doc-hidden`
+   niteliği `main.tsx` tarafından senkron olarak yönetilir. */
+html[data-doc-hidden] .chat-bg,
+html[data-doc-hidden] .chat-bg::before,
+html[data-doc-hidden] .chat-bg::after {
+  animation-play-state: paused !important;
+}
+
 /* ── Mesaj giriş varyantları ──
    `rise` varsayılandır (message.css `msg-rise`); burada yalnız diğer
    varyantlar ve `none` ezilir. */

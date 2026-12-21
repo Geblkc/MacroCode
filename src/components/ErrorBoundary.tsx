@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { copyText } from '../lib/clipboard';
 import { t } from '../lib/i18n';
+import { markBootReady } from '../lib/splash';
 import { Icon } from './icons';
 
 interface Props {
@@ -30,6 +31,8 @@ export default class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo): void {
     // Geliştirici konsolunda tam bağlam kalsın; kullanıcıya stack gösterilmez.
     console.error('[MacroCode] render hatası:', error, info.componentStack);
+    // Hata ekranı splash'in arkasında kalmasın: süre dolunca splash kalksın.
+    markBootReady();
     this.setState({ info });
   }
 

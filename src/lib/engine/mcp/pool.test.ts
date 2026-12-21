@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   closeMcpPool,
   configureMcp,
+  mcpBudgetSnapshot,
   mcpToolBudget,
   mcpToolsForAgent,
   peekMcpToolTokens,
+  pruneMcpPool,
   runMcpTool,
 } from './pool';
 import type { McpTransport } from './client';
@@ -182,6 +184,95 @@ describe('Faz A — MCP tool şeması token bütçesi', () => {
     const report = await mcpToolBudget();
     expect(report.toolCount).toBe(1);
     expect(report.servers[0].toolCount).toBe(1);
+    await closeMcpPool();
+  });
+
+  it('Faz 7 (P0-A): mcpBudgetSnapshot havuzu okur, IPC atmaz', async () => {
+    let spawned = 0;
+    const make = (): McpTransport => {
+      spawned += 1;
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      transportFactory: make,
+    });
+    // Havuz boşken rapor boş.
+    expect(mcpBudgetSnapshot()).toMatchObject({ total: 0, toolCount: 0, servers: [] });
+    await mcpToolsForAgent();
+    expect(spawned).toBe(1);
+    const report = mcpBudgetSnapshot();
+    expect(report.toolCount).toBe(1);
+    expect(report.total).toBeGreaterThan(0);
+    expect(report.servers[0]).toMatchObject({ id: 'mcp_s', name: 's', toolCount: 1 });
+    // Ölçüm yeni bağlantı açmaz.
+    expect(spawned).toBe(1);
+    // Agent'ın aldığı set ile aynı ölçüm (mcpToolBudget ile eşdeğer).
+    const awaited = await mcpToolBudget();
+    expect(report.total).toBe(awaited.total);
+    expect(report.toolCount).toBe(awaited.toolCount);
+    await closeMcpPool();
+  });
+
+  it('pruneMcpPool: artık etkin olmayan sunucunun bağlantısını kapatır', async () => {
+    let closed = 0;
+    const make = (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed += 1;
+        },
+      };
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_a', name: 'a' }), server({ id: 'mcp_b', name: 'b' })],
+      secrets: {},
+      transportFactory: make,
+    });
+    // İkisini de havuza bağla.
+    const tools = await mcpToolsForAgent();
+    expect(tools.length).toBe(2);
+    expect(closed).toBe(0);
+    // Yalnız `mcp_a` etkin → `mcp_b` kapatılmalı, a havuzda kalmalı.
+    await pruneMcpPool(['mcp_a']);
+    expect(closed).toBe(1);
+    expect(peekMcpToolTokens()).toBeGreaterThan(0);
+    await closeMcpPool();
+    expect(closed).toBe(2);
+  });
+
+  it('mcpToolsForAgent: listeden çıkarılan sunucuyu kapatır', async () => {
+    let closed = 0;
+    const make = (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed += 1;
+        },
+      };
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_a', name: 'a' }), server({ id: 'mcp_b', name: 'b' })],
+      secrets: {},
+      transportFactory: make,
+    });
+    await mcpToolsForAgent();
+    expect(closed).toBe(0);
+    // b devre dışı bırakıldı → sonraki çağrı havuzdan düşürür.
+    configureMcp({
+      servers: [
+        server({ id: 'mcp_a', name: 'a' }),
+        server({ id: 'mcp_b', name: 'b', enabled: false }),
+      ],
+      secrets: {},
+      transportFactory: make,
+    });
+    const tools = await mcpToolsForAgent();
+    expect(tools.length).toBe(1);
+    expect(closed).toBe(1);
     await closeMcpPool();
   });
 });

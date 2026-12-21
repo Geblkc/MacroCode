@@ -5,6 +5,7 @@ import { filterCommands, type CommandSpec } from '../lib/commands';
 import { isEffortCommand } from '../lib/providers/effort';
 import { Icon } from './icons';
 import AgentPresence from './AgentPresence';
+import { loadComposerDraft, saveComposerDraft } from '../lib/composerDrafts';
 import { useActiveAgentActivity } from '../hooks/useAgentActivity';
 import { agentActivityLabelKey } from '../lib/agentActivity';
 import ModeSelector from './ModeSelector';
@@ -73,19 +74,8 @@ function downscaleImage(file: File): Promise<string> {
   });
 }
 
-/** Oturum bazlı composer taslakları (modül düzeyi: görünüm değişiminde unmount olsa da yaşar). */
-interface ComposerDraft {
-  value: string;
-  pending: string[];
-}
-const composerDrafts = new Map<string, ComposerDraft>();
-function loadComposerDraft(key: string): ComposerDraft {
-  return composerDrafts.get(key) ?? { value: '', pending: [] };
-}
-function saveComposerDraft(key: string, draft: ComposerDraft): void {
-  if (!draft.value && draft.pending.length === 0) composerDrafts.delete(key);
-  else composerDrafts.set(key, draft);
-}
+// Oturum bazlı taslaklar `lib/composerDrafts.ts`'e taşındı: oturum kalıcı
+// silindiğinde (`purgeSession`) kaydın da düşmesi gerekiyor.
 
 export default function InputBar({
   sessionId,

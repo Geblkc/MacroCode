@@ -63,6 +63,17 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_DIAG_WAIT_MS: u64 = 5_000;
 const MAX_DIAG_WAIT_MS: u64 = 30_000;
 const MAX_CLIENTS: usize = 16;
+/// Boşta sunucu süpürme eşiği: bu süre istek almamış istemci kapatılır
+/// (tsserver / rust-analyzer yüzlerce MB tutar; kullanıcı bir kez tetikleyip
+/// uygulamayı açık bırakınca süreç sonuna kadar RAM'de kalıyordu).
+const IDLE_TIMEOUT_MS: u64 = 10 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 fn err(msg: impl Into<String>) -> String {
     msg.into()
@@ -245,6 +256,8 @@ pub struct LspClient {
     init_lock: AsyncMutex<()>,
     /// uri → (sürüm, içerik karması)
     open_docs: AsyncMutex<HashMap<String, (i64, u64)>>,
+    /// Son istek zamanı (epoch ms). Boşta kalan sunucuları süpürmek için.
+    last_used: AtomicU64,
 }
 
 impl LspClient {
@@ -262,6 +275,7 @@ impl LspClient {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, String> {
+        self.last_used.store(now_ms(), Ordering::Relaxed);
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.shared.pending.lock().await.insert(id, tx);
@@ -841,6 +855,7 @@ async fn spawn_client(root: &Path, spec: &'static ServerSpec) -> Result<Arc<LspC
         initialized: AtomicBool::new(false),
         init_lock: AsyncMutex::new(()),
         open_docs: AsyncMutex::new(HashMap::new()),
+        last_used: AtomicU64::new(now_ms()),
     });
     if let Err(e) = client.ensure_initialized(root).await {
         client.kill().await;
@@ -859,16 +874,40 @@ impl LspState {
         format!("{}::{}", root.to_string_lossy(), spec.id)
     }
 
+    /// Boşta kalan istemcileri kapatır (son istek `IDLE_TIMEOUT_MS`'ten eski).
+    /// `skip_key` mevcut isteğin anahtarıdır — kullanılmakta olanı asla seçmez.
+    async fn sweep_idle(&self, skip_key: &str) {
+        let now = now_ms();
+        let stale: Vec<Arc<LspClient>> = {
+            let mut map = self.clients.lock().unwrap();
+            let keys: Vec<String> = map
+                .iter()
+                .filter(|(k, c)| {
+                    k.as_str() != skip_key
+                        && now.saturating_sub(c.last_used.load(Ordering::Relaxed)) > IDLE_TIMEOUT_MS
+                })
+                .map(|(k, _)| k.clone())
+                .collect();
+            keys.iter().filter_map(|k| map.remove(k)).collect()
+        };
+        for client in stale {
+            client.kill().await;
+        }
+    }
+
     async fn client_for(
         &self,
         root: &Path,
         spec: &'static ServerSpec,
     ) -> Result<Arc<LspClient>, String> {
         let key = Self::key(root, spec);
+        // Boşta süpürme: yeni sunucu başlatmadan önce eskiyeni kapat.
+        self.sweep_idle(&key).await;
         let prefix = format!("{}::", root.to_string_lossy());
         let evicted = {
             let mut map = self.clients.lock().unwrap();
             if let Some(client) = map.get(&key).cloned() {
+                client.last_used.store(now_ms(), Ordering::Relaxed);
                 return Ok(client);
             }
             // Sınır: önce **başka köklere** ait sunucuları boşalt (workspace

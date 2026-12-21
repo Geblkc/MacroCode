@@ -356,7 +356,37 @@ const IDENT_PART = /[A-Za-z0-9_$]/;
  */
 export function highlight(code: string, lang: string): HlToken[][] {
   const l = (lang || 'text').toLowerCase();
+  // Faz 7 (P1-A): aynı kod bloğu akış sırasında her karede yeniden
+  // renklendiriliyordu (tamamlanmış bloklar dahil). Sonuç (dil + içerik)
+  // anahtarıyla önbelleğe alınır — token dizileri saf veri, paylaşılabilir.
+  const key = `${l}\u0000${code}`;
+  const hit = hlCache.get(key);
+  if (hit) {
+    // LRU: erişilen kaydı sona taşı (Map ekleme sırasını korur).
+    hlCache.delete(key);
+    hlCache.set(key, hit);
+    return hit;
+  }
   const spec = SPECS[l];
+  const result = computeHighlight(code, l, spec);
+  if (hlCache.size >= HL_CACHE_MAX) {
+    const oldest = hlCache.keys().next().value;
+    if (oldest !== undefined) hlCache.delete(oldest);
+  }
+  hlCache.set(key, result);
+  return result;
+}
+
+/** Kod bloğu renklendirme önbelleği (Faz 7 P1-A). */
+const HL_CACHE_MAX = 120;
+const hlCache = new Map<string, HlToken[][]>();
+
+/** Yalnız test için: renklendirme önbelleğini boşalt. */
+export function clearHighlightCache(): void {
+  hlCache.clear();
+}
+
+function computeHighlight(code: string, l: string, spec: LangSpec | undefined): HlToken[][] {
   if (!spec) return code.split('\n').map((line) => (line ? [{ text: line, cls: '' }] : []));
 
   const keywords = KEYWORD_SETS.get(l) ?? new Set<string>();

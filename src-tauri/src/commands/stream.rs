@@ -117,6 +117,76 @@ fn done_ev() -> StreamEvent {
     }
 }
 
+/// Faz 7 (P0-B) — metin delta'ları için birleştirme penceresi (ms).
+/// SSE her token'da bir olay üretir; her olay için Tauri kanalından JSON
+/// serialize + JS callback + store yazımı gitmesin diye metin bu pencerede
+/// biriktirilir. TS tarafındaki `deltaBatch` (40 ms) ile aynı büyüklük.
+const TEXT_BATCH_MS: u64 = 40;
+/// Birleştirme bayt eşiği: pencere dolmadan da bu boyutta yazılır.
+const TEXT_BATCH_MAX_BYTES: usize = 2048;
+
+/// Metin olayı mı? (yalnız `text` dolu; reasoning/usage/thinking/tool yok)
+fn is_text_event(ev: &StreamEvent) -> bool {
+    !ev.text.is_empty()
+        && !ev.done
+        && ev.error.is_none()
+        && ev.usage.is_none()
+        && ev.reasoning.is_none()
+        && ev.tool_calls.is_none()
+        && ev.thinking.is_none()
+}
+
+/// Faz 7 (P0-B) — metin delta'larını pencerede birleştirir.
+///
+/// Sıra korunur: birleştirme **yalnız** ardışık metin olaylarını kapsar.
+/// Sıra değiştiren her olay (reasoning/usage/tool/thinking/done) gelmeden
+/// önce `take()` ile beklemedeki metin yazılır → kanal sırası akış sırasıyla
+/// birebir aynı kalır.
+#[derive(Debug, Default)]
+struct TextBatcher {
+    pending: String,
+    since: Option<std::time::Instant>,
+}
+
+impl TextBatcher {
+    fn push(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.since.is_none() {
+            self.since = Some(std::time::Instant::now());
+        }
+        self.pending.push_str(text);
+    }
+
+    /// Pencere/bayt eşiği doldu mu? (boşken false)
+    fn ready(&self) -> bool {
+        match self.since {
+            None => false,
+            Some(t) => {
+                self.pending.len() >= TEXT_BATCH_MAX_BYTES
+                    || t.elapsed() >= Duration::from_millis(TEXT_BATCH_MS)
+            }
+        }
+    }
+
+    /// Bekleyeni alır (yazılacak metin). Boşsa `None`.
+    fn take(&mut self) -> Option<String> {
+        if self.pending.is_empty() {
+            self.since = None;
+            return None;
+        }
+        self.since = None;
+        Some(std::mem::take(&mut self.pending))
+    }
+
+    /// Bekleyen metin için son yazma anı (timeout planlaması için).
+    fn deadline(&self) -> Option<tokio::time::Instant> {
+        self.since
+            .map(|t| tokio::time::Instant::from_std(t) + Duration::from_millis(TEXT_BATCH_MS))
+    }
+}
+
 /// Faz 4 — tur içi birikim: tool_use blokları + imzalı thinking blokları.
 /// Metin/reasoning anlık event'lerle akar; bunlar turun final listesidir.
 #[derive(Debug, Default)]
@@ -369,34 +439,80 @@ pub async fn stream_anthropic(
     let mut acc = StreamAcc::default();
     let mut stream = res.bytes_stream();
     let mut buf = String::new();
+    // Faz 7 (P0-B): metin delta'ları 40 ms / ≥2 KB pencerede birleştirilir.
+    let mut batcher = TextBatcher::default();
+
+    macro_rules! flush_text {
+        () => {
+            if let Some(text) = batcher.take() {
+                if on_chunk.send(text_ev(text)).is_err() {
+                    return Ok(());
+                }
+            }
+        };
+    }
 
     macro_rules! pump {
-        ($line:expr, $acc:expr, $on_chunk:expr) => {{
+        ($line:expr, $acc:expr) => {{
             for ev in handle_sse_line($line, $acc)? {
+                // Ardışık metin olayları biriktirilir; sıra değiştiren her olay
+                // (reasoning/usage/tool/thinking/done) öncesinde beklemedeki
+                // metin yazılır → kanal sırası akış sırasıyla aynı kalır.
+                if is_text_event(&ev) {
+                    batcher.push(&ev.text);
+                    if batcher.ready() {
+                        flush_text!();
+                    }
+                    continue;
+                }
+                flush_text!();
                 // Kanal kapandıysa istemci abort etmiş/gitmiş demektir:
                 // akışı sessizce bitir, boşa indirme yapma.
-                if $on_chunk.send(ev).is_err() {
+                if on_chunk.send(ev).is_err() {
                     return Ok(());
                 }
             }
         }};
     }
 
-    while let Some(item) = stream.next().await {
-        // Akış başladıktan sonra kopan bağlantı: frontend `mid-stream` olarak
-        // etiketler ve kısmi çıktıyı geri alıp turu yeniden dener.
-        let bytes = item.map_err(|e| format!("akış hatası: {}", error_chain(&e)))?;
-        buf.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(nl) = buf.find('\n') {
-            let line: String = buf.drain(..=nl).collect();
-            pump!(&line, &mut acc, on_chunk);
+    loop {
+        // Bekleyen metin varsa pencerenin dolmasını bir zamanlayıcıyla bekle;
+        // yoksa hiç tetiklenmeyen bir future ile yalnız akışı bekle.
+        let deadline = batcher.deadline();
+        tokio::select! {
+            item = stream.next() => {
+                match item {
+                    // Akış başladıktan sonra kopan bağlantı: frontend
+                    // `mid-stream` olarak etiketler ve kısmi çıktıyı geri alıp
+                    // turu yeniden dener.
+                    Some(item) => {
+                        let bytes = item.map_err(|e| format!("akış hatası: {}", error_chain(&e)))?;
+                        buf.push_str(&String::from_utf8_lossy(&bytes));
+                        while let Some(nl) = buf.find('\n') {
+                            let line: String = buf.drain(..=nl).collect();
+                            pump!(&line, &mut acc);
+                        }
+                    }
+                    None => break,
+                }
+            }
+            _ = async {
+                match deadline {
+                    Some(d) => tokio::time::sleep_until(d).await,
+                    None => std::future::pending::<()>().await,
+                }
+            } => {
+                flush_text!();
+            }
         }
     }
     if !buf.trim().is_empty() {
         for line in buf.split('\n') {
-            pump!(line, &mut acc, on_chunk);
+            pump!(line, &mut acc);
         }
     }
+    // Akış bitti: birikmiş metin final listelerden ÖNCE yazılır (sıra korunur).
+    flush_text!();
 
     // Final birikmiş listeler (thinking önce: Anthropic sıra kuralı).
     let thinking = acc.thinking();
@@ -710,6 +826,72 @@ mod tests {
         assert_eq!(th.len(), 1);
         assert_eq!(th[0].thinking, "önce sonra");
         assert_eq!(th[0].signature, "sig-abc");
+    }
+
+    /// Faz 7 (P0-B) — birleştirici sözleşmesi: ardışık metin tek olayda toplanır,
+    /// `take()` sonrası durum temizlenir; boş metin yutulmaz.
+    #[test]
+    fn text_batcher_ardisik_metni_birlestirir() {
+        let mut b = TextBatcher::default();
+        assert!(b.take().is_none());
+        assert!(!b.ready());
+        b.push("mer");
+        b.push("ha");
+        b.push("ba");
+        // 40 ms'lik pencere dolmadan hazır olmaz, ama birikim tamamdır.
+        assert!(!b.ready());
+        assert_eq!(b.take().as_deref(), Some("merhaba"));
+        // Alındıktan sonra durum temiz: ikinci `take` None.
+        assert!(b.take().is_none());
+        // Boş parça durumu bozmaz, `since` kurmaz.
+        b.push("");
+        assert!(b.take().is_none());
+        assert!(b.deadline().is_none());
+    }
+
+    /// Bayt eşiği dolunca (pencere beklemeden) `ready()` true olur.
+    #[test]
+    fn text_batcher_bayt_esiginde_hazir_olur() {
+        let mut b = TextBatcher::default();
+        b.push(&"x".repeat(TEXT_BATCH_MAX_BYTES));
+        assert!(b.ready());
+        assert_eq!(b.take().map(|s| s.len()), Some(TEXT_BATCH_MAX_BYTES));
+    }
+
+    /// Sıra korunur: metin → reasoning → metin dizisinde her metin parçası
+    /// kendi `reasoning` olayının önünde/ardında kalır (kanal sırası = akış).
+    #[test]
+    fn text_batcher_sira_degistiren_olayda_flush_eder() {
+        let mut b = TextBatcher::default();
+        let mut sent: Vec<String> = Vec::new();
+        let mut push = |b: &mut TextBatcher, ev: StreamEvent| {
+            if is_text_event(&ev) {
+                b.push(&ev.text);
+                return;
+            }
+            if let Some(text) = b.take() {
+                sent.push(text);
+            }
+            sent.push(format!("<{}>", ev.reasoning.unwrap_or_default()));
+        };
+        // "a" metin, sonra reasoning, sonra "b" metin, sonra done.
+        let mut acc = StreamAcc::default();
+        for line in [
+            r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"a"}}"#,
+            r#"data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"düşün"}}"#,
+            r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"b"}}"#,
+        ] {
+            for ev in handle_sse_line(line, &mut acc).unwrap() {
+                push(&mut b, ev);
+            }
+        }
+        if let Some(text) = b.take() {
+            sent.push(text);
+        }
+        assert_eq!(
+            sent,
+            vec!["a".to_string(), "<düşün>".to_string(), "b".to_string()]
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { renderMarkdown } from '../lib/markdown';
+import { createMarkdownRenderer, type MarkdownRenderer } from '../lib/markdown';
 import { stripSysMarks } from '../lib/sysMarks';
 import type { LineType } from '../types';
 import { useT } from '../lib/i18n';
@@ -119,12 +119,37 @@ function MessageLineInner({
     return () => window.clearTimeout(id);
   }, [content, isStreaming]);
 
+  /**
+   * Faz 7 (P1-A) — blok bazlı artımlı markdown.
+   *
+   * Önceden her render'da `host.replaceChildren()` + tam `renderMarkdown`
+   * yapılıyordu: uzun yanıtta kod blokları ve highlight dahil her blok sıfırdan
+   * kuruluyordu. Artık yalnız değişen kuyruk (son blok) yeniden kurulur,
+   * tamamlanmış blokların DOM düğümleri yerinde kalır.
+   */
+  const mdRendererRef = useRef<MarkdownRenderer | null>(null);
+  const mdHostRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (type !== 'ai' || thinking || !mdRef.current) return;
     const host = mdRef.current;
-    host.replaceChildren();
-    host.appendChild(renderMarkdown(rendered, host.ownerDocument));
+    // `thinking` true → false geçişinde host DOM yeniden yaratılır: eski
+    // düğüm önbelleği geçersizdir, renderer sıfırlanır.
+    if (!mdRendererRef.current || mdHostRef.current !== host) {
+      mdRendererRef.current = createMarkdownRenderer(host.ownerDocument);
+      mdHostRef.current = host;
+      host.replaceChildren();
+    }
+    mdRendererRef.current.render(rendered, host);
   }, [type, rendered, thinking]);
+
+  // Unmount: renderer önbelleği bırakılır (satır başına DOM referansı tutmasın).
+  useEffect(
+    () => () => {
+      mdRendererRef.current?.reset();
+      mdRendererRef.current = null;
+    },
+    [],
+  );
 
   const showReasoning = type === 'ai' && showThinking !== false && !!reasoning?.trim();
 

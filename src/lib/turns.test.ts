@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildTurns,
+  clearDiffPreviewCache,
+  createTurnsModel,
   firstAssistantLine,
   findDiffPreview,
   formatDuration,
@@ -11,6 +13,7 @@ import {
   roleOf,
   shortId,
   toolsOf,
+  turnDiffPreview,
   turnDuration,
   windowTurns,
   type TurnLine,
@@ -363,5 +366,170 @@ describe('findDiffPreview', () => {
 
   it('araç yoksa null döner', () => {
     expect(findDiffPreview([])).toBeNull();
+  });
+});
+
+describe('createTurnsModel', () => {
+  const line = (key: string, type: string, ts: number, tool?: unknown): L => ({
+    key,
+    type,
+    ts,
+    ...(tool ? { tool } : {}),
+  });
+
+  it('önek aynıysa turları yeniden kullanır, yalnız kuyruğu ekler', () => {
+    const a = line('a', 'user', 1);
+    const b = line('b', 'ai', 2);
+    const model = createTurnsModel<L>();
+    const first = model.build([a, b]);
+    const c = line('c', 'ai', 3);
+    const second = model.build([a, b, c]);
+    // user + ai = 2 tur; ai'ye c eklenir (aynı turda kalır → segment 2).
+    expect(second.length).toBe(2);
+    expect(second[1].segments.length).toBe(2);
+    // Değişmeyen satırlar aynen taşınır (kimlik eşitliği).
+    expect(second[0].segments[0]).toBe(first[0].segments[0]);
+    expect(second[1].segments[0]).toBe(first[1].segments[0]);
+    // Önceki tur nesneleri korunur.
+    expect(second[0]).toBe(first[0]);
+  });
+
+  it('aynı girdiyle aynı diziyi döndürür (yeniden hesaplama yok)', () => {
+    const model = createTurnsModel<L>();
+    const lines = [line('a', 'user', 1), line('b', 'ai', 2)];
+    const first = model.build(lines);
+    const second = model.build(lines);
+    expect(second).toBe(first);
+  });
+
+  it('önek tutmazsa sıfırdan böler', () => {
+    const model = createTurnsModel<L>();
+    const mk = (i: number) => line(`x${i}`, 'ai', i);
+    model.build([mk(1), mk(2)]);
+    // Yeni nesnelerle aynı uzunlukta farklı liste.
+    const fresh = [mk(1), mk(3)];
+    const out = model.build(fresh);
+    expect(out.length).toBe(1);
+    expect(out[0].segments.length).toBe(2);
+  });
+
+  it('kısa listeye dönüşte (oturum temizliği) sıfırdan böler', () => {
+    const model = createTurnsModel<L>();
+    model.build([line('a', 'user', 1), line('b', 'ai', 2), line('c', 'ai', 3)]);
+    const out = model.build([line('a', 'user', 1)]);
+    expect(out.length).toBe(1);
+    expect(out[0].segments.length).toBe(1);
+  });
+
+  it('buildTurns ile aynı sonucu verir (içerik eşitliği)', () => {
+    const lines = [
+      line('u1', 'user', 1),
+      line('a1', 'ai', 2),
+      line('t1', 'sys', 3, { name: 'exec', output: 'ok', id: 't1', args: '' }),
+      line('t2', 'sys', 4, { name: 'read_file', output: 'x', id: 't2', args: '' }),
+      line('u2', 'user', 5),
+    ];
+    const model = createTurnsModel<L>();
+    // Artımlı: önce tek, sonra kalanlar.
+    model.build([lines[0]]);
+    const incremental = model.build([lines[0], lines[1], lines[2], lines[3], lines[4]]);
+    expect(incremental).toEqual(buildTurns(lines));
+  });
+
+  it('Faz 7 (P0-C): streaming — değişen son satırda önceki turlar korunur', () => {
+    const u1 = line('u1', 'user', 1);
+    const a1 = line('a1', 'ai', 2);
+    const t1 = line('t1', 'sys', 3, { name: 'exec', output: 'ok', id: 't1', args: '' });
+    const model = createTurnsModel<L>();
+    const first = model.build([u1, a1, t1]);
+    expect(first.length).toBe(2);
+    expect(first[0].segments.length).toBe(1);
+    // Streaming: son satırın İÇERİĞİ değişir (yeni nesne, aynı anahtar/ts).
+    const t1b: L = { ...t1, tool: { name: 'exec', output: 'ok daha uzun', id: 't1', args: '' } };
+    const second = model.build([u1, a1, t1b]);
+    expect(second.length).toBe(first.length);
+    // Değişmeyen tur (kullanıcı) aynı nesne kalır → AgentTurn memo'su tutar.
+    expect(second[0]).toBe(first[0]);
+    // Değişmeyen satır nesneleri korunur (yalnız kirlenen tur yeniden kurulur).
+    const secondLines = second[1].segments.flatMap((seg) =>
+      seg.kind === 'line' ? [seg.line] : seg.lines,
+    );
+    expect(secondLines[0]).toBe(a1);
+    // Yeni içerik doğru yansır.
+    const tools = toolsOf(second[1]);
+    expect(tools.length).toBe(1);
+    expect(tools[0]).toBe(t1b);
+    // Sonuç buildTurns ile aynı.
+    expect(second).toEqual(buildTurns([u1, a1, t1b]));
+  });
+
+  it('Faz 7 (P0-C): kuyruğa yeni tur eklenirken önceki turlar kimliği korur', () => {
+    const u1 = line('u1', 'user', 1);
+    const a1 = line('a1', 'ai', 2);
+    const model = createTurnsModel<L>();
+    const first = model.build([u1, a1]);
+    const u2 = line('u2', 'user', 3);
+    const a2 = line('a2', 'ai', 4);
+    const second = model.build([u1, a1, u2, a2]);
+    expect(second.length).toBe(4);
+    // Kullanıcı turu (önekte biten) aynı nesne kalır; son tur kuyruğa eklenir.
+    expect(second[0]).toBe(first[0]);
+    expect(second).toEqual(buildTurns([u1, a1, u2, a2]));
+  });
+});
+
+describe('Faz 7 (P0-C) — turnDiffPreview (tur başına WeakMap önbelleği)', () => {
+  it('aynı tur nesnesi için yeniden tarama yapmaz, aynı nesneyi döner', () => {
+    clearDiffPreviewCache();
+    const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,1 @@', '- a', '+ b'].join('\n');
+    const model = createTurnsModel<L>();
+    const u1 = line('u1', 'user', 1);
+    const a1 = line('a1', 'ai', 2);
+    const t1: L = {
+      key: 't1',
+      type: 'sys',
+      ts: 3,
+      tool: { name: 'propose_patch', output: patch, status: 'ok', id: 't1', args: '' },
+    };
+    const turns = model.build([u1, a1, t1]);
+    const first = turnDiffPreview(turns[1]);
+    expect(first).not.toBeNull();
+    expect(turnDiffPreview(turns[1])).toBe(first);
+    // Streaming: yeni bir satır eklenir, eski tur nesnesi korunur → önbellek isabet.
+    const t2: L = {
+      key: 't2',
+      type: 'sys',
+      ts: 4,
+      tool: { name: 'read_file', output: 'x', status: 'ok', id: 't2', args: '' },
+    };
+    const next = model.build([u1, a1, t1, t2]);
+    // Son tur klonlanır ama araç satırı nesnesi korunur → önbellek isabet eder.
+    expect(turnDiffPreview(next[1])).toBe(first);
+    clearDiffPreviewCache();
+  });
+
+  it('araç satırı olmayan turda null döner', () => {
+    clearDiffPreviewCache();
+    const model = createTurnsModel<L>();
+    const turns = model.build([line('u1', 'user', 1), line('a1', 'ai', 2)]);
+    expect(turnDiffPreview(turns[1])).toBeNull();
+  });
+});
+
+describe('findDiffPreview önbelleği', () => {
+  it('aynı çıktı metni için aynı önizleme nesnesini döndürür', () => {
+    clearDiffPreviewCache();
+    const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,1 @@', '- a', '+ b'].join('\n');
+    const toolLine = (key: string) => ({
+      key,
+      type: 'sys',
+      ts: 1,
+      tool: { name: 'propose_patch', output: patch, status: 'ok', id: key, args: '' },
+    });
+    const first = findDiffPreview([toolLine('t1')]);
+    const second = findDiffPreview([toolLine('t2')]);
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    clearDiffPreviewCache();
   });
 });

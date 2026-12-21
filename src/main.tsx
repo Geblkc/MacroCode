@@ -6,6 +6,7 @@ import { useSettingsStore } from './store/settings';
 import { applyAppearance } from './lib/appearance';
 import { useSessionStore } from './store/session';
 import { installPerf, perfObserveSessionStore, perfMark } from './lib/perf';
+import { initSplash } from './lib/splash';
 import './styles/fonts.css';
 import './styles/global.css';
 import './styles/high-contrast.css';
@@ -49,6 +50,26 @@ function applyAppearanceToRoot() {
 
 applyAppearanceToRoot();
 
+/**
+ * Belge gizliliğini `<html data-doc-hidden>` ile yansıtır.
+ *
+ * Pencere arka plana alındığında (WebView gizlediğinde) CSS `chat-bg` gibi
+ * sonsuz animasyonların duraklatılabilmesi için tek kaynak nitelik. `App`ler
+ * kendi rAF/timer'larında `document.hidden`'ı zaten okuyor; bu yalnız CSS
+ * tarafını sürer. İlk değer senkron yazılır (FOUC yok).
+ */
+function observeDocumentVisibility() {
+  const root = document.documentElement;
+  const apply = () => {
+    if (document.hidden) root.setAttribute('data-doc-hidden', '');
+    else root.removeAttribute('data-doc-hidden');
+  };
+  apply();
+  document.addEventListener('visibilitychange', apply);
+}
+
+observeDocumentVisibility();
+
 // Faz 0 — ölçüm altyapısı: dev'de otomatik, release'te `macrocode-perf=1`
 // (veya `/perf on`) ile. Kapalıyken tüm kancalar tek `if` ile döner.
 installPerf();
@@ -56,6 +77,9 @@ perfMark('app:install');
 perfObserveSessionStore((listener) =>
   useSessionStore.subscribe((s) => listener(s.streamingSessions)),
 );
+
+// Splash süresi React mount'undan önce başlar; boot arka planda ilerler.
+initSplash();
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

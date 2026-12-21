@@ -3,7 +3,7 @@ import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
 import { normalizeScope } from './workspaceScope';
 import { isTauri } from './tauri';
-import { logError, redact } from './logger';
+import { logError, logInfo, redact } from './logger';
 import { errorMessage, isDatabaseBusyError } from './dbErrors';
 import { perfNow, perfRecordDbSave } from './perf';
 import { secureRandomId } from './randomId';
@@ -286,6 +286,8 @@ export async function loadSessionsFromDb(provided?: SqlDatabase): Promise<Loaded
 async function saveSessionsWithRust(
   sessions: Session[],
   activeSessionId: string | null,
+  deletedIds: string[] = [],
+  prune = true,
 ): Promise<number> {
   const { invoke } = await import('@tauri-apps/api/core');
   let bytes = 0;
@@ -298,6 +300,8 @@ async function saveSessionsWithRust(
     db: DB_URL,
     sessions: payload,
     activeSessionId,
+    // Kısmi yazma: `prune=false` → Rust yalnız `deletedIds`'ı siler.
+    ...(prune ? {} : { deletedIds, prune: false }),
   });
   return bytes;
 }
@@ -316,6 +320,8 @@ async function saveSessionsWithoutTransaction(
   db: SqlDatabase,
   sessions: Session[],
   activeSessionId: string | null,
+  deletedIds: string[] = [],
+  prune = true,
 ): Promise<void> {
   await db.execute(SESSIONS_TABLE_SQL);
   for (const session of sessions) {
@@ -328,14 +334,21 @@ async function saveSessionsWithoutTransaction(
     META_ID,
     JSON.stringify({ activeSessionId }),
   ]);
-  if (sessions.length > 0) {
-    const placeholders = sessions.map((_, i) => `$${i + 2}`).join(', ');
-    await db.execute(`DELETE FROM sessions WHERE id != $1 AND id NOT IN (${placeholders})`, [
-      META_ID,
-      ...sessions.map((s) => s.id),
-    ]);
-  } else {
-    await db.execute('DELETE FROM sessions WHERE id != $1', [META_ID]);
+  if (prune) {
+    if (sessions.length > 0) {
+      const placeholders = sessions.map((_, i) => `${i + 2}`).join(', ');
+      await db.execute(`DELETE FROM sessions WHERE id != $1 AND id NOT IN (${placeholders})`, [
+        META_ID,
+        ...sessions.map((s) => s.id),
+      ]);
+    } else {
+      await db.execute('DELETE FROM sessions WHERE id != $1', [META_ID]);
+    }
+    return;
+  }
+  for (const id of deletedIds) {
+    if (id === META_ID) continue;
+    await db.execute('DELETE FROM sessions WHERE id = $1', [id]);
   }
 }
 
@@ -346,21 +359,33 @@ async function saveSessionsWithoutTransaction(
  * Tauri'da snapshot tek bir Rust transaction'ında yazılır. Böylece havuzdaki
  * farklı bağlantılara bölünen `BEGIN/COMMIT` çağrıları ortadan kalkar.
  */
+export interface PartialSaveOptions {
+  /**
+   * Yalnız bu oturumlar yazılır ve yalnız `deletedIds` silinir; arşivin
+   * geri kalanına dokunulmaz. `undefined` → tam senkron (eski davranış).
+   */
+  deletedIds?: string[];
+  prune?: boolean;
+}
+
 export async function saveSessionsToDb(
   sessions: Session[],
   activeSessionId: string | null,
   provided?: SqlDatabase,
+  options: PartialSaveOptions = {},
 ): Promise<boolean> {
   const t0 = perfNow();
   let bytes = 0;
   const db = await openDb(provided);
   if (!db) return false;
+  const prune = options.prune !== false;
+  const deletedIds = options.deletedIds ?? [];
   try {
     await withSqlWriteLock(() =>
       retrySqliteBusy(async () => {
         if (!provided && isTauri()) {
           try {
-            bytes = await saveSessionsWithRust(sessions, activeSessionId);
+            bytes = await saveSessionsWithRust(sessions, activeSessionId, deletedIds, prune);
             return;
           } catch (error) {
             // Yeni Rust binary'si yoksa eski yazma yoluna düş; kilit hatası
@@ -375,7 +400,7 @@ export async function saveSessionsToDb(
             }
           }
         }
-        await saveSessionsWithoutTransaction(db, sessions, activeSessionId);
+        await saveSessionsWithoutTransaction(db, sessions, activeSessionId, deletedIds, prune);
       }),
     );
     lastDbError = null;
@@ -390,30 +415,85 @@ export async function saveSessionsToDb(
   }
 }
 
+export interface SessionPersisterOptions {
+  /** Yalnız bu oturumların (ve silinenlerin) yazılacağı kısmi yolu kullan. */
+  partial?: boolean;
+}
+
 /**
  * Streaming sirasinda her token'da DB yazmamak icin gecikmeli yazici.
  * Son cagridan `delayMs` sonra tek yazma yapar.
+ *
+ * `partial` açıkken yalnız **kirlenen** oturumlar gönderilir: `schedule`
+ * çağrıları arasında oturum referansı değişmemişse o oturum atlanır, silinen
+ * kimlikler `deletedIds` olarak iletilir. Böylece 200 oturumluk arşivde tek
+ * araç sonucu tüm arşivi yeniden yazdırmaz.
  */
 export function createSessionPersister(
-  save: (sessions: Session[], activeId: string | null) => void,
+  save: (sessions: Session[], activeId: string | null, options?: PartialSaveOptions) => void,
   delayMs = 800,
+  options: SessionPersisterOptions = {},
 ): { schedule: (sessions: Session[], activeId: string | null) => void; flush: () => void } {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: { sessions: Session[]; activeId: string | null } | null = null;
+  /** Son başarıyla yazılmış (veya boot'ta yüklenmiş) oturum referansları. */
+  const lastSeen = new Map<string, Session>();
+  /** Bir önceki `schedule` çağrısındaki kimlikler (silme tespiti için). */
+  let prevIds: Set<string> | null = null;
+  /** Temizlemeden önce kısmi yazmada silinmesi gerekenler. */
+  let pendingDeleted: string[] = [];
+  let dirty = new Set<string>();
+  let lastActiveId: string | null = null;
+  let syncedOnce = false;
 
   const flush = () => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
-    if (pending) {
-      const p = pending;
-      pending = null;
+    if (!pending) return;
+    const p = pending;
+    pending = null;
+    // İlk yazma ya da kısmi mod kapalı: tam senkron (eski davranış).
+    if (!options.partial || !syncedOnce) {
+      syncedOnce = true;
+      lastActiveId = p.activeId;
+      lastSeen.clear();
+      for (const s of p.sessions) lastSeen.set(s.id, s);
+      dirty = new Set();
+      pendingDeleted = [];
+      prevIds = new Set(p.sessions.map((s) => s.id));
       save(p.sessions, p.activeId);
+      return;
     }
+    const dirtySet = dirty;
+    dirty = new Set();
+    const deleted = pendingDeleted;
+    pendingDeleted = [];
+    const toWrite = p.sessions.filter((s) => dirtySet.has(s.id) || !lastSeen.has(s.id));
+    for (const s of toWrite) lastSeen.set(s.id, s);
+    for (const id of deleted) lastSeen.delete(id);
+    const activeChanged = lastActiveId !== p.activeId;
+    lastActiveId = p.activeId;
+    // Hiçbir şey değişmediyse yazma (token akışı sırasında sık tetiklenir).
+    if (toWrite.length === 0 && deleted.length === 0 && !activeChanged) return;
+    save(toWrite, p.activeId, { prune: false, deletedIds: deleted });
   };
 
   const schedule = (sessions: Session[], activeId: string | null) => {
+    const ids = new Set(sessions.map((s) => s.id));
+    if (prevIds) {
+      for (const id of prevIds) {
+        if (!ids.has(id)) {
+          pendingDeleted.push(id);
+          lastSeen.delete(id);
+        }
+      }
+    }
+    prevIds = ids;
+    for (const s of sessions) {
+      if (lastSeen.get(s.id) !== s) dirty.add(s.id);
+    }
     pending = { sessions, activeId };
     if (timer) clearTimeout(timer);
     timer = setTimeout(flush, delayMs);
@@ -603,6 +683,64 @@ export async function deleteUsageEvent(eventId: string, provided?: SqlDatabase):
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * `usage_events` / `audit_log` retansiyonu: bu yaştan eski satırlar silinir.
+ *
+ * Bu iki tabloya her API adımı ve her araç kararı bir satır ekliyor; hiçbir
+ * budama olmadığı için SQLite dosyası ve `ORDER BY ts DESC LIMIT` taramaları
+ * sonsuza kadar büyüyordu. Retansiyon boot'ta **bir kez** çalışır (açılış
+ * yolunu bloklamaması için `retentionSwept` bayrağıyla ve sessizce).
+ */
+export const RETENTION_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+let retentionSwept = false;
+
+/** Yalnız test için: süpürme bayrağını sıfırlar. */
+export function resetRetentionSweep(): void {
+  retentionSwept = false;
+}
+
+export async function pruneOldRecords(
+  days = RETENTION_DAYS,
+  provided?: SqlDatabase,
+): Promise<{ usage: number; audit: number }> {
+  const cutoff = Date.now() - days * DAY_MS;
+  let usage = 0;
+  let audit = 0;
+  const db = await openDb(provided);
+  if (!db) return { usage, audit };
+  try {
+    // `execute` dönüş tipi `unknown` (plugin-sql satır etkisi döndürür).
+    const affected = (r: unknown): number =>
+      typeof r === 'object' && r !== null && 'rowsAffected' in r
+        ? Number((r as { rowsAffected?: unknown }).rowsAffected ?? 0) || 0
+        : 0;
+    usage = affected(await db.execute('DELETE FROM usage_events WHERE ts < $1', [cutoff]));
+    audit = affected(await db.execute('DELETE FROM audit_log WHERE ts < $1', [cutoff]));
+  } catch (e) {
+    lastDbError = errorMessage(e);
+    logError('db.retention.failed', { error: lastDbError });
+  }
+  return { usage, audit };
+}
+
+/**
+ * Boot'ta bir kez çalışan retansiyon süpürmesi (arkada, sessizce).
+ * Çağıran hata yutmaz; burada hiçbir şey throw etmez.
+ */
+export async function sweepRetentionOnce(provided?: SqlDatabase): Promise<void> {
+  if (retentionSwept) return;
+  retentionSwept = true;
+  try {
+    const res = await pruneOldRecords(RETENTION_DAYS, provided);
+    if (res.usage > 0 || res.audit > 0) {
+      logInfo('db.retention.pruned', { usage: res.usage, audit: res.audit });
+    }
+  } catch {
+    // Retansiyon asla açılışı bozmasın.
   }
 }
 

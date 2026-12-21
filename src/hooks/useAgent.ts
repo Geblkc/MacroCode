@@ -30,7 +30,7 @@ import { logError, logInfo, redact } from '../lib/logger';
 import { promptCacheKey } from '../lib/providers/promptCache';
 import { deriveTodoState } from '../lib/engine/tools/todo';
 import { skillTokens, skillsPrompt } from '../lib/engine/skills';
-import { configureMcp, mcpToolBudget, mcpToolsForAgent } from '../lib/engine/mcp/pool';
+import { configureMcp, mcpBudgetSnapshot, mcpToolsForAgent } from '../lib/engine/mcp/pool';
 import { mcpBudgetNotice } from '../lib/mcpToolNotice';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { useT } from '../lib/i18n';
@@ -764,27 +764,58 @@ export function useAgent() {
           root: ws.root,
           timeoutMs: settings.mcpTimeoutMs,
         });
-        let extraTools: ToolDefinition[] = [];
-        try {
-          extraTools = await mcpToolsForAgent();
-          if (settings.mcpServers.some((s) => s.enabled) && extraTools.length === 0) {
-            emit({ type: 'warn', content: t('agent.mcpUnreachable') });
-          } else if (extraTools.length > 0) {
-            // Faz A: tool şemaları bağlamın görünmez parçası — kaç token
-            // yediğini ölçüp eşik aşılırsa kullanıcıya söyle (kesme yok).
-            try {
-              const budget = await mcpToolBudget();
-              const notice = mcpBudgetNotice(budget, windowFor(model, settings.customModels));
-              if (notice && shouldNotifyMcpBudget(sessionId, notice)) {
-                emit({ type: 'warn', content: notice });
+        /**
+         * Faz 7 (P0-A) — istek öncesi hazırlık PARALEL.
+         *
+         * MCP araç listesi (stdio sunucu spawn/initialize olabilir) ile repo
+         * bağlamı (list_tree + batch read_file + memory) birbirinden bağımsız
+         * ama eskiden sırayla bekleniyordu → ilk token gecikiyordu. İkisi aynı
+         * anda koşar. MCP bütçe ölçümü de artık ikinci bir tur atmaz
+         * (`mcpBudgetSnapshot` havuzu okur, await yok).
+         */
+        const mcpPromise = (async (): Promise<ToolDefinition[]> => {
+          try {
+            const tools = await mcpToolsForAgent();
+            if (settings.mcpServers.some((s) => s.enabled) && tools.length === 0) {
+              emit({ type: 'warn', content: t('agent.mcpUnreachable') });
+            } else if (tools.length > 0) {
+              // Faz A: tool şemaları bağlamın görünmez parçası — kaç token
+              // yediğini ölçüp eşik aşılırsa kullanıcıya söyle (kesme yok).
+              try {
+                const budget = mcpBudgetSnapshot();
+                const notice = mcpBudgetNotice(budget, windowFor(model, settings.customModels));
+                if (notice && shouldNotifyMcpBudget(sessionId, notice)) {
+                  emit({ type: 'warn', content: notice });
+                }
+              } catch {
+                // Ölçüm başarısızsa agent yine çalışır.
               }
-            } catch {
-              // Ölçüm başarısızsa agent yine çalışır.
             }
+            return tools;
+          } catch {
+            return [];
           }
-        } catch {
-          extraTools = [];
-        }
+        })();
+        const repoPromise = (async (): Promise<string> => {
+          // Faz 9 P9.1–P9.3: repo bağlamı (harita + AGENTS.md/README + kalıcı hafıza).
+          // Önbellekli: aynı workspace'te her turda yeniden hazırlanmaz.
+          try {
+            const repoCtx = await buildRepoContext(ws.root, {
+              model,
+              customModels: settings.customModels,
+            });
+            if (repoCtx.error) {
+              emit({
+                type: 'warn',
+                content: t('agent.repoContextFailed', { message: repoCtx.error.slice(0, 160) }),
+              });
+            }
+            return repoCtx.text;
+          } catch {
+            // Bağlam hazırlanamazsa agent yine çalışır (tool keşfi ile).
+            return '';
+          }
+        })();
         // Faz 2: gönderim öncesi otomatik compaction (user mesajı tura dahil).
         let effHistory = history;
         try {
@@ -848,24 +879,9 @@ export function useAgent() {
           todoState.items.length > 0
             ? `\n[todo]\n${todoState.items.map((t) => `${t.done ? '[x]' : '[ ]'} ${t.id} ${t.text}`).join('\n')}`
             : '';
-        // Faz 9 P9.1–P9.3: repo bağlamı (harita + AGENTS.md/README + kalıcı hafıza).
-        // Önbellekli: aynı workspace'te her turda yeniden hazırlanmaz.
-        let projectBlock = '';
-        try {
-          const repoCtx = await buildRepoContext(ws.root, {
-            model,
-            customModels: settings.customModels,
-          });
-          projectBlock = repoCtx.text;
-          if (repoCtx.error) {
-            emit({
-              type: 'warn',
-              content: t('agent.repoContextFailed', { message: repoCtx.error.slice(0, 160) }),
-            });
-          }
-        } catch {
-          // Bağlam hazırlanamazsa agent yine çalışır (tool keşfi ile).
-        }
+        // Faz 7 (P0-A): MCP + repo bağlamı yukarıda paralel başlatıldı; ikisini
+        // de burada topla (compaction araya girdiyse bekleme zaten bitti).
+        const [extraTools, projectBlock] = await Promise.all([mcpPromise, repoPromise]);
         if (ctrl.signal.aborted) {
           cleanEmptyAssistant();
           return null;
@@ -1645,9 +1661,10 @@ export function useAgent() {
           extraTools = await mcpToolsForAgent();
           if (extraTools.length > 0) {
             // Faz A: şema maliyeti restore yolunda da ölçülür (uyarı tek kez).
+            // Faz 7 (P0-A): ölçüm havuzdan okunur (ikinci tur yok).
             try {
               const notice = mcpBudgetNotice(
-                await mcpToolBudget(),
+                mcpBudgetSnapshot(),
                 windowFor(model, settings.customModels),
               );
               if (notice && shouldNotifyMcpBudget(a.sessionId, notice)) {

@@ -130,8 +130,32 @@ async function ensureListed(srv: McpServerConfig): Promise<PooledEntry> {
   }
 }
 
+/**
+ * Ayarlardan kaldırılan ya da devre dışı bırakılan sunucuların havuz
+ * girdilerini kapatır. Bu olmadan `ensureListed`'a hiç uğramayan sunucunun
+ * stdio süreci uygulama kapanana kadar açık kalıyordu (süreç sızıntısı).
+ */
+export async function pruneMcpPool(activeIds: Iterable<string>): Promise<void> {
+  const keep = new Set(activeIds);
+  const dropped: PooledEntry[] = [];
+  for (const [id, entry] of pool) {
+    if (!keep.has(id)) {
+      pool.delete(id);
+      dropped.push(entry);
+    }
+  }
+  for (const entry of dropped) {
+    await entry.client.close().catch(() => {});
+  }
+}
+
+async function pruneInactiveServers(): Promise<void> {
+  await pruneMcpPool(context.servers.filter((s) => s.enabled).map((s) => s.id));
+}
+
 /** Agent isteğine eklenecek MCP tool tanımları (düşen sunucu atlanır). */
 export async function mcpToolsForAgent(): Promise<ToolDefinition[]> {
+  await pruneInactiveServers();
   const out: ToolDefinition[] = [];
   for (const srv of context.servers) {
     if (!srv.enabled) continue;
@@ -206,6 +230,35 @@ export async function mcpToolBudget(): Promise<McpToolBudgetReport> {
     servers: servers.map((s) => `${s.name}:${s.toolCount}/${s.tokens}`).join(','),
   });
   return report;
+}
+
+/**
+ * Faz 7 (P0-A) — havuzun **o anki** durumundan bütçe raporu (IPC/await yok).
+ *
+ * `mcpToolBudget()` her çağrıda tüm etkin sunucular için `ensureListed`'ı
+ * yeniden dolaşır. Oysa `mcpToolsForAgent()` az önce aynı yolu yürümüş ve
+ * havuzu doldurmuştur; ölçüm için ikinci kez beklemek gereksiz. Burada yalnız
+ * havuzdaki girdiler toplanır — `mcpToolsForAgent()`'ın agent'a verdiği set ile
+ * birebir aynı (listelenemeyen sunucu havuzda yoktur, raporda da yoktur).
+ */
+export function mcpBudgetSnapshot(): McpToolBudgetReport {
+  const servers: McpServerBudget[] = [];
+  const allTools: ToolDefinition[] = [];
+  for (const srv of context.servers) {
+    if (!srv.enabled) continue;
+    const entry = pool.get(srv.id);
+    if (!entry) continue;
+    allTools.push(...entry.tools);
+    servers.push({
+      id: srv.id,
+      name: srv.name,
+      toolCount: entry.tools.length,
+      tokens: entry.tokens,
+    });
+  }
+  servers.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  const budget = toolSchemaBudget(allTools);
+  return { total: budget.total, toolCount: budget.count, servers, budget };
 }
 
 /**

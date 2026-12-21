@@ -84,6 +84,9 @@ pub fn run() {
             // düğmeleri etkin pencereye gider. Göstermeyi odaklanma ile takip
             // ederek pencereyi gerçekten öne çıkarıyoruz.
             if let Some(window) = app.get_webview_window("main") {
+                // Her açılışta tam ekran başla: pencere görünmeden önce
+                // uygula ki splash ve arayüz ilk kareden tam ekran olsun.
+                window.set_fullscreen(true)?;
                 window.show()?;
                 window.set_focus()?;
             }

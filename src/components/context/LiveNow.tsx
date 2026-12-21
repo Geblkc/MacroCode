@@ -7,6 +7,11 @@ import { Icon, type IconName } from '../icons';
 
 interface Props {
   activity: AgentActivity;
+  /**
+   * Panel görünür mü (dock sekmesi aktif mi)? `false` iken saniyelik sayaç
+   * durur — gizli panelde her saniye re-render üretmenin anlamı yok.
+   */
+  active?: boolean;
 }
 
 function phaseIcon(phase: AgentActivity['phase']): IconName {
@@ -18,15 +23,27 @@ function phaseIcon(phase: AgentActivity['phase']): IconName {
 }
 
 /** Canlı satır: aşama, hedef ve tur süresi. Süre yalnız burada yenilenir. */
-export default function LiveNow({ activity }: Props) {
+export default function LiveNow({ activity, active = true }: Props) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    if (!active) return;
     setNow(Date.now());
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [activity.runId]);
+    const id = window.setInterval(() => {
+      // Arka plan penceresi: saniyelik state güncellemesi gereksiz.
+      if (document.hidden) return;
+      setNow(Date.now());
+    }, 1000);
+    const onVisible = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [activity.runId, active]);
 
   const label = t(agentActivityLabelKey(activity.phase));
   const toolLabel = activity.tool ? agentToolLabelKey(activity.tool.name) : null;

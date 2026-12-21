@@ -41,6 +41,7 @@ import {
 } from '../lib/providers/liveCatalog';
 import { discoverProviderModels } from '../lib/providers/discovery';
 import { isTauri } from '../lib/tauri';
+import { pruneMcpPool } from '../lib/engine/mcp/pool';
 import { t } from '../lib/i18n/core';
 import type { LanguageSetting } from '../lib/i18n/types';
 import { normalizeHiddenDockTabs, type DockTab } from './dock';
@@ -602,7 +603,17 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setCachePrompts: (v) => set({ cachePrompts: v }),
 
-      setMcpServers: (list) => set({ mcpServers: list }),
+      setMcpServers: (list) => {
+        const before = get().mcpServers;
+        set({ mcpServers: list });
+        // Havuzdaki bağlı sunucu listesi değiştiyse (kaldırma / devre dışı
+        // bırakma) stdio alt süreçlerini hemen kapat; aksi hâlde süreç
+        // uygulama kapanana kadar açık kalıyordu (`pruneInactiveServers`
+        // yalnız sonraki agent isteğinde çalışır).
+        const activeIds = new Set(list.filter((s) => s.enabled).map((s) => s.id));
+        const changed = before.some((s) => !activeIds.has(s.id));
+        if (changed) void pruneMcpPool(activeIds).catch(() => {});
+      },
 
       setMcpEnv: (serverId, env) =>
         set((s) => ({ mcpSecrets: { ...s.mcpSecrets, [serverId]: { ...env } } })),

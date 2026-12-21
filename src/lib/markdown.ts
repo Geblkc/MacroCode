@@ -634,3 +634,91 @@ export function renderMarkdown(src: string, doc?: Document): HTMLElement {
   renderBlocks(documentRef, root, tokenizeBlocks(src));
   return root;
 }
+
+/**
+ * Faz 7 (P1-A) — blok bazlı **artımlı** markdown render'ı.
+ *
+ * Akış sırasında gövdeler 50–160 ms'de bir yeniden parse ediliyordu ve
+ * `MessageLine` her seferinde `host.replaceChildren()` + tam `renderMarkdown`
+ * çağrıyordu: 30 KB'lık bir yanıtta her karede tüm bloklar (kod blokları +
+ * highlight dahil) sıfırdan kuruluyor, bu da kare süresini ve GC'yi şişiriyordu.
+ *
+ * Burada her blok, içeriğinin kanonik JSON anahtarıyla eşlenir; yalnız
+ * **değişen kuyruk** yeniden kurulur, tamamlanmış blokların DOM düğümleri
+ * yerinde kalır. Blok sınırı kaydığında (ör. paragrafın listeye dönüşmesi)
+ * anahtar değişir → ilgili blok ve sonrası normal yeniden kurulur; davranış
+ * `renderMarkdown` ile birebir aynıdır.
+ */
+export interface MarkdownRenderer {
+  /** `src`'yi `host`'a blok bazlı artımlı uygular. */
+  render: (src: string, host: HTMLElement) => void;
+  /** Önbelleği bırak (oturum değişimi / unmount). */
+  reset: () => void;
+}
+
+function blockKey(b: MdBlock): string {
+  return JSON.stringify(b);
+}
+
+/**
+ * Kaç adet öncü bloğun **değişmediğini** söyler (saf; test edilebilir).
+ * Artımlı render yalnız bunun ötesini yeniden kurar.
+ */
+export function commonBlockPrefix(
+  prevKeys: readonly string[],
+  nextKeys: readonly string[],
+): number {
+  let p = 0;
+  while (p < prevKeys.length && p < nextKeys.length && prevKeys[p] === nextKeys[p]) p += 1;
+  return p;
+}
+
+/** Blok listesinin kararlı anahtarları (artımlı render için). */
+export function blockKeys(blocks: readonly MdBlock[]): string[] {
+  return blocks.map(blockKey);
+}
+
+export function createMarkdownRenderer(doc: Document): MarkdownRenderer {
+  let keys: string[] = [];
+  let nodes: Node[] = [];
+
+  return {
+    reset: () => {
+      keys = [];
+      nodes = [];
+    },
+    render: (src, host) => {
+      const blocks = tokenizeBlocks(src);
+      const nextKeys = blockKeys(blocks);
+
+      // En uzun ortak blok öneki (tamamlanmış bloklar).
+      const p = commonBlockPrefix(keys, nextKeys);
+
+      const keep = nodes.slice(0, p);
+      const children = Array.from(host.childNodes);
+      // Korunan prefix DOM'da aynen duruyorsa dokunma; değilse yeniden kur.
+      let samePrefix = children.length >= p;
+      for (let i = 0; samePrefix && i < p; i++) {
+        if (children[i] !== keep[i]) samePrefix = false;
+      }
+      if (!samePrefix) {
+        host.replaceChildren(...keep);
+      } else {
+        for (let i = children.length - 1; i >= p; i--) host.removeChild(children[i]);
+      }
+
+      // Yalnız değişen kuyruk yeniden kurulur.
+      const fresh: Node[] = [];
+      for (let i = p; i < blocks.length; i++) {
+        const holder = doc.createElement('div');
+        renderBlocks(doc, holder, [blocks[i]]);
+        const node = holder.firstChild;
+        if (node) fresh.push(node);
+      }
+      for (const node of fresh) host.appendChild(node);
+
+      keys = nextKeys;
+      nodes = [...keep, ...fresh];
+    },
+  };
+}

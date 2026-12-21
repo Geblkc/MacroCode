@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { usePersistedScroll } from '../../hooks/usePersistedScroll';
 import { useT } from '../../lib/i18n';
 import { nextTabIndex } from '../../lib/tabNav';
 import {
@@ -47,6 +48,30 @@ interface Props {
  */
 
 /**
+ * Faz 7 (P1-C) — dock sekmesi kapsayıcısı.
+ *
+ * Koşullu render edilen paneller sekme değişiminde unmount/remount olur;
+ * kullanıcının scroll konumu kaybolmasın diye pane başına hatırlanır
+ * (`usePersistedScroll`). `hidden` yalnız canlı tutulan sekmelerde etkilidir.
+ */
+function DockPane({
+  tab,
+  active,
+  children,
+}: {
+  tab: DockTab;
+  active: boolean;
+  children: ReactNode;
+}) {
+  const { ref, onScrollCapture } = usePersistedScroll<HTMLDivElement>(`dock:${tab}`);
+  return (
+    <div className="dock-pane" hidden={!active} ref={ref} onScrollCapture={onScrollCapture}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Sağ dock — Artifacts, Değişiklikler, Tarayıcı, Terminal, Bağlam, Genel bakış
  * ve Oturum geçmişi sekmelerini aynı panel/genişlikte barındırır. Yeniden boyutlandırma
  * ve kapatma burada; sekme içerikleri kendi bileşenlerinde kalır.
@@ -82,12 +107,35 @@ export default function RightDock({
     if (activeTab !== tab) setTab(activeTab);
   }, [activeTab, tab, setTab]);
 
+  /**
+   * Faz 7 (P1-C) — **koşullu render** ile "visited" sözleşmesi.
+   *
+   * Önceden ziyaret edilen her panel DOM'da (`hidden`) kalıyordu; gizli
+   * paneller de her streaming deltasında render oluyordu (`TerminalPane`'nin
+   * `collectCommands`, `ArtifactsPane`'nin `buildSessionArtifacts`, gizli
+   * dock'ta bile `useSessionInsights` tüketicileri). Bu, sekme sayısıyla
+   * doğrusal artan boşa iş demekti.
+   *
+   * Ağır/girdisiz paneller artık **yalnız aktifken** mount edilir (scroll
+   * ofseti panel kapsayıcısında hatırlanır — bkz. `usePersistedScroll`).
+   * Kullanıcı girdisi taşıyan paneller canlı tutulur:
+   * `changes` (commit mesajı), `team` (ajan taslakları), `acp` (oturum),
+   * `terminal` (açık komut), `history` (arama/filtre).
+   */
+  const KEEP_ALIVE_TABS: ReadonlySet<DockTab> = useMemo(
+    () => new Set<DockTab>(['changes', 'team', 'acp', 'terminal', 'history']),
+    [],
+  );
   // Ziyaret edilen paneller mount'ta kalır (arama/filtre/scroll sekme değişiminde
   // kaybolmasın) — SettingsModal'ın visited deseniyle aynı.
   const [visited, setVisited] = useState<DockTab[]>(() => [activeTab]);
   useEffect(() => {
     setVisited((v) => (v.includes(activeTab) ? v : [...v, activeTab]));
   }, [activeTab]);
+  const isMounted = useCallback(
+    (tab: DockTab) => activeTab === tab || (KEEP_ALIVE_TABS.has(tab) && visited.includes(tab)),
+    [activeTab, KEEP_ALIVE_TABS, visited],
+  );
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const tabBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
@@ -274,56 +322,56 @@ export default function RightDock({
             </div>
           </div>
         ) : null}
-        {visited.includes('artifacts') && (
-          <div className="dock-pane" hidden={activeTab !== 'artifacts'}>
+        {isMounted('artifacts') && (
+          <DockPane tab="artifacts" active={activeTab === 'artifacts'}>
             <ArtifactsPane
               onOpenChanges={() => setTab('changes')}
               onRestoreSnapshot={onRestoreSnapshot}
             />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('changes') && (
-          <div className="dock-pane" hidden={activeTab !== 'changes'}>
+        {isMounted('changes') && (
+          <DockPane tab="changes" active={activeTab === 'changes'}>
             <GitPanel confirm={confirm} active={activeTab === 'changes'} />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('browser') && (
-          <div className="dock-pane" hidden={activeTab !== 'browser'}>
+        {isMounted('browser') && (
+          <DockPane tab="browser" active={activeTab === 'browser'}>
             <BrowserPane />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('terminal') && (
-          <div className="dock-pane" hidden={activeTab !== 'terminal'}>
+        {isMounted('terminal') && (
+          <DockPane tab="terminal" active={activeTab === 'terminal'}>
             <TerminalPane />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('context') && (
-          <div className="dock-pane" hidden={activeTab !== 'context'}>
-            <ContextPanel />
-          </div>
+        {isMounted('context') && (
+          <DockPane tab="context" active={activeTab === 'context'}>
+            <ContextPanel active={activeTab === 'context'} />
+          </DockPane>
         )}
-        {visited.includes('team') && (
-          <div className="dock-pane" hidden={activeTab !== 'team'}>
+        {isMounted('team') && (
+          <DockPane tab="team" active={activeTab === 'team'}>
             <TeamPane onOpenSettings={onOpenSettings} />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('acp') && (
-          <div className="dock-pane" hidden={activeTab !== 'acp'}>
+        {isMounted('acp') && (
+          <DockPane tab="acp" active={activeTab === 'acp'}>
             <AcpPane onOpenSettings={onOpenSettings} />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('overview') && (
-          <div className="dock-pane" hidden={activeTab !== 'overview'}>
+        {isMounted('overview') && (
+          <DockPane tab="overview" active={activeTab === 'overview'}>
             <OverviewPanel />
-          </div>
+          </DockPane>
         )}
-        {visited.includes('history') && (
-          <div className="dock-pane" hidden={activeTab !== 'history'}>
+        {isMounted('history') && (
+          <DockPane tab="history" active={activeTab === 'history'}>
             <SessionHistoryPanel
               onOpenSessionInScope={onOpenSessionInScope}
               onSessionSelected={onSessionSelected}
             />
-          </div>
+          </DockPane>
         )}
       </div>
     </aside>

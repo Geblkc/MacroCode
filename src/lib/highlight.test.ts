@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { highlight, isKnownLang } from './highlight';
+import { clearHighlightCache, highlight, isKnownLang } from './highlight';
 
 const classesOf = (code: string, lang: string) =>
   highlight(code, lang)
@@ -62,5 +62,17 @@ describe('highlight', () => {
     expect(isKnownLang('py')).toBe(true);
     expect(isKnownLang('sh')).toBe(true);
     expect(isKnownLang('xyz')).toBe(false);
+  });
+
+  it('Faz 7 (P1-A): aynı (içerik + dil) için önbellekten aynı diziyi döner', () => {
+    clearHighlightCache();
+    const a = highlight('const x = 1;', 'ts');
+    const b = highlight('const x = 1;', 'ts');
+    expect(b).toBe(a);
+    // Farklı dil ayrı kayıt (aynı kod TS'te anahtar, python'da değil).
+    const c = highlight('const x = 1;', 'python');
+    expect(c).not.toBe(a);
+    clearHighlightCache();
+    expect(highlight('const x = 1;', 'ts')).not.toBe(a);
   });
 });

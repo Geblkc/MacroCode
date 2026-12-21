@@ -4,8 +4,13 @@ import { useSessionInsights } from '../../hooks/useSessionInsights';
 import { Icon } from '../icons';
 import LiveRun from './LiveRun';
 
+interface Props {
+  /** Dock sekmesi aktif mi (gizliyken canlı sayaç tick atmaz). */
+  active?: boolean;
+}
+
 /** Bağlam paneli — agent'ın canlı araç akışı. */
-export default function ContextPanel() {
+export default function ContextPanel({ active = true }: Props) {
   const t = useT();
   const { hasSession, name, model, provider, insights } = useSessionInsights();
   const activity = useActiveAgentActivity();
@@ -35,7 +40,7 @@ export default function ContextPanel() {
         </span>
       </header>
 
-      <LiveRun insights={insights} activity={activity} />
+      <LiveRun insights={insights} activity={activity} active={active} />
     </div>
   );
 }

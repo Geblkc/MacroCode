@@ -1,9 +1,8 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { useT } from '../../lib/i18n';
 import { useSettingsStore } from '../../store/settings';
 import { useGitStore } from '../../store/git';
 import { useSessionInsights } from '../../hooks/useSessionInsights';
-import { deriveTodoState } from '../../lib/engine/tools/todo';
 import { getModel } from '../../lib/providers';
 import type { Session } from '../../types';
 import { Icon, type IconName } from '../icons';
@@ -38,24 +37,23 @@ function formatClock(ts: number, fmt: '24h' | '12h'): string {
  * - model: oturum modelinin görünen adı (Ayarlar'dan gelen ad)
  * - dal: `useGitStore.info.branch` (repo yoksa çip gizlenir)
  * - dosya sayısı: `useSessionInsights().insights.files` (yazma araçlarından)
- * - görev ilerlemesi: `deriveTodoState` (Özet paneliyle tek kaynak)
+ * - görev ilerlemesi: `insights.tasks` (Özet paneliyle tek kaynak)
  * - onay: gerçek bekleyen onay sayısı (uyarı tonu — prototip `.chip-warn`)
  */
 function TaskHeader({ session, pendingCount, clockFormat }: Props) {
   const t = useT();
   const customModels = useSettingsStore((s) => s.customModels);
   const gitBranch = useGitStore((s) => s.info?.branch ?? '');
-  const { insights } = useSessionInsights();
-  const tasks = useMemo(() => deriveTodoState(session.messages).items, [session.messages]);
+  const { insights, toolCallCount, title: insightTitle } = useSessionInsights();
+  // `deriveTodoState(session.messages)` burada tekrar çağrılıyordu; oysa
+  // `insights.tasks` aynı türevden geliyor (bkz. `collectTasks`). Ayrı
+  // `session.messages` bağımlılığı yüzünden her deltada yeniden hesaplanıyordu.
+  const tasks = insights.tasks.items;
 
-  const firstUser = useMemo(
-    () => session.messages.find((m) => m.role === 'user' && m.content.trim().length > 0),
-    [session.messages],
-  );
-
-  const title = firstUser
-    ? (firstUser.content.trim().split('\n')[0] ?? '')
-    : session.name || t('taskHeader.kicker');
+  // Faz 7 (P0-D): başlık ve araç sayacı `useSessionInsights` önbelleğinden
+  // gelir — `session.messages` her deltada yeni referans olduğu için buradaki
+  // `find`/`reduce` taramaları streaming boyunca boşa koşuyordu.
+  const title = insightTitle || session.name || t('taskHeader.kicker');
 
   const mode = session.agentMode ?? 'build';
   const modeLabel =
@@ -70,14 +68,7 @@ function TaskHeader({ session, pendingCount, clockFormat }: Props) {
     mode === 'build' ? 'wrench' : mode === 'plan' ? 'list-checks' : 'message';
   const modelName = getModel(session.model, customModels)?.name ?? session.model;
 
-  const toolCalls = useMemo(
-    () =>
-      session.messages.reduce(
-        (n, m) => n + (m.role === 'assistant' ? (m.toolCalls?.length ?? 0) : 0),
-        0,
-      ),
-    [session.messages],
-  );
+  const toolCalls = toolCallCount;
 
   const doneTasks = tasks.filter((x) => x.done).length;
 

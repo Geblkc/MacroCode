@@ -5,6 +5,11 @@
   açabilir. React mount olup `App.tsx` store değerlerini yazana kadar oluşacak
   "monospace" yanıp sönmesini (FOUC) önler. Persist edilmiş bir kullanıcı
   tercihi varsa App.tsx bunları ezer.
+
+  Açılış splash'i (#splash) React kökünün dışında, satır içi stillerle durur:
+  harici CSS/JS yüklenmeden ilk karede boyanır, uygulama arka planda boot
+  olurken tam ekran örter. `src/lib/splash.ts` boot bitince (en az 3.5 sn)
+  fade-out ile kaldırır.
 -->
 <html lang="tr" data-contrast="normal" data-uifont="inter">
   <head>
@@ -13,8 +18,136 @@
     <title>MacroCode</title>
     <link rel="icon" type="image/svg+xml" href="/macrocode-logo.svg" />
     <!-- Fontlar yerel olarak paketlenir (public/fonts) — çalışma anında ağ isteği yok. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #08090b;
+      }
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #08090b;
+        color: #e8eaed;
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        transition: opacity 350ms ease;
+        will-change: opacity;
+      }
+      #splash::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          circle at 50% 42%,
+          rgba(0, 230, 118, 0.1),
+          rgba(0, 230, 118, 0) 55%
+        );
+        pointer-events: none;
+      }
+      #splash.splash--hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #splash .splash-logo {
+        position: relative;
+        width: 88px;
+        height: 88px;
+        animation: splash-breathe 2.4s ease-in-out infinite;
+        filter: drop-shadow(0 0 26px rgba(0, 230, 118, 0.28));
+      }
+      #splash .splash-name {
+        position: relative;
+        margin: 4px 0 0;
+        font-size: 26px;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+        line-height: 1;
+      }
+      #splash .splash-tag {
+        position: relative;
+        margin: -12px 0 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: #7c8694;
+      }
+      #splash .splash-bar {
+        position: relative;
+        width: 148px;
+        height: 2px;
+        margin-top: 10px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+      #splash .splash-bar span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 42%;
+        border-radius: 2px;
+        background: linear-gradient(90deg, rgba(0, 230, 118, 0), #00e676, rgba(0, 230, 118, 0));
+        animation: splash-slide 1.3s ease-in-out infinite;
+      }
+      #splash .splash-status {
+        position: relative;
+        margin: 0;
+        font-size: 12.5px;
+        color: #5f6a78;
+      }
+      @keyframes splash-breathe {
+        0%,
+        100% {
+          transform: scale(0.97);
+          opacity: 0.88;
+        }
+        50% {
+          transform: scale(1.03);
+          opacity: 1;
+        }
+      }
+      @keyframes splash-slide {
+        0% {
+          left: -42%;
+        }
+        100% {
+          left: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .splash-logo,
+        #splash .splash-bar span {
+          animation: none;
+        }
+        #splash .splash-bar span {
+          left: 0;
+          width: 100%;
+          opacity: 0.6;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-live="polite" aria-label="MacroCode hazırlanıyor">
+      <img class="splash-logo" src="/macrocode-logo.svg" alt="" draggable="false" />
+      <p class="splash-name">MacroCode</p>
+      <p class="splash-tag">AI Terminal</p>
+      <div class="splash-bar" aria-hidden="true"><span></span></div>
+      <p class="splash-status">Hazırlanıyor…</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

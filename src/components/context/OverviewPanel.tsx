@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useT } from '../../lib/i18n';
 import type { TranslationKey } from '../../lib/i18n';
 import { useSessionInsights } from '../../hooks/useSessionInsights';
@@ -7,7 +6,6 @@ import { useGitStore } from '../../store/git';
 import { useSettingsStore } from '../../store/settings';
 import { getModel } from '../../lib/providers';
 import { formatCost, formatTokens } from '../../lib/pricing';
-import { deriveTodoState } from '../../lib/engine/tools/todo';
 import type { AgentMode } from '../../types';
 import { Icon } from '../icons';
 import UsageDetails from './UsageDetails';
@@ -41,12 +39,9 @@ export default function OverviewPanel() {
   const customModels = useSettingsStore((s) => s.customModels);
   const gitBranch = useGitStore((s) => s.info?.branch ?? '');
 
-  /** Görev ilerlemesi — TaskHeader ve `TasksSection` ile aynı kaynak. */
-  const todo = useMemo(
-    () => (session ? deriveTodoState(session.messages) : { items: [] }),
-    [session],
-  );
-  const doneTasks = todo.items.filter((x) => x.done).length;
+  /** Görev ilerlemesi — TaskHeader ve `TasksSection` ile aynı kaynak (`insights.tasks`). */
+  const todo = insights.tasks;
+  const doneTasks = todo.done;
 
   if (!hasSession) {
     return (

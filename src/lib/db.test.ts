@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   appendAudit,
   appendUsageEvent,
+  createSessionPersister,
   loadSessionsFromDb,
   parseSession,
+  pruneOldRecords,
   readAuditLog,
   readUsageEvents,
+  resetRetentionSweep,
+  RETENTION_DAYS,
   saveSessionsToDb,
+  sweepRetentionOnce,
   type SqlDatabase,
 } from './db';
 import type { Session, UsageEvent } from '../types';
@@ -435,5 +440,149 @@ describe('C4 — usage_events.agent_id', () => {
     });
     const rows = await readUsageEvents(db);
     expect(rows[0].agentId).toBeUndefined();
+  });
+});
+
+/** DELETE desteği olan sahte DB: `ts < $1` budamasını test eder. */
+function retentionDb(usageTs: number[], auditTs: number[]): SqlDatabase {
+  const usage = usageTs.map((ts, i) => ({ id: `u${i}`, ts }));
+  const audit = auditTs.map((ts, i) => ({ id: `a${i}`, ts }));
+  return {
+    async execute(query: string, bind?: unknown[]) {
+      const q = query.trim().toUpperCase();
+      if (q.includes('DELETE FROM USAGE_EVENTS')) {
+        const cutoff = Number((bind ?? [])[0] ?? 0);
+        const before = usage.length;
+        for (let i = usage.length - 1; i >= 0; i--) if (usage[i].ts < cutoff) usage.splice(i, 1);
+        return { rowsAffected: before - usage.length };
+      }
+      if (q.includes('DELETE FROM AUDIT_LOG')) {
+        const cutoff = Number((bind ?? [])[0] ?? 0);
+        const before = audit.length;
+        for (let i = audit.length - 1; i >= 0; i--) if (audit[i].ts < cutoff) audit.splice(i, 1);
+        return { rowsAffected: before - audit.length };
+      }
+      return null;
+    },
+    async select<T>(): Promise<T> {
+      return [...usage, ...audit] as unknown as T;
+    },
+  };
+}
+
+describe('createSessionPersister (kısmi yazma)', () => {
+  const mkSession = (id: string, over: Partial<Session> = {}): Session =>
+    ({
+      id,
+      name: id,
+      messages: [],
+      model: 'claude-sonnet-4-5',
+      provider: 'anthropic',
+      createdAt: 1,
+      updatedAt: 1,
+      ...over,
+    }) as Session;
+
+  it('ilk yazma tam senkron, sonrakiler yalnız kirleneni gönderir', () => {
+    const calls: Array<{ ids: string[]; options?: unknown }> = [];
+    const p = createSessionPersister(
+      (sessions, _active, options) => calls.push({ ids: sessions.map((s) => s.id), options }),
+      0,
+      { partial: true },
+    );
+    const a = mkSession('a');
+    const b = mkSession('b');
+    p.schedule([a, b], 'a');
+    p.flush();
+    expect(calls.length).toBe(1);
+    expect(calls[0].ids).toEqual(['a', 'b']);
+    expect(calls[0].options).toBeUndefined();
+
+    // Yalnız a değişti → yalnız a gönderilir.
+    const a2 = mkSession('a', { updatedAt: 2 });
+    p.schedule([a2, b], 'a');
+    p.flush();
+    expect(calls[1].ids).toEqual(['a']);
+    expect(calls[1].options).toEqual({ prune: false, deletedIds: [] });
+  });
+
+  it('hiçbir şey değişmeden schedule → yazma yok', () => {
+    const calls: string[][] = [];
+    const p = createSessionPersister((sessions) => calls.push(sessions.map((s) => s.id)), 0, {
+      partial: true,
+    });
+    const a = mkSession('a');
+    p.schedule([a], 'a');
+    p.flush();
+    p.schedule([a], 'a');
+    p.flush();
+    expect(calls.length).toBe(1);
+  });
+
+  it('silinen oturum deletedIds ile bildirilir', () => {
+    const calls: Array<{ ids: string[]; options?: { deletedIds?: string[] } }> = [];
+    const p = createSessionPersister(
+      (sessions, _active, options) =>
+        calls.push({ ids: sessions.map((s) => s.id), options: options as never }),
+      0,
+      { partial: true },
+    );
+    const a = mkSession('a');
+    const b = mkSession('b');
+    p.schedule([a, b], 'a');
+    p.flush();
+    // b silindi.
+    p.schedule([a], 'a');
+    p.flush();
+    expect(calls[1].ids).toEqual([]);
+    expect(calls[1].options?.deletedIds).toEqual(['b']);
+  });
+
+  it('partial kapalıyken her yazma tam senkron (eski davranış)', () => {
+    const calls: string[][] = [];
+    const p = createSessionPersister((sessions) => calls.push(sessions.map((s) => s.id)), 0);
+    const a = mkSession('a');
+    p.schedule([a], 'a');
+    p.flush();
+    p.schedule([a], 'a');
+    p.flush();
+    expect(calls.length).toBe(2);
+    expect(calls[1]).toEqual(['a']);
+  });
+});
+
+describe('retansiyon (pruneOldRecords)', () => {
+  it('90 günden eski usage_events ve audit_log satırlarını siler', async () => {
+    const now = Date.now();
+    const old = now - 100 * 24 * 60 * 60 * 1000;
+    const fresh = now - 10 * 24 * 60 * 60 * 1000;
+    const db = retentionDb([old, fresh], [old, fresh, old]);
+    const res = await pruneOldRecords(RETENTION_DAYS, db);
+    expect(res.usage).toBe(1);
+    expect(res.audit).toBe(2);
+    const left = (await db.select<Array<{ id: string }>>('SELECT *')) ?? [];
+    expect(left.length).toBe(2);
+  });
+
+  it('kaç gün parametresi uygulanır', async () => {
+    const now = Date.now();
+    const db = retentionDb([now - 2 * 24 * 60 * 60 * 1000], [now - 2 * 24 * 60 * 60 * 1000]);
+    const res = await pruneOldRecords(1, db);
+    expect(res.usage).toBe(1);
+    expect(res.audit).toBe(1);
+  });
+
+  it('sweepRetentionOnce yalnız bir kez çalışır', async () => {
+    resetRetentionSweep();
+    const now = Date.now();
+    const oldRow = { id: 'x', ts: now - 200 * 24 * 60 * 60 * 1000 };
+    const db = retentionDb([oldRow.ts], []);
+    await sweepRetentionOnce(db);
+    // İlk süpürme eski satırı sildi.
+    expect((await db.select<Array<{ id: string }>>('SELECT *')).length).toBe(0);
+    // Bayrak nedeniyle ikinci çağrı yeni eklenmiş eski satıra dokunmaz.
+    const db2 = retentionDb([oldRow.ts], []);
+    await sweepRetentionOnce(db2);
+    expect((await db2.select<Array<{ id: string }>>('SELECT *')).length).toBe(1);
   });
 });

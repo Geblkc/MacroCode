@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isSafeHref, tokenizeBlocks, tokenizeInlineRich } from './markdown';
+import {
+  blockKeys,
+  commonBlockPrefix,
+  isSafeHref,
+  tokenizeBlocks,
+  tokenizeInlineRich,
+} from './markdown';
 
 describe('tokenizeBlocks', () => {
   it('başlıkları tanır (h1-h6)', () => {
@@ -80,6 +86,38 @@ describe('tokenizeInlineRich', () => {
   it('tehlikeli şemalı bağlantıyı düz metne çevirir', () => {
     const t = tokenizeInlineRich('[x](javascript:alert(1))');
     expect(t.every((x) => x.kind === 'text')).toBe(true);
+  });
+});
+
+describe('Faz 7 (P1-A) — blok bazlı artımlı render anahtarları', () => {
+  it('tamamlanmış blokların öneki korunur (yalnız kuyruk değişir)', () => {
+    const base = tokenizeBlocks('## Başlık\n\nParagraf\n\n```ts\nconst a = 1;\n```');
+    const grown = tokenizeBlocks('## Başlık\n\nParagraf\n\n```ts\nconst a = 1;\nconst b = 2;\n```');
+    const prev = blockKeys(base);
+    const next = blockKeys(grown);
+    // İlk iki blok (başlık + paragraf) aynı → 2 blok yeniden kurulmaz.
+    expect(commonBlockPrefix(prev, next)).toBe(2);
+    // Değişen kod bloğu kuyrukta kalır.
+    expect(next.length).toBe(3);
+  });
+
+  it('blok sınırı kayarsa (paragraf → liste) önek kırılır', () => {
+    const a = blockKeys(tokenizeBlocks('metin'));
+    const b = blockKeys(tokenizeBlocks('- madde 1\n- madde 2'));
+    expect(commonBlockPrefix(a, b)).toBe(0);
+  });
+
+  it('boş/aynı girdide önek tüm blokları kapsar', () => {
+    const keys = blockKeys(tokenizeBlocks('a\n\nb'));
+    expect(commonBlockPrefix(keys, keys)).toBe(keys.length);
+    expect(commonBlockPrefix([], keys)).toBe(0);
+    expect(commonBlockPrefix(keys, [])).toBe(0);
+  });
+
+  it('kanonik anahtar içerik değişimini ayırt eder', () => {
+    const a = blockKeys(tokenizeBlocks('```ts\nconst a = 1;\n```'))[0];
+    const b = blockKeys(tokenizeBlocks('```ts\nconst a = 2;\n```'))[0];
+    expect(a).not.toBe(b);
   });
 });
 

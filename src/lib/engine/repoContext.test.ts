@@ -6,7 +6,15 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...(args as [string])),
 }));
 
-import { buildMapText, composeProjectBlock, readFilesBatch, type TreeEntry } from './repoContext';
+import {
+  buildMapText,
+  buildRepoContext,
+  clearRepoContextCache,
+  composeProjectBlock,
+  readFilesBatch,
+  REPO_CONTEXT_STALE_MS,
+  type TreeEntry,
+} from './repoContext';
 import { budgetHeads, headsBudgetFor } from './fileHeads';
 
 describe('Faz 9 — repo bağlamı (harita + anahtar dosyalar + hafıza)', () => {
@@ -154,5 +162,73 @@ describe('Faz 1 — batch okuma IPC', () => {
   it('boş liste için IPC yapmaz', async () => {
     await expect(readFilesBatch('/tmp', [])).resolves.toEqual([]);
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Faz 7 (P0-A) — repo bağlamı önbelleği (stale-while-revalidate)', () => {
+  const tree: TreeEntry[] = [
+    { path: 'package.json', size: 100, mtime: 1 },
+    { path: 'src/a.ts', size: 40, mtime: 1 },
+  ];
+
+  let listCalls = 0;
+
+  beforeEach(() => {
+    clearRepoContextCache();
+    listCalls = 0;
+    invokeMock.mockReset();
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_tree') {
+        listCalls += 1;
+        return tree;
+      }
+      if (cmd === 'read_files_batch') return [];
+      if (cmd === 'memory_read') return '';
+      return null;
+    });
+  });
+
+  afterEach(() => {
+    clearRepoContextCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('ikinci çağrı list_tree IPC beklemeden aynı değeri döner', async () => {
+    const first = await buildRepoContext('/ws', { model: 'm', maxChars: 2000 });
+    expect(listCalls).toBe(1);
+    const second = await buildRepoContext('/ws', { model: 'm', maxChars: 2000 });
+    expect(second.text).toBe(first.text);
+    // Taze kayıt: hiçbir IPC yapılmadı (liste çağrısı artmadı).
+    expect(listCalls).toBe(1);
+  });
+
+  it('bayat kayıtta eski değer hemen döner, tazeleme arka planda bir kez koşar', async () => {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await buildRepoContext('/ws', { model: 'm', maxChars: 2000 });
+      expect(listCalls).toBe(1);
+      // Yaşı eşiğin üstüne çıkar (saat ileri alınır).
+      spy.mockReturnValue(now + REPO_CONTEXT_STALE_MS + 1000);
+      const stale = await buildRepoContext('/ws', { model: 'm', maxChars: 2000 });
+      expect(stale.text).toContain('package.json');
+      // Arka plan tazelemesi başlatıldı, ama çağrı onu beklemedi.
+      await vi.waitFor(() => expect(listCalls).toBe(2));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('farklı harita bütçesi ayrı önbellek girdisidir', async () => {
+    const a = await buildRepoContext('/ws', { model: 'm', maxChars: 2000 });
+    // 16 karakter: ikinci satır bütçeye sığmaz → harita kırpılır.
+    const b = await buildRepoContext('/ws', { model: 'm', maxChars: 16 });
+    // Aynı kök, farklı bütçe → anahtar farklı, önbellek karışmaz.
+    expect(listCalls).toBe(2);
+    expect(b.fileCount).toBe(a.fileCount);
+    // Küçük bütçede dosya listesi kırpılır (geniş bütçede dosyalar görünür).
+    expect(a.text).toContain('- src/a.ts');
+    expect(b.text).not.toContain('- src/a.ts');
   });
 });

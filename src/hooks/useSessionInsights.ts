@@ -2,11 +2,9 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
-import { getModel } from '../lib/providers';
-import { contextUsage } from '../lib/engine/contextUsage';
 import type { ContextUsage } from '../lib/engine/contextUsage';
-import { buildSessionInsights } from '../lib/sessionInsights';
 import type { SessionInsights } from '../lib/sessionInsights';
+import { getSessionInsights } from '../lib/sessionInsightsCache';
 import type { ModelPrice, Provider } from '../types';
 
 export interface SessionInsightsView {
@@ -18,6 +16,10 @@ export interface SessionInsightsView {
   context: ContextUsage | null;
   /** Aktif oturum modelinin 1M token fiyatı (manuel veya katalog). */
   activePrice?: ModelPrice;
+  /** Faz 7 (P0-D): TaskHeader çipi — asistan araç çağrılarının toplamı. */
+  toolCallCount: number;
+  /** Faz 7 (P0-D): ilk kullanıcı mesajından tek satırlık başlık (yoksa ''). */
+  title: string;
 }
 
 const EMPTY_INSIGHTS: SessionInsights = {
@@ -79,25 +81,31 @@ export function useSessionInsights(): SessionInsightsView {
         provider: null,
         insights: EMPTY_INSIGHTS,
         context: null,
+        toolCallCount: 0,
+        title: '',
       };
     }
-    const priceCache = new Map<string, ModelPrice | undefined>();
-    const priceOf = (modelId: string) => {
-      const explicit = prices[modelId];
-      if (explicit) return explicit;
-      if (priceCache.has(modelId)) return priceCache.get(modelId);
-      const found = getModel(modelId, customModels)?.catalogPrice;
-      priceCache.set(modelId, found);
-      return found;
-    };
+    // 5 bileşen aynı türevleri istiyor: modül düzeyi önbellek (oturum +
+    // usageRevision + model + fiyat referansı) taramayı tekrarı önler.
+    const derived = getSessionInsights({
+      sessionId: sess.id,
+      rev,
+      messageCount: sess.messages.length,
+      messages: sess.messages,
+      model: sess.model,
+      prices,
+      customModels,
+    });
     return {
       hasSession: true,
       name: sess.name,
       model: sess.model,
       provider: sess.provider,
-      insights: buildSessionInsights(sess.messages, sess.model, priceOf),
-      context: contextUsage(sess.messages, sess.model, customModels),
-      activePrice: priceOf(sess.model),
+      insights: derived.insights,
+      context: derived.context,
+      activePrice: derived.activePrice,
+      toolCallCount: derived.toolCallCount,
+      title: derived.title,
     };
   }, [meta.id, meta.name, meta.model, meta.provider, rev, messageCount, prices, customModels]);
 }
