@@ -55,6 +55,19 @@ const CATALOG_LABELS: Record<string, string> = {
   zhipuai: 'GLM (Zhipu AI)',
   nvidia: 'NVIDIA',
   evren: 'EVREN LLM',
+  githubcopilot: 'GitHub Copilot',
+  abacus: 'Abacus.AI',
+  alibaba: 'Alibaba (Qwen)',
+  bedrock: 'Amazon Bedrock',
+  cloudflare: 'Cloudflare AI Gateway',
+  commandcode: 'Command Code',
+  deepinfra: 'DeepInfra',
+  huggingface: 'Hugging Face',
+  kilogateway: 'Kilo Gateway',
+  meta: 'Meta (Llama API)',
+  mistral: 'Mistral',
+  vercel: 'Vercel AI Gateway',
+  opencode: 'OpenCode Zen',
 };
 
 function fmtCtx(n: number): string {

@@ -13,7 +13,14 @@ export const FALLBACK_EFFORT_VALUES = ['low', 'medium', 'high'] as const;
 
 export type ReasoningMode = 'effort' | 'toggle' | 'fixed' | 'none';
 
-const NEW_REASONING_PROVIDERS = new Set(['minimax', 'moonshotai', 'zhipuai']);
+const NEW_REASONING_PROVIDERS = new Set([
+  'minimax',
+  'moonshotai',
+  'zhipuai',
+  // reasoningOptions (toggle/effort) bildiren yeni sağlayıcılar.
+  'alibaba',
+  'githubcopilot',
+]);
 
 export function reasoningModeForModel(model: Model | undefined): ReasoningMode {
   if (!model) return 'effort';

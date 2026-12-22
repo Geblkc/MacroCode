@@ -346,12 +346,12 @@ describe('openaiCompatible fabrikası', () => {
   });
 });
 
-describe('registry bütünlüğü (12 provider)', () => {
+describe('registry bütünlüğü (25 provider)', () => {
   /** Modelleri yalnızca canlı `/v1/models` keşfinden gelen sağlayıcılar. */
   const LIVE_ONLY = new Set<string>(['nvidia']);
 
   it('her provider kayıtlı, modelli, default model geçerli', () => {
-    expect(PROVIDER_IDS).toHaveLength(12);
+    expect(PROVIDER_IDS).toHaveLength(25);
     for (const id of PROVIDER_IDS) {
       expect(PROVIDERS[id], id).toBeDefined();
       if (!LIVE_ONLY.has(id)) {

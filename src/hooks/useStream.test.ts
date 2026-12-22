@@ -15,6 +15,19 @@ const KEYS: ApiKeys = {
   zhipuai: '',
   nvidia: '',
   evren: '',
+  githubcopilot: '',
+  abacus: '',
+  alibaba: '',
+  bedrock: '',
+  cloudflare: '',
+  commandcode: '',
+  deepinfra: '',
+  huggingface: '',
+  kilogateway: '',
+  meta: '',
+  mistral: '',
+  vercel: '',
+  opencode: '',
 };
 
 const base = {

@@ -1,5 +1,18 @@
 import type { Provider } from '../../types';
 import { EVREN_BASE_URL, isEvrenTermsError } from './evren';
+import { GITHUB_COPILOT_BASE_URL } from './githubcopilot';
+import { ABACUS_BASE_URL } from './abacus';
+import { ALIBABA_BASE_URL } from './alibaba';
+import { BEDROCK_BASE_URL } from './bedrock';
+import { CLOUDFLARE_BASE_URL } from './cloudflare';
+import { COMMANDCODE_BASE_URL } from './commandcode';
+import { DEEPINFRA_BASE_URL } from './deepinfra';
+import { HUGGINGFACE_BASE_URL } from './huggingface';
+import { KILOGATEWAY_BASE_URL } from './kilogateway';
+import { META_BASE_URL } from './meta';
+import { MISTRAL_BASE_URL } from './mistral';
+import { VERCEL_BASE_URL } from './vercel';
+import { OPENCODE_BASE_URL } from './opencode';
 import { DEFAULT_OLLAMA_URL } from './ollama';
 import { fetchFor } from './rustFetch';
 
@@ -24,6 +37,19 @@ const OPENAI_COMPATIBLE_BASE: Partial<Record<Provider, string>> = {
   zhipuai: 'https://api.z.ai/api/paas/v4',
   nvidia: 'https://integrate.api.nvidia.com/v1',
   evren: EVREN_BASE_URL,
+  githubcopilot: GITHUB_COPILOT_BASE_URL,
+  abacus: ABACUS_BASE_URL,
+  alibaba: ALIBABA_BASE_URL,
+  bedrock: BEDROCK_BASE_URL,
+  cloudflare: CLOUDFLARE_BASE_URL,
+  commandcode: COMMANDCODE_BASE_URL,
+  deepinfra: DEEPINFRA_BASE_URL,
+  huggingface: HUGGINGFACE_BASE_URL,
+  kilogateway: KILOGATEWAY_BASE_URL,
+  meta: META_BASE_URL,
+  mistral: MISTRAL_BASE_URL,
+  vercel: VERCEL_BASE_URL,
+  opencode: OPENCODE_BASE_URL,
 };
 
 /**

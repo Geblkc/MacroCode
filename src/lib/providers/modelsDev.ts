@@ -39,6 +39,19 @@ export const MODELS_DEV_PROVIDERS: Record<string, string> = {
   minimax: 'minimax',
   moonshotai: 'moonshotai',
   zhipuai: 'zai',
+  alibaba: 'alibaba',
+  mistral: 'mistral',
+  vercel: 'vercel',
+  meta: 'meta',
+  deepinfra: 'deepinfra',
+  huggingface: 'huggingface',
+  bedrock: 'amazon-bedrock',
+  // Eşlenmeyenler: `githubcopilot` ve `opencode` models.dev'de barındırılan
+  // modellerin kopyalarını sunar (kayıtlar yanıltıcı olur); `abacus`,
+  // `commandcode` ve `kilogateway` ise sağlayıcıya özel yönlendirme/gateway
+  // uçlarıdır ve models.dev'de karşılıkları yoktur. `cloudflare` AI Gateway
+  // bir proxy'dir; model kimlikleri kullanıcının gateway yapılandırmasına
+  // bağlı olduğundan katalog eşlemesi güvenli değildir.
 };
 
 /** Katalogun bayat sayılma süresi (24 saat). */

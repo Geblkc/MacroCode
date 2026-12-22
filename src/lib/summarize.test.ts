@@ -15,6 +15,19 @@ const KEYS: ApiKeys = {
   zhipuai: '',
   nvidia: '',
   evren: '',
+  githubcopilot: '',
+  abacus: '',
+  alibaba: '',
+  bedrock: '',
+  cloudflare: '',
+  commandcode: '',
+  deepinfra: '',
+  huggingface: '',
+  kilogateway: '',
+  meta: '',
+  mistral: '',
+  vercel: '',
+  opencode: '',
 };
 
 describe('Faz 2 D.3 — özetleyici yapılandırma', () => {

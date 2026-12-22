@@ -75,6 +75,19 @@ const EMPTY_KEYS: ApiKeys = {
   zhipuai: '',
   nvidia: '',
   evren: '',
+  githubcopilot: '',
+  abacus: '',
+  alibaba: '',
+  bedrock: '',
+  cloudflare: '',
+  commandcode: '',
+  deepinfra: '',
+  huggingface: '',
+  kilogateway: '',
+  meta: '',
+  mistral: '',
+  vercel: '',
+  opencode: '',
 };
 
 /** Provider -> keystore anahtar adi (`ollama` URL saklar). */

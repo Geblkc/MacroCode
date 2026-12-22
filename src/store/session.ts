@@ -17,6 +17,7 @@ import {
 } from '../lib/workspaceScope';
 import { useWorkspaceStore } from './workspace';
 import { clearComposerDraft } from '../lib/composerDrafts';
+import { isImageRef, refImages, resolveImages } from '../lib/imageDepot';
 import { dropSessionInsights } from '../lib/sessionInsightsCache';
 
 export function createId(): string {
@@ -59,6 +60,19 @@ export function normalizePersistedSessions(sessions: readonly Session[]): Sessio
   return sessions.map((sess) => {
     if (!sess || typeof sess !== 'object') return sess;
     let next = sess;
+    // Faz 8 (P2-14): localStorage'dan gelen görsel referansları data URL'ye
+    // çözülür. Bellek sözleşmesi `Message.images` = data URL'dir (sağlayıcılar
+    // ve görünüm bunu bekler); depodan düşmüş (LRU) referanslar atlanır.
+    if (Array.isArray(next.messages) && next.messages.length > 0) {
+      let imagesChanged = false;
+      const messages = next.messages.map((m) => {
+        if (!m || !Array.isArray(m.images) || m.images.length === 0) return m;
+        if (!m.images.some((v) => isImageRef(v))) return m;
+        imagesChanged = true;
+        return { ...m, images: resolveImages(m.images) };
+      });
+      if (imagesChanged) next = { ...next, messages };
+    }
     if ('agentMode' in next) {
       next = { ...next, agentMode: normalizeAgentMode(next.agentMode, 'plan') };
     }
@@ -232,6 +246,32 @@ interface SessionStore {
 }
 
 type PersistedSessionState = Pick<SessionStore, 'sessions' | 'activeSessionId'>;
+
+/**
+ * Faz 8 (P2-14) — oturumun kalıcılık kopyasında görselleri referansa çevirir.
+ *
+ * `partialize` her `set()`'te çağrılır (streaming'de saniyede onlarca kez);
+ * görsel içermeyen oturumlar için aynı referans döner, görselli olanlar
+ * oturum referansına göre önbelleklenir → streaming boyunca mesaj dizisi
+ * yeniden taranmaz (memo). Oturum nesnesi değişince (yeni mesaj/delta) önbellek
+ * tazelenir; bu yüzden anahtar **referans** (WeakMap) ve önbelleklenen çıktı
+ * o oturumun kopyasıdır.
+ */
+const refMessageCache = new WeakMap<Message, Message>();
+
+function imageRefMessage(m: Message): Message {
+  if ((m.images?.length ?? 0) === 0) return m;
+  const cached = refMessageCache.get(m);
+  if (cached) return cached;
+  const out = { ...m, images: refImages(m.images!) };
+  refMessageCache.set(m, out);
+  return out;
+}
+
+function imageRefSession(sess: Session): Session {
+  if (!sess.messages.some((m) => (m.images?.length ?? 0) > 0)) return sess;
+  return { ...sess, messages: sess.messages.map(imageRefMessage) };
+}
 
 /**
  * Faz 1: localStorage yazımı ertelenir (streaming sırasında serialize YOK).
@@ -744,8 +784,25 @@ export const useSessionStore = create<SessionStore>()(
       // Faz 1: serialize + localStorage yazımı debounce edilir; her token'da
       // tüm transkript stringify edilmez.
       storage: sessionPersist.storage,
+      /**
+       * Faz 8 (P2-14) — **görseller localStorage kaydından çıkarılır.**
+       *
+       * `persist` her `set()`'te (streaming'de saniyede onlarca kez) tüm
+       * oturumları serialize eder. Ekli görseller tam data URL olarak
+       * `Message.images` içinde durduğu için her yazma 200–400 KB'lık base64
+       * bloklarını kopyalıyor ve birkaç ekli sohbet ~5 MB localStorage
+       * kotasını doldurup **tüm** oturum kaydını düşürebiliyordu.
+       *
+       * Burada içerik-adresli ayrı depoya (bkz. `lib/imageDepot.ts`) referans
+       * yazılır: `images: ['img:abc']`. Hidrasyonda `merge` referansı data
+       * URL'ye geri çözer — bellekteki sözleşme (data URL) değişmez.
+       *
+       * Alabildiğimiz kadar hızlı tutulur: `refImages` yalnız zaten depoda
+       * olan (bu süreçte görülmüş) data URL'ler için Map sorgusu yapar; ilk
+       * görülüşte hash bir kez hesaplanır.
+       */
       partialize: (s): PersistedSessionState => ({
-        sessions: s.sessions,
+        sessions: s.sessions.map(imageRefSession),
         activeSessionId: s.activeSessionId,
       }),
       /**

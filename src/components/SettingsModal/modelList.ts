@@ -24,6 +24,19 @@ export function keyedProviders(draft: Draft): ApiKeys {
     zhipuai: '',
     nvidia: '',
     evren: '',
+    githubcopilot: '',
+    abacus: '',
+    alibaba: '',
+    bedrock: '',
+    cloudflare: '',
+    commandcode: '',
+    deepinfra: '',
+    huggingface: '',
+    kilogateway: '',
+    meta: '',
+    mistral: '',
+    vercel: '',
+    opencode: '',
   };
   for (const p of Object.keys(draft.secrets) as Provider[]) {
     if (p === 'ollama') continue;

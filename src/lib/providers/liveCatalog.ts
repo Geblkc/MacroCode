@@ -35,7 +35,23 @@ const DEFAULT_MAX_OUTPUT = 8_192;
  * bulunmayan modellerde güvenli varsayılan (`tools: false`) ajan modunu
  * gereksiz yere kilitliyordu. Diğer sağlayıcılarda temkinli davranılır.
  */
-const LIVE_TOOLS_BY_DEFAULT: ReadonlySet<Provider> = new Set<Provider>(['nvidia']);
+const LIVE_TOOLS_BY_DEFAULT: ReadonlySet<Provider> = new Set<Provider>([
+  'nvidia',
+  // OpenAI uyumlu tools şemasını destekleyen yeni sağlayıcılar.
+  'githubcopilot',
+  'abacus',
+  'alibaba',
+  'bedrock',
+  'cloudflare',
+  'commandcode',
+  'deepinfra',
+  'huggingface',
+  'kilogateway',
+  'meta',
+  'mistral',
+  'vercel',
+  'opencode',
+]);
 
 let activeLiveCatalog: LiveCatalog = {};
 

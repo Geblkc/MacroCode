@@ -10,7 +10,20 @@ export type Provider =
   | 'moonshotai'
   | 'zhipuai'
   | 'nvidia'
-  | 'evren';
+  | 'evren'
+  | 'githubcopilot'
+  | 'abacus'
+  | 'alibaba'
+  | 'bedrock'
+  | 'cloudflare'
+  | 'commandcode'
+  | 'deepinfra'
+  | 'huggingface'
+  | 'kilogateway'
+  | 'meta'
+  | 'mistral'
+  | 'vercel'
+  | 'opencode';
 
 export type ProviderId = Provider;
 
@@ -258,6 +271,19 @@ export type ApiKeys = {
   zhipuai: string;
   nvidia: string;
   evren: string;
+  githubcopilot: string;
+  abacus: string;
+  alibaba: string;
+  bedrock: string;
+  cloudflare: string;
+  commandcode: string;
+  deepinfra: string;
+  huggingface: string;
+  kilogateway: string;
+  meta: string;
+  mistral: string;
+  vercel: string;
+  opencode: string;
 };
 
 export type LineType = 'user' | 'ai' | 'sys' | 'err' | 'warn';

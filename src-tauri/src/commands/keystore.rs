@@ -17,7 +17,7 @@ const STORE_PATH: &str = "keys.json";
 const KEYRING_SERVICE: &str = "com.macrocode.app";
 const KEYRING_ACCOUNT_PREFIX: &str = "api-key:";
 
-const VALID_PROVIDERS: [&str; 12] = [
+const VALID_PROVIDERS: [&str; 25] = [
     "anthropic",
     "openai",
     "gemini",
@@ -30,6 +30,19 @@ const VALID_PROVIDERS: [&str; 12] = [
     "zhipuai",
     "nvidia",
     "evren",
+    "githubcopilot",
+    "abacus",
+    "alibaba",
+    "bedrock",
+    "cloudflare",
+    "commandcode",
+    "deepinfra",
+    "huggingface",
+    "kilogateway",
+    "meta",
+    "mistral",
+    "vercel",
+    "opencode",
 ];
 
 /// "Ollama" / "ollamaurl" gibi varyantlari kanonik forma cevirir.
@@ -55,7 +68,7 @@ fn normalize_provider(raw: &str) -> Result<String, String> {
         }
     }
     Err(format!(
-        "bilinmeyen saglayici: {raw} · anthropic/openai/gemini/ollama/openrouter/deepseek/xai/minimax/moonshotai/zhipuai/nvidia/evren kullan"
+        "bilinmeyen saglayici: {raw} · anthropic/openai/gemini/ollama/openrouter/deepseek/xai/minimax/moonshotai/zhipuai/nvidia/evren/githubcopilot/abacus/alibaba/bedrock/cloudflare/commandcode/deepinfra/huggingface/kilogateway/meta/mistral/vercel/opencode kullan"
     ))
 }
 
@@ -421,27 +434,56 @@ pub struct KeyStatus {
     pub zhipuai: bool,
     pub nvidia: bool,
     pub evren: bool,
+    pub githubcopilot: bool,
+    pub abacus: bool,
+    pub alibaba: bool,
+    pub bedrock: bool,
+    pub cloudflare: bool,
+    pub commandcode: bool,
+    pub deepinfra: bool,
+    pub huggingface: bool,
+    pub kilogateway: bool,
+    pub meta: bool,
+    pub mistral: bool,
+    pub vercel: bool,
+    pub opencode: bool,
 }
+
+/// `key_status` tarafından okunan sağlayıcılar. Sıra `KeyStatus` alanlarıyla
+/// bire bir aynı olmalı (found[i] → i. alan).
+const KEY_STATUS_PROVIDERS: [&str; 25] = [
+    "anthropic",
+    "openai",
+    "gemini",
+    "ollamaUrl",
+    "openrouter",
+    "deepseek",
+    "xai",
+    "minimax",
+    "moonshotai",
+    "zhipuai",
+    "nvidia",
+    "evren",
+    "githubcopilot",
+    "abacus",
+    "alibaba",
+    "bedrock",
+    "cloudflare",
+    "commandcode",
+    "deepinfra",
+    "huggingface",
+    "kilogateway",
+    "meta",
+    "mistral",
+    "vercel",
+    "opencode",
+];
 
 #[tauri::command]
 pub async fn key_status(app: AppHandle) -> Result<KeyStatus, String> {
-    // Faz 4: 12 sağlayıcı sırayla okunuyordu (her biri ayrı D-Bus turu).
+    // Faz 4: sağlayıcılar sırayla okunuyordu (her biri ayrı D-Bus turu).
     // Hepsi aynı anda başlatılır; spawn_blocking zaten worker havuzunda.
-    const PROVIDERS: [&str; 12] = [
-        "anthropic",
-        "openai",
-        "gemini",
-        "ollamaUrl",
-        "openrouter",
-        "deepseek",
-        "xai",
-        "minimax",
-        "moonshotai",
-        "zhipuai",
-        "nvidia",
-        "evren",
-    ];
-    let found = join_all(PROVIDERS.map(|p| has_secret(&app, p))).await;
+    let found = join_all(KEY_STATUS_PROVIDERS.map(|p| has_secret(&app, p))).await;
     Ok(KeyStatus {
         anthropic: found[0],
         openai: found[1],
@@ -455,6 +497,19 @@ pub async fn key_status(app: AppHandle) -> Result<KeyStatus, String> {
         zhipuai: found[9],
         nvidia: found[10],
         evren: found[11],
+        githubcopilot: found[12],
+        abacus: found[13],
+        alibaba: found[14],
+        bedrock: found[15],
+        cloudflare: found[16],
+        commandcode: found[17],
+        deepinfra: found[18],
+        huggingface: found[19],
+        kilogateway: found[20],
+        meta: found[21],
+        mistral: found[22],
+        vercel: found[23],
+        opencode: found[24],
     })
 }
 
@@ -473,7 +528,20 @@ pub async fn has_any_key(app: AppHandle) -> Result<bool, String> {
         || status.moonshotai
         || status.zhipuai
         || status.nvidia
-        || status.evren)
+        || status.evren
+        || status.githubcopilot
+        || status.abacus
+        || status.alibaba
+        || status.bedrock
+        || status.cloudflare
+        || status.commandcode
+        || status.deepinfra
+        || status.huggingface
+        || status.kilogateway
+        || status.meta
+        || status.mistral
+        || status.vercel
+        || status.opencode)
 }
 
 /// Maskeli ipucu (`••••a1b2`): tam değer ASLA dönmez.
@@ -540,6 +608,23 @@ mod tests {
         assert_eq!(normalize_provider("ollamaurl").unwrap(), "ollamaUrl");
         assert_eq!(normalize_provider("NVIDIA").unwrap(), "nvidia");
         assert_eq!(normalize_provider("evren").unwrap(), "evren");
+        assert_eq!(
+            normalize_provider("GitHubCopilot").unwrap(),
+            "githubcopilot"
+        );
+        assert_eq!(normalize_provider("mistral").unwrap(), "mistral");
+        assert_eq!(normalize_provider("VERCEL").unwrap(), "vercel");
+        assert_eq!(normalize_provider("opencode").unwrap(), "opencode");
+    }
+
+    #[test]
+    fn saglayici_listeleri_tutarli() {
+        assert_eq!(VALID_PROVIDERS.len(), 25);
+        assert_eq!(KEY_STATUS_PROVIDERS.len(), 25);
+        // İki liste aynı kümeyi içermeli (sıra aynı; key_status alan sırasıyla eşleşir).
+        for (a, b) in VALID_PROVIDERS.iter().zip(KEY_STATUS_PROVIDERS.iter()) {
+            assert_eq!(a, b);
+        }
     }
 
     #[test]

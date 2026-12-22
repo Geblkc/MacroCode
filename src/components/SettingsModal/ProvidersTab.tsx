@@ -47,6 +47,19 @@ const OVERRIDABLE: Provider[] = [
   'zhipuai',
   'nvidia',
   'evren',
+  'githubcopilot',
+  'abacus',
+  'alibaba',
+  'bedrock',
+  'cloudflare',
+  'commandcode',
+  'deepinfra',
+  'huggingface',
+  'kilogateway',
+  'meta',
+  'mistral',
+  'vercel',
+  'opencode',
 ];
 
 interface SecretRowProps {

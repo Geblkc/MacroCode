@@ -6,6 +6,7 @@
     <a href="https://github.com/Geblkc/MacroCode/releases"><img src="https://img.shields.io/github/v/release/Geblkc/MacroCode?label=release&color=0a7ea4" alt="Sürüm" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-0a7ea4" alt="Platform" />
     <img src="https://img.shields.io/badge/Tauri-v2-24c8db" alt="Tauri v2" />
+    <a href="https://github.com/Geblkc/macrocode-action"><img src="https://img.shields.io/badge/GitHub%20Action-MacroCode%20Review-0a7ea4?logo=githubactions&logoColor=white" alt="GitHub Action: MacroCode Review" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-blue.svg" alt="Lisans: GPL-2.0-only" /></a>
   </p>
   <p><a href="README.md">English</a> · <strong>Türkçe</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a></p>
@@ -92,6 +93,49 @@ Komut önerilerini görmek için `/` yaz, tüm listeyi görmek için `/help` yaz
 | `Ctrl+N` | Yeni oturum |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Oturumlar arası geçiş |
 | `Ctrl+F` | Konuşmada ara |
+
+## GitHub Actions — MacroCode Review
+
+MacroCode ayrıca yapay zekâ destekli pull request incelemeleri için bir GitHub
+Action olarak da yayınlanır. Kendi sağlayıcı anahtarını depo gizli anahtarı
+(secret) olarak verirsin; Action PR diff'ini GitHub API üzerinden okur, modelinden
+somut bulgular ister ve bunları satır içi inceleme yorumu olarak yayınlar. PR
+kodunu hiçbir zaman checkout etmez veya çalıştırmaz; arada MacroCode sunucusu ya
+da telemetri yoktur.
+
+Action ayrı bir depoda yaşar:
+**[Geblkc/macrocode-action](https://github.com/Geblkc/macrocode-action)** (GPL-2.0-only).
+
+1. Sağlayıcı anahtarını depo gizli anahtarı olarak ekle, örneğin `ANTHROPIC_API_KEY`.
+2. `.github/workflows/review.yml` dosyasını oluştur — bkz.
+   [`examples/macrocode-review.yml`](examples/macrocode-review.yml):
+
+```yaml
+name: review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  macrocode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Geblkc/macrocode-action@v1
+        with:
+          api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          provider: anthropic
+          model: claude-sonnet-4-5
+```
+
+Desteklenen sağlayıcılar: Anthropic, OpenAI, OpenRouter, DeepSeek, xAI, Gemini ve
+OpenAI uyumlu her uç nokta (`custom` + `base-url`). Fork PR'ları salt okunur token
+alır; action README'sinde anlatıldığı gibi `comment-mode: annotations` kullan veya
+`pull_request_target` ile tetikle. Tüm girdiler, çıktılar ve maliyet kontrolleri
+o depoda belgelenmiştir.
 
 ## Lisans
 

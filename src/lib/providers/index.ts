@@ -12,6 +12,19 @@ import { moonshotaiProvider } from './moonshotai';
 import { zhipuaiProvider } from './zhipuai';
 import { nvidiaProvider } from './nvidia';
 import { EVREN_BASE_URL, evrenProvider } from './evren';
+import { GITHUB_COPILOT_BASE_URL, githubCopilotProvider } from './githubcopilot';
+import { ABACUS_BASE_URL, abacusProvider } from './abacus';
+import { ALIBABA_BASE_URL, alibabaProvider } from './alibaba';
+import { BEDROCK_BASE_URL, bedrockProvider } from './bedrock';
+import { CLOUDFLARE_BASE_URL, cloudflareProvider } from './cloudflare';
+import { COMMANDCODE_BASE_URL, commandcodeProvider } from './commandcode';
+import { DEEPINFRA_BASE_URL, deepinfraProvider } from './deepinfra';
+import { HUGGINGFACE_BASE_URL, huggingfaceProvider } from './huggingface';
+import { KILOGATEWAY_BASE_URL, kilogatewayProvider } from './kilogateway';
+import { META_BASE_URL, metaProvider } from './meta';
+import { MISTRAL_BASE_URL, mistralProvider } from './mistral';
+import { VERCEL_BASE_URL, vercelProvider } from './vercel';
+import { OPENCODE_BASE_URL, opencodeProvider } from './opencode';
 import type { AIProvider } from './common';
 import { enrichModels, getActiveCatalog, getActiveCatalogIndex, catalogModels } from './catalog';
 import { buildKnownModelMap, getActiveLiveCatalog, liveEntryToModel } from './liveCatalog';
@@ -166,6 +179,162 @@ export const PROVIDER_DEFS: Record<Provider, ProviderDefinition> = {
     keyUrl: 'https://evren.ssyz.org.tr/api-keys',
     keyUrlLabel: 'evren.ssyz.org.tr',
   },
+  githubcopilot: {
+    id: 'githubcopilot',
+    label: 'GitHub Copilot',
+    auth: 'api-key',
+    placeholder: 'ghu_… / ghp_…',
+    defaultModel: 'githubcopilot/gpt-5.3-codex',
+    defaultBaseUrl: GITHUB_COPILOT_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://github.com/settings/copilot',
+    keyUrlLabel: 'github.com/settings/copilot',
+  },
+  abacus: {
+    id: 'abacus',
+    label: 'Abacus.AI',
+    auth: 'api-key',
+    placeholder: '…',
+    defaultModel: 'abacus/route-llm',
+    defaultBaseUrl: ABACUS_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://apps.abacus.ai/',
+    keyUrlLabel: 'apps.abacus.ai',
+  },
+  alibaba: {
+    id: 'alibaba',
+    label: 'Alibaba (Qwen)',
+    auth: 'api-key',
+    placeholder: 'sk-…',
+    defaultModel: 'alibaba/qwen3.8-max',
+    defaultBaseUrl: ALIBABA_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://dashscope.console.aliyun.com/apiKey',
+    keyUrlLabel: 'dashscope.console.aliyun.com',
+  },
+  bedrock: {
+    id: 'bedrock',
+    label: 'Amazon Bedrock',
+    auth: 'api-key',
+    placeholder: 'ABSK…',
+    defaultModel: 'bedrock/us.anthropic.claude-sonnet-5-v1:0',
+    defaultBaseUrl: BEDROCK_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://console.aws.amazon.com/bedrock/home#/api-keys',
+    keyUrlLabel: 'console.aws.amazon.com',
+  },
+  cloudflare: {
+    id: 'cloudflare',
+    label: 'Cloudflare AI Gateway',
+    auth: 'api-key',
+    placeholder: 'cfut_…',
+    defaultModel: 'cloudflare/anthropic/claude-sonnet-5',
+    defaultBaseUrl: CLOUDFLARE_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    keyUrlLabel: 'dash.cloudflare.com',
+  },
+  commandcode: {
+    id: 'commandcode',
+    label: 'Command Code',
+    auth: 'api-key',
+    placeholder: 'cc_…',
+    defaultModel: 'commandcode/command-code',
+    defaultBaseUrl: COMMANDCODE_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://commandcode.ai/',
+    keyUrlLabel: 'commandcode.ai',
+  },
+  deepinfra: {
+    id: 'deepinfra',
+    label: 'DeepInfra',
+    auth: 'api-key',
+    placeholder: '…',
+    defaultModel: 'deepinfra/deepseek-ai/DeepSeek-V4-Pro',
+    defaultBaseUrl: DEEPINFRA_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://deepinfra.com/dash/api_keys',
+    keyUrlLabel: 'deepinfra.com',
+  },
+  huggingface: {
+    id: 'huggingface',
+    label: 'Hugging Face',
+    auth: 'api-key',
+    placeholder: 'hf_…',
+    defaultModel: 'huggingface/meta-llama/Llama-4-Maverick-17B-128E-Instruct',
+    defaultBaseUrl: HUGGINGFACE_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://huggingface.co/settings/tokens',
+    keyUrlLabel: 'huggingface.co',
+  },
+  kilogateway: {
+    id: 'kilogateway',
+    label: 'Kilo Gateway',
+    auth: 'api-key',
+    placeholder: '…',
+    defaultModel: 'kilogateway/anthropic/claude-sonnet-5',
+    defaultBaseUrl: KILOGATEWAY_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://kilocode.ai/',
+    keyUrlLabel: 'kilocode.ai',
+  },
+  meta: {
+    id: 'meta',
+    label: 'Meta (Llama API)',
+    auth: 'api-key',
+    placeholder: 'LLM_…',
+    defaultModel: 'meta/Llama-4-Maverick-17B-128E-Instruct-FP8',
+    defaultBaseUrl: META_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://llama.developer.meta.com/',
+    keyUrlLabel: 'llama.developer.meta.com',
+  },
+  mistral: {
+    id: 'mistral',
+    label: 'Mistral',
+    auth: 'api-key',
+    placeholder: '…',
+    defaultModel: 'mistral/mistral-large-3',
+    defaultBaseUrl: MISTRAL_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://console.mistral.ai/api-keys',
+    keyUrlLabel: 'console.mistral.ai',
+  },
+  vercel: {
+    id: 'vercel',
+    label: 'Vercel AI Gateway',
+    auth: 'api-key',
+    placeholder: 'vck_…',
+    defaultModel: 'vercel/anthropic/claude-sonnet-5',
+    defaultBaseUrl: VERCEL_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://vercel.com/dashboard/ai-gateway',
+    keyUrlLabel: 'vercel.com/ai-gateway',
+  },
+  opencode: {
+    id: 'opencode',
+    label: 'OpenCode Zen',
+    auth: 'api-key',
+    placeholder: '…',
+    defaultModel: 'opencode/kimi-k2.7-code',
+    defaultBaseUrl: OPENCODE_BASE_URL,
+    needsKey: true,
+    openAICompatible: true,
+    keyUrl: 'https://opencode.ai/',
+    keyUrlLabel: 'opencode.ai',
+  },
 };
 
 export const PROVIDER_IDS: Provider[] = Object.keys(PROVIDER_DEFS) as Provider[];
@@ -183,6 +352,19 @@ export const PROVIDERS: Record<Provider, AIProvider> = {
   zhipuai: zhipuaiProvider,
   nvidia: nvidiaProvider,
   evren: evrenProvider,
+  githubcopilot: githubCopilotProvider,
+  abacus: abacusProvider,
+  alibaba: alibabaProvider,
+  bedrock: bedrockProvider,
+  cloudflare: cloudflareProvider,
+  commandcode: commandcodeProvider,
+  deepinfra: deepinfraProvider,
+  huggingface: huggingfaceProvider,
+  kilogateway: kilogatewayProvider,
+  meta: metaProvider,
+  mistral: mistralProvider,
+  vercel: vercelProvider,
+  opencode: opencodeProvider,
 };
 
 export function getProvider(name: Provider): AIProvider {

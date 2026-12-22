@@ -6,6 +6,7 @@
     <a href="https://github.com/Geblkc/MacroCode/releases"><img src="https://img.shields.io/github/v/release/Geblkc/MacroCode?label=release&color=0a7ea4" alt="Release" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-0a7ea4" alt="Platform" />
     <img src="https://img.shields.io/badge/Tauri-v2-24c8db" alt="Tauri v2" />
+    <a href="https://github.com/Geblkc/macrocode-action"><img src="https://img.shields.io/badge/GitHub%20Action-MacroCode%20Review-0a7ea4?logo=githubactions&logoColor=white" alt="GitHub Action: MacroCode Review" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-blue.svg" alt="License: GPL-2.0-only" /></a>
   </p>
   <p><strong>English</strong> · <a href="README.tr.md">Türkçe</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a></p>
@@ -95,6 +96,48 @@ Type `/` to see command suggestions, or `/help` for the full list.
 | `Ctrl+N` | New session |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch session |
 | `Ctrl+F` | Search in the conversation |
+
+## GitHub Actions — MacroCode Review
+
+MacroCode also ships as a GitHub Action for AI pull request reviews. Pass your
+own provider key as a repository secret; the action reads the PR diff through the
+GitHub API, asks your model for concrete findings and posts them as inline review
+comments. It never checks out or executes PR code, and there is no MacroCode
+server or telemetry in between.
+
+The action lives in its own repository:
+**[Geblkc/macrocode-action](https://github.com/Geblkc/macrocode-action)** (GPL-2.0-only).
+
+1. Add a provider key as a repository secret, for example `ANTHROPIC_API_KEY`.
+2. Create `.github/workflows/review.yml` — see
+   [`examples/macrocode-review.yml`](examples/macrocode-review.yml):
+
+```yaml
+name: review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  macrocode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Geblkc/macrocode-action@v1
+        with:
+          api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          provider: anthropic
+          model: claude-sonnet-4-5
+```
+
+Supported providers: Anthropic, OpenAI, OpenRouter, DeepSeek, xAI, Gemini and any
+OpenAI-compatible endpoint (`custom` + `base-url`). Fork PRs receive a read-only
+token; use `comment-mode: annotations` or trigger on `pull_request_target` as
+described in the action README. Full inputs, outputs and cost controls are
+documented there.
 
 ## License
 
