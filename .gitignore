@@ -38,6 +38,8 @@ tmp/
 design/*.mp4
 design/*.webm
 design/*.mov
+# demo video çıktıları — repoya girmez
+videos/
 # yerel tasarım çalışmaları — hiçbir zaman depoya girmez
 design/Macrobot-design/
 design/macrocode-poster.png
