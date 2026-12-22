@@ -2,6 +2,38 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.3] — 2026-12-22
+
+Full notes: [`docs/releases/v1.4.3.md`](docs/releases/v1.4.3.md).
+
+### Added
+- Thirteen new providers: GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon
+  Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo
+  Gateway, Meta (Llama API), Mistral, Vercel AI Gateway and OpenCode Zen, with
+  logos, key links, model discovery and keystore support.
+- Full-screen boot splash on the first frame, dark launch background, and a
+  reduced-motion and error-boundary safe dismissal lifecycle.
+- Per-session composer drafts, right-dock scroll position memory, and
+  visibility-aware background animation pausing.
+- MacroCode Review GitHub Action docs in all five READMEs and an example
+  workflow at `examples/macrocode-review.yml`.
+
+### Changed
+- Attached images move to a content-addressed image depot with an LRU budget
+  so large screenshots cannot overflow session storage and drop all sessions.
+- Streaming and rendering performance: batched text deltas over IPC,
+  incremental block-level markdown rendering, cached turns and syntax
+  highlighting, shared session insights, parallel MCP/repo context prep,
+  background repo context refresh and partial SQLite session writes.
+- Bounded background resources: snapshot retention (20 regular, 3 safety
+  copies), idle LSP server shutdown, workspace index LRU with watcher cleanup,
+  immediate MCP process pruning, and 90-day retention sweep for usage events
+  and audit log.
+
+### Fixed
+- Boot flow now reliably opens a fresh empty session on launch while keeping
+  a session the user selects during startup.
+
 ## [1.4.2] — 2026-12-20
 
 Full notes: [`docs/releases/v1.4.2.md`](docs/releases/v1.4.2.md).
