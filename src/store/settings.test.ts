@@ -51,6 +51,35 @@ afterEach(() => {
   setActiveCatalog(null);
 });
 
+describe('settings — sağlayıcı aç/kapa (disabledProviders)', () => {
+  it('varsayılan olarak hiçbir sağlayıcı kapalı değildir', () => {
+    expect(useSettingsStore.getState().disabledProviders).toEqual([]);
+  });
+
+  it('setProviderEnabled(false) listeye ekler, (true) çıkarır (idempotent)', () => {
+    const s = useSettingsStore.getState();
+    s.setProviderEnabled('openai', false);
+    expect(useSettingsStore.getState().disabledProviders).toEqual(['openai']);
+    s.setProviderEnabled('openai', false);
+    expect(useSettingsStore.getState().disabledProviders).toEqual(['openai']);
+    s.setProviderEnabled('openai', true);
+    expect(useSettingsStore.getState().disabledProviders).toEqual([]);
+    s.setProviderEnabled('openai', true);
+    expect(useSettingsStore.getState().disabledProviders).toEqual([]);
+  });
+
+  it('aktif sağlayıcı kapatılınca modeli kullanılabilir sağlayıcıya taşınır', () => {
+    const before = useSettingsStore.getState().currentProvider;
+    useSettingsStore.getState().setProviderEnabled(before, false);
+    const after = useSettingsStore.getState().currentProvider;
+    expect(after).not.toBe(before);
+    expect(useSettingsStore.getState().currentModel).toBeTruthy();
+    // Temizlik: eski duruma dön.
+    useSettingsStore.getState().setProviderEnabled(before, true);
+    useSettingsStore.getState().setProvider(before);
+  });
+});
+
 describe('settings — models.dev kataloğu', () => {
   it('katalog yüklenince fiyatlar otomatik dolar', () => {
     useSettingsStore.getState().setModelsDevCatalog(catalog);
@@ -307,7 +336,7 @@ describe('settings — sağ panel sekmeleri', () => {
 describe('settings — sohbet arka planı ve hareket', () => {
   afterEach(() => {
     const s = useSettingsStore.getState();
-    s.setChatBackground('neon');
+    s.setChatBackground('none');
     s.setChatBackgroundColor('accent');
     s.setChatBackgroundOpacity(55);
     s.setChatBackgroundBlur(6);
@@ -318,7 +347,7 @@ describe('settings — sohbet arka planı ve hareket', () => {
 
   it('varsayılanlar mevcut görünümü korur', () => {
     const s = useSettingsStore.getState();
-    expect(s.chatBackground).toBe('neon');
+    expect(s.chatBackground).toBe('none');
     expect(s.chatBackgroundColor).toBe('accent');
     expect(s.chatBackgroundOpacity).toBe(55);
     expect(s.chatBackgroundBlur).toBe(6);
@@ -346,7 +375,7 @@ describe('settings — sohbet arka planı ve hareket', () => {
     s.setChatBackground('yok' as never);
     s.setMotionLevel('turbo' as never);
     s.setMessageAnimation('spin' as never);
-    expect(useSettingsStore.getState().chatBackground).toBe('neon');
+    expect(useSettingsStore.getState().chatBackground).toBe('none');
     expect(useSettingsStore.getState().motionLevel).toBe('full');
     expect(useSettingsStore.getState().messageAnimation).toBe('rise');
   });
@@ -412,5 +441,50 @@ describe('settings — sohbet arka planı ve hareket', () => {
     expect(merged?.messageAnimation).toBe('rise');
     expect(merged?.backgroundImage).toBe('');
     expect(merged?.chatBackgroundOpacity).toBe(100);
+  });
+});
+
+describe('settings — komut kademesi (commandPolicy)', () => {
+  it('varsayılan kademe ask (bugünkü davranış)', () => {
+    expect(useSettingsStore.getState().commandPolicy).toBe('ask');
+  });
+
+  it('setCommandPolicy geçerli değeri yazar', () => {
+    useSettingsStore.getState().setCommandPolicy('off');
+    expect(useSettingsStore.getState().commandPolicy).toBe('off');
+    useSettingsStore.getState().setCommandPolicy('readonly');
+    expect(useSettingsStore.getState().commandPolicy).toBe('readonly');
+    useSettingsStore.getState().setCommandPolicy('auto-allowlist');
+    expect(useSettingsStore.getState().commandPolicy).toBe('auto-allowlist');
+    useSettingsStore.getState().setCommandPolicy('ask');
+    expect(useSettingsStore.getState().commandPolicy).toBe('ask');
+  });
+
+  it('setCommandPolicy geçersiz değeri güvenli varsayılana (ask) normalize eder', () => {
+    useSettingsStore.getState().setCommandPolicy('off');
+    useSettingsStore.getState().setCommandPolicy('auto-edit' as never);
+    expect(useSettingsStore.getState().commandPolicy).toBe('ask');
+    useSettingsStore.setState({ commandPolicy: 'ask' });
+  });
+
+  it('merge: eski/bozuk commandPolicy güvenli varsayılana düşer', () => {
+    const opts = (
+      useSettingsStore as unknown as {
+        persist: {
+          getOptions: () => {
+            merge?: (
+              persisted: unknown,
+              current: ReturnType<typeof useSettingsStore.getState>,
+            ) => ReturnType<typeof useSettingsStore.getState>;
+          };
+        };
+      }
+    ).persist.getOptions();
+    const current = useSettingsStore.getState();
+    expect(opts.merge?.({ commandPolicy: 'bozuk' }, current)?.commandPolicy).toBe('ask');
+    expect(opts.merge?.({ commandPolicy: 42 }, current)?.commandPolicy).toBe('ask');
+    expect(opts.merge?.({}, current)?.commandPolicy).toBe('ask');
+    expect(opts.merge?.({ commandPolicy: 'off' }, current)?.commandPolicy).toBe('off');
+    expect(opts.merge?.({ commandPolicy: 'READONLY' }, current)?.commandPolicy).toBe('readonly');
   });
 });

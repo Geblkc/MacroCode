@@ -31,6 +31,7 @@ function draft(overrides: Partial<Draft> = {}): Draft {
       vercel: { value: '', hint: '', deleted: false },
       opencode: { value: '', hint: '', deleted: false },
     },
+    disabledProviders: [],
     ollamaUrl: 'http://localhost:11434',
     baseUrlOverride: {},
     customs: [],
@@ -135,6 +136,13 @@ describe('modelView — görünür model listesi', () => {
   it('ollama anahtarsız olsa da listelenir (URL yeterli)', () => {
     const view = modelView(draft());
     expect(view.visible.some((m) => m.provider === 'ollama')).toBe(true);
+  });
+
+  it('kapalı sağlayıcının modelleri anahtarı olsa bile görünmez', () => {
+    const view = modelView(draft({ disabledProviders: ['anthropic'] }));
+    expect(view.visible.some((m) => m.provider === 'anthropic')).toBe(false);
+    // Kapatılan sağlayıcı "anahtar ekle" (kilitli) satırına da düşmez.
+    expect(view.locked).not.toContain('anthropic');
   });
 });
 

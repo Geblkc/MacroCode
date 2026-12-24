@@ -9,7 +9,13 @@ import {
 import { listApprovals, queueApproval, takeApproval } from '../lib/engine/approvals';
 import { appendAudit, appendUsageEvent } from '../lib/db';
 import { costForTokens } from '../lib/pricing';
-import { parseCustomAllowList } from '../lib/engine/policy';
+import { decideTool, parseCustomAllowList } from '../lib/engine/policy';
+import {
+  commandPolicyBlocksTool,
+  isCommandTool,
+  normalizeCommandPolicy,
+} from '../lib/engine/commandPolicy';
+import type { CommandPolicy } from '../lib/engine/types';
 import { supportsTools } from '../lib/engine/providers';
 import { createId, useSessionStore } from '../store/session';
 import { useAgentActivityStore, type AgentActivityPatch } from '../store/agentActivity';
@@ -18,7 +24,7 @@ import { useSettingsStore } from '../store/settings';
 import { deriveApprovalMode, useWorkspaceStore } from '../store/workspace';
 import { labelOfRoot } from '../lib/workspace';
 import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
-import { apiKeyFor, providerNeedsKey } from './useStream';
+import { apiKeyFor, providerDisabledMessage, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
 import { compactionLimitFor, windowFor } from '../lib/engine/tokens';
@@ -47,6 +53,7 @@ import {
   workerApprovalMode,
   workerEffectiveMode,
   workerWriteAllowed,
+  TEAM_WORKER_TIMEOUT_MS,
   type TeamWorkerRequest,
   type TeamWorkerResult,
   type TeamMergeOutcome,
@@ -59,6 +66,7 @@ import {
 } from '../lib/engine/teamWorktree';
 import { gitApi } from '../lib/git/api';
 import { cancelWriteLocksForSession, resetWriteLocks } from '../lib/engine/writeLock';
+import { isPathInWriteScope } from '../lib/engine/writeScope';
 import {
   buildSubagentContext,
   capSubagentResult,
@@ -586,6 +594,18 @@ export function readAgentModeForSession(sessionId: string): AgentMode {
 }
 
 /**
+ * Canlı komut kademesi okuyucu (agent `getCommandPolicy` bağlantısı).
+ *
+ * Her araç kararında çağrılır → kullanıcı koşan tur sırasında kademeyi
+ * daralttığında (ör. `off`) bir sonraki `exec` çağrısı **anında** engellenir;
+ * restart ya da yeni oturum gerekmez. Store her zaman erişilebilir olduğu
+ * için modül seviyesinde tanımlanır (worker/lead/restore aynı okuyucuyu kullanır).
+ */
+function liveCommandPolicy(): CommandPolicy {
+  return normalizeCommandPolicy(useSettingsStore.getState().commandPolicy);
+}
+
+/**
  * Agent'lı gönderim (Faz 1: duraklatılabilir run + kalıcı onay).
  * Sözleşme useStream ile aynı: başarı/abort -> null, hata -> err satırı.
  */
@@ -686,6 +706,12 @@ export function useAgent() {
           model,
           providers: PROVIDER_IDS.join('|'),
         });
+      }
+      if (settings.disabledProviders.includes(providerName)) {
+        return (
+          providerDisabledMessage(providerName, settings.disabledProviders) ??
+          t('agent.errNoApiKey')
+        );
       }
       const apiKey = apiKeyFor(providerName, settings.apiKeys);
       if (providerNeedsKey(providerName) && !apiKey.trim()) {
@@ -928,6 +954,13 @@ export function useAgent() {
             else req.signal.addEventListener('abort', abortFromParent, { once: true });
           }
           teamAbortControllers.set(workerRunId, ctrl);
+          // Duvar saati zaman aşımı: takılan sağlayıcı tüm delegasyonu
+          // bekletmesin. İptal, kullanıcı iptalinden ayrı raporlanır.
+          let timedOut = false;
+          const timeoutTimer = setTimeout(() => {
+            timedOut = true;
+            ctrl.abort();
+          }, TEAM_WORKER_TIMEOUT_MS);
           teamStore().begin({
             runId: workerRunId,
             sessionId,
@@ -939,11 +972,18 @@ export function useAgent() {
           });
           const workerKey = apiKeyFor(profile.provider, settings.apiKeys);
           const fail = (message: string): TeamWorkerResult => {
+            clearTimeout(timeoutTimer);
             teamStore().end(workerRunId, 'error', message);
             teamAbortControllers.delete(workerRunId);
             if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
             return { text: '', steps: 0, error: message };
           };
+          if (settings.disabledProviders.includes(profile.provider)) {
+            return fail(
+              providerDisabledMessage(profile.provider, settings.disabledProviders) ??
+                t('agent.errNoApiKey'),
+            );
+          }
           if (providerNeedsKey(profile.provider) && !workerKey.trim()) {
             return fail(t('agent.errNoApiKey'));
           }
@@ -1052,8 +1092,14 @@ export function useAgent() {
                 // Faz 2: kilit beklerken kuyruk adilli olsun (lead karışmasın).
                 agentId: profile.id,
                 sessionId,
-                // A2: worker'ın yazma kapsamı (boşsa kökün tamamı).
-                ...(profile.writePaths?.length ? { writePaths: profile.writePaths } : {}),
+                // A2: etkin yazma kapsamı. Görev `files` bildirdiyse araç kapısı
+                // bu listeyle sınırlanır (onay kartındaki kapsam gerçek sınırdır);
+                // yoksa profilin kendi `writePaths` sınırı geçerlidir.
+                ...(req.writePaths?.length
+                  ? { writePaths: req.writePaths }
+                  : profile.writePaths?.length
+                    ? { writePaths: profile.writePaths }
+                    : {}),
                 maxSteps: workerMaxSteps,
                 systemPrompt: workerSystemPrompt || undefined,
                 workspaceRoot: workerRoot,
@@ -1062,6 +1108,9 @@ export function useAgent() {
                 params: settings.modelParams[profile.model],
                 registry: resolveModels(settings.customModels),
                 extraAllow: parseCustomAllowList(settings.customAllowList),
+                // Komut kademesi canlı okunur: kullanıcı koşan worker'da da
+                // kademeyi daraltınca bir sonraki komut çağrısı engellenir.
+                getCommandPolicy: liveCommandPolicy,
                 execTimeoutMs: settings.execTimeoutMs,
                 ...(settings.auditEnabled ? { auditSessionId: sessionId } : {}),
                 onEvent: (e) => {
@@ -1096,6 +1145,9 @@ export function useAgent() {
               },
             );
             const result = await workerRun.step();
+            // Zaman aşımı yalnız worker koşusunu kapsar; sonraki worktree
+            // commit/merge adımları kendi hata yollarına sahiptir.
+            clearTimeout(timeoutTimer);
             workerHandler.flush();
             if (result.kind === 'needs-approval') {
               // B1 (daraltma): worker onay isteyemez. `exec` worker araç
@@ -1126,6 +1178,11 @@ export function useAgent() {
                   } catch {
                     preview = undefined;
                   }
+                  // Kapsam denetimi: araç kapısına rağmen kapsam dışına çıkan
+                  // dosya varsa (ör. eski/kayıp kapsam) rapor uyarısına eklenir.
+                  const outOfScope = req.files
+                    ? paths.filter((p) => !isPathInWriteScope(req.files!, p))
+                    : [];
                   worktreeInfo = {
                     branch: wtBranch,
                     path: wtPath,
@@ -1134,6 +1191,7 @@ export function useAgent() {
                     fileCount: preview?.fileCount,
                     insertions: preview?.insertions,
                     deletions: preview?.deletions,
+                    ...(outOfScope.length > 0 ? { outOfScope } : {}),
                   };
                 }
               } catch (e) {
@@ -1163,12 +1221,18 @@ export function useAgent() {
             return {
               text: capped.text,
               steps: result.steps,
+              ...(result.usage ? { usage: result.usage } : {}),
               ...(worktreeInfo ? { worktree: worktreeInfo } : {}),
             };
           } catch (err) {
             workerHandler.flush();
             cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
             if (ctrl.signal.aborted) {
+              if (timedOut) {
+                const message = `worker timed out after ${Math.round(TEAM_WORKER_TIMEOUT_MS / 1000)}s`;
+                teamStore().end(workerRunId, 'error', message);
+                return { text: '', steps: 0, error: message };
+              }
               teamStore().end(workerRunId, 'aborted');
               return { text: '', steps: 0, error: 'cancelled' };
             }
@@ -1182,6 +1246,7 @@ export function useAgent() {
             teamStore().end(workerRunId, 'error', message);
             return { text: '', steps: 0, error: message };
           } finally {
+            clearTimeout(timeoutTimer);
             workerHandler.flush();
             // A3 — commit'lenmemiş worktree temizlenir (iptal/hata/değişiklik
             // yok). Commit hatasında (`wtKeep`) worktree yetim olarak kalır.
@@ -1226,6 +1291,8 @@ export function useAgent() {
             return { status: 'error', message: detail };
           }
         };
+        // Verifier tur sayacı lead run'ı boyunca paylaşılır (yeni turda sıfırlanır).
+        const verifierRounds = { used: 0 };
         const teamDeps =
           teamProfiles.length > 0
             ? {
@@ -1233,6 +1300,7 @@ export function useAgent() {
                 runWorker: runTeamWorker,
                 isolation: teamSpec?.isolation,
                 mergeWorker: teamSpec?.isolation === 'worktree' ? mergeTeamWorker : undefined,
+                verifierRounds,
               }
             : undefined;
         const roster = teamRosterPrompt(teamProfiles, teamSpec?.isolation ?? 'shared');
@@ -1278,6 +1346,9 @@ export function useAgent() {
             : {}),
           extraTools,
           extraAllow: parseCustomAllowList(settings.customAllowList),
+          // Canlı kademe: kullanıcı koşan turda kademeyi daraltırsa bir sonraki
+          // komut çağrısı anında engellenir (restart gerekmez).
+          getCommandPolicy: liveCommandPolicy,
           execTimeoutMs: settings.execTimeoutMs,
           maxSteps: settings.agentMaxSteps,
           // Faz 8 L1: alt-agent kendi compaction'ı için özetleyici (yoksa kısaltma).
@@ -1448,7 +1519,29 @@ export function useAgent() {
           }
           if (!queued) continue;
           let line: string | null = null;
-          if (d.approved) {
+          // Kademe kapısı: run bellekte yokken onaylanan komut çağrısı da
+          // kademe tarafından engellenebilir (kullanıcı kart doğduktan sonra
+          // kademeyi daraltmış olabilir). Bu durumda "yeniden başlatılamıyor"
+          // demek yanıltıcı olurdu → kademe gerekçesi döner ve exec çalışmaz.
+          const policyBlock =
+            d.approved && isCommandTool(queued.call.name)
+              ? decideTool(
+                  queued.call.name,
+                  (queued.call.args ?? {}) as Record<string, unknown>,
+                  deriveApprovalMode(
+                    useWorkspaceStore.getState().approvalModeByScope ?? {},
+                    scopeOfSession(pendingSession) || useWorkspaceStore.getState().root,
+                  ),
+                  parseCustomAllowList(settings.customAllowList),
+                  liveCommandPolicy(),
+                )
+              : null;
+          if (policyBlock && !policyBlock.allowed) {
+            line = t('agent.policyDenied', {
+              reason: policyBlock.reason ?? t('tool.forbiddenCommand'),
+            });
+            onToolLine?.({ type: 'sys', content: line });
+          } else if (d.approved) {
             needsRun = true;
           } else {
             line = t('agent.rejected', { id: d.id.slice(0, 8) });
@@ -1644,6 +1737,29 @@ export function useAgent() {
         // (eski) oturumlar mevcut açık kökle çalışmaya devam eder.
         const sessionScope = scopeOfSession(sess);
         const runRoot = sessionScope || ws.root;
+        // Komut kademesi bekleyen komut çağrısını engelliyorsa onay geri
+        // yüklenmez: run sürülmez, kart kuyrukta kalır; kullanıcı kademeyi
+        // gevşettiğinde boot yeniden dener → iş kaybolmaz. İnce karar
+        // `decideTool`'da: `off` her iki komut aracını da kapatır, `readonly`
+        // yalnız güvenli incelemeyi geçirir (yan etkili bir `exec_readonly`
+        // komutu da o kademede çalışmamalı).
+        if (commandPolicyBlocksTool(liveCommandPolicy(), a.call.name)) {
+          skipped += 1;
+          continue;
+        }
+        if (isCommandTool(a.call.name)) {
+          const gate = decideTool(
+            a.call.name,
+            (a.call.args ?? {}) as Record<string, unknown>,
+            deriveApprovalMode(ws.approvalModeByScope ?? {}, runRoot),
+            parseCustomAllowList(settings.customAllowList),
+            liveCommandPolicy(),
+          );
+          if (!gate.allowed) {
+            skipped += 1;
+            continue;
+          }
+        }
         const providerName: Provider = sess.provider ?? settings.currentProvider;
         const model = sess.model || settings.currentModel;
         const apiKey = apiKeyFor(providerName, settings.apiKeys);
@@ -1752,6 +1868,9 @@ export function useAgent() {
             registry: resolveModels(settings.customModels),
             extraTools,
             extraAllow: parseCustomAllowList(settings.customAllowList),
+            // Restore edilen run da canlı kademeyi okur: kullanıcı geçmiş bir
+            // onayı kademeyi kapatmışken onaylayamaz.
+            getCommandPolicy: liveCommandPolicy,
             execTimeoutMs: settings.execTimeoutMs,
             maxSteps: settings.agentMaxSteps,
             ...(settings.auditEnabled ? { auditSessionId: a.sessionId } : {}),

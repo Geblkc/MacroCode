@@ -95,6 +95,8 @@ export interface AcpDraft {
 export interface Draft {
   /** Anahtar: provider id veya `custom_<slug>` (Ollama URL'si hariç — o düz alan). */
   secrets: Record<string, SecretDraft>;
+  /** Kullanıcı tarafından kapatılan sağlayıcılar (anahtar korunur). */
+  disabledProviders: Provider[];
   ollamaUrl: string;
   baseUrlOverride: Partial<Record<Provider, string>>;
   customs: CustomDraft[];
@@ -152,6 +154,7 @@ export interface Draft {
 }
 
 /** Keşfedilen MCP aracı (ad + kısa açıklama). */
+
 export interface McpToolInfo {
   name: string;
   description?: string;
@@ -280,7 +283,14 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
     'messageAnimation',
     'language',
   ],
-  providers: ['secrets', 'ollamaUrl', 'baseUrlOverride', 'customs', 'activeEndpointId'],
+  providers: [
+    'secrets',
+    'disabledProviders',
+    'ollamaUrl',
+    'baseUrlOverride',
+    'customs',
+    'activeEndpointId',
+  ],
   models: ['currentModel', 'customModels', 'disabledModels'],
   params: ['modelParams', 'fallbackModel', 'prices'],
   chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],

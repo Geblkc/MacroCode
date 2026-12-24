@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import {
+  PROVIDER_DEFS,
   ProviderError,
   formatProviderError,
   getProvider,
@@ -27,6 +28,7 @@ import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { logError, logInfo } from '../lib/logger';
 import { promptCacheKey } from '../lib/providers/promptCache';
 import { useT } from '../lib/i18n';
+import { t } from '../lib/i18n/core';
 import type { UsageLike } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
 
@@ -62,14 +64,30 @@ export function resolveFallbackTarget(opts: {
   fallbackModel: string;
   customModels: CustomModel[];
   apiKeys: ApiKeys;
+  /** Kullanıcı tarafından kapatılan sağlayıcılar (yedek hedefleri devre dışı). */
+  disabledProviders?: Provider[];
 }): { provider: Provider; model: string } | null {
   if (opts.endpointActive) return null;
   const id = opts.fallbackModel.trim();
   if (!id || id === opts.currentModel.trim()) return null;
   const provider = getProviderForModel(id, opts.customModels);
   if (!provider) return null;
+  // Kapatılmış sağlayıcıya yedekleme yapılmaz (kullanıcı bilinçli kapattı).
+  if (opts.disabledProviders?.includes(provider)) return null;
   if (providerNeedsKey(provider) && !apiKeyFor(provider, opts.apiKeys).trim()) return null;
   return { provider, model: id };
+}
+
+/**
+ * Hedef sağlayıcı kapalıysa gönderim öncesi hata metni; değilse `null`.
+ * Akış/agent/özetleyici katmanları aynı kuralı paylaşır.
+ */
+export function providerDisabledMessage(
+  provider: Provider,
+  disabledProviders: Provider[] | undefined,
+): string | null {
+  if (!disabledProviders?.includes(provider)) return null;
+  return t('errors.providerDisabled', { provider: PROVIDER_DEFS[provider]?.label ?? provider });
 }
 
 /**
@@ -168,6 +186,9 @@ export function useStream() {
             ...(cacheOn ? { cachePrompts: true, promptCacheKey: cacheKey } : {}),
           });
       } else {
+        // Kullanıcı tarafından kapatılan sağlayıcıya istek gönderilmez.
+        const disabledErr = providerDisabledMessage(providerName, settings.disabledProviders);
+        if (disabledErr) return disabledErr;
         const apiKey = apiKeyFor(providerName, settings.apiKeys);
         if (providerNeedsKey(providerName) && !apiKey.trim()) {
           return t('errors.apiKeyMissing');

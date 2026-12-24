@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MascotState } from '../lib/agentActivity';
+import { SUBTLE_SPEED, nextMascotDelay } from '../lib/mascotTiming';
 
 interface Props {
   state: MascotState;
@@ -202,16 +203,16 @@ export default function PixelMascot({ state, offset = 0 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<MascotState>(state);
   const offsetRef = useRef(offset);
-  const redrawStaticRef = useRef<(() => void) | null>(null);
+  const restartRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     stateRef.current = state;
-    redrawStaticRef.current?.();
+    restartRef.current?.();
   }, [state]);
 
   useEffect(() => {
     offsetRef.current = offset;
-    redrawStaticRef.current?.();
+    restartRef.current?.();
   }, [offset]);
 
   useEffect(() => {
@@ -222,7 +223,11 @@ export default function PixelMascot({ state, offset = 0 }: Props) {
     ctx.imageSmoothingEnabled = false;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const root = document.documentElement;
-    let raf = 0;
+    let timer = 0;
+    let lastTs = 0;
+    let clock = 0;
+    let inView = true;
+    let focused = true;
 
     const getMode = (): 'off' | 'subtle' | 'full' => {
       if (reduce.matches) return 'off';
@@ -232,61 +237,95 @@ export default function PixelMascot({ state, offset = 0 }: Props) {
       return 'full';
     };
 
-    const drawStatic = () => {
-      draw(ctx, offsetRef.current, stateRef.current);
-    };
-
-    const stopLoop = () => {
-      if (raf) {
-        window.cancelAnimationFrame(raf);
-        raf = 0;
+    const clearTimer = () => {
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
       }
     };
 
-    const frame = (ts: number) => {
+    const isActive = () => !document.hidden && focused && inView && getMode() !== 'off';
+
+    const tick = () => {
+      timer = 0;
+      if (!isActive()) return;
+      const now = performance.now();
+      const dt = lastTs ? Math.min(1000, Math.max(0, now - lastTs)) : 0;
+      lastTs = now;
       const mode = getMode();
-      if (mode === 'off' || document.hidden) {
-        raf = 0;
-        if (mode === 'off') drawStatic();
-        return;
-      }
-      const speed = mode === 'subtle' ? 0.55 : 1;
-      draw(ctx, ts * speed + offsetRef.current, stateRef.current);
-      raf = window.requestAnimationFrame(frame);
+      if (mode === 'off') return;
+      const speed = mode === 'subtle' ? SUBTLE_SPEED : 1;
+      clock += dt * speed;
+      const t = clock + offsetRef.current;
+      draw(ctx, t, stateRef.current);
+      schedule(t, mode);
     };
 
-    const sync = () => {
+    const schedule = (t: number, mode: 'full' | 'subtle') => {
+      clearTimer();
+      if (!isActive()) return;
+      timer = window.setTimeout(tick, nextMascotDelay(stateRef.current, t, mode));
+    };
+
+    /** Durum/görünürlük/profil değişince anında çiz ve zamanlamayı yenile. */
+    const restart = () => {
+      clearTimer();
       const mode = getMode();
       if (mode === 'off') {
-        stopLoop();
-        redrawStaticRef.current = drawStatic;
-        drawStatic();
+        draw(ctx, offsetRef.current, stateRef.current);
         return;
       }
-      redrawStaticRef.current = null;
-      if (!document.hidden && !raf) {
-        raf = window.requestAnimationFrame(frame);
-      }
+      if (!isActive()) return;
+      lastTs = 0;
+      const t = clock + offsetRef.current;
+      draw(ctx, t, stateRef.current);
+      schedule(t, mode);
     };
 
-    sync();
+    restartRef.current = restart;
+    restart();
 
     const onVisibility = () => {
-      if (document.hidden) stopLoop();
-      else sync();
+      if (document.hidden) clearTimer();
+      else restart();
     };
-    const onReduceChange = () => sync();
-    const observer = new MutationObserver(sync);
+    const onReduceChange = () => restart();
+    const observer = new MutationObserver(restart);
     observer.observe(root, { attributes: true, attributeFilter: ['data-motion'] });
 
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            const entry = entries[entries.length - 1];
+            if (!entry) return;
+            inView = entry.isIntersecting;
+            if (inView) restart();
+            else clearTimer();
+          })
+        : null;
+    io?.observe(canvas);
+
+    const onBlur = () => {
+      focused = false;
+      clearTimer();
+    };
+    const onFocus = () => {
+      focused = true;
+      restart();
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     reduce.addEventListener?.('change', onReduceChange);
 
     return () => {
-      redrawStaticRef.current = null;
-      stopLoop();
+      restartRef.current = null;
+      clearTimer();
       observer.disconnect();
+      io?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
       reduce.removeEventListener?.('change', onReduceChange);
     };
   }, []);

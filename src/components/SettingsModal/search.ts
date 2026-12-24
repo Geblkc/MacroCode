@@ -177,6 +177,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
     anchor: 'setting-cloud',
   },
   {
+    id: 'providers.disabled',
+    tab: 'providers',
+    labelKey: 'settings.providers.disabledSection',
+    keywords: ['disable', 'kapat', 'disabled', 'kapalı', 'provider', 'sağlayıcı', 'toggle'],
+    anchor: 'setting-disabled',
+  },
+  {
     id: 'providers.local',
     tab: 'providers',
     labelKey: 'settings.providers.localSection',

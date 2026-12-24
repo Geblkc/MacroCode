@@ -19,6 +19,7 @@ import {
   ALL_MODELS,
   PROVIDER_DEFS,
   PROVIDER_IDS,
+  firstEnabledProvider,
   hasProviderKey,
   toRegistryModel,
 } from '../lib/providers';
@@ -42,6 +43,8 @@ import {
 import { discoverProviderModels } from '../lib/providers/discovery';
 import { isTauri } from '../lib/tauri';
 import { pruneMcpPool } from '../lib/engine/mcp/pool';
+import { normalizeCommandPolicy } from '../lib/engine/commandPolicy';
+import type { CommandPolicy } from '../lib/engine/types';
 import { t } from '../lib/i18n/core';
 import type { LanguageSetting } from '../lib/i18n/types';
 import { normalizeHiddenDockTabs, type DockTab } from './dock';
@@ -104,6 +107,19 @@ export function providerNeedsKey(provider: Provider): boolean {
   return PROVIDER_DEFS[provider]?.needsKey ?? true;
 }
 
+/** Kayıtlı `disabledProviders` doğrulanır: bilinmeyen/tekrar değerler ayıklanır. */
+export function normalizeDisabledProviders(value: unknown): Provider[] {
+  if (!Array.isArray(value)) return [];
+  const out: Provider[] = [];
+  for (const v of value) {
+    if (typeof v !== 'string') continue;
+    if (!(PROVIDER_IDS as string[]).includes(v)) continue;
+    const p = v as Provider;
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
 interface SettingsStore {
   apiKeys: ApiKeys;
   currentProvider: Provider;
@@ -112,6 +128,11 @@ interface SettingsStore {
   fontSize: number;
   /** key_status sonucu: hangi saglayici bagli (deger degil, var/yok). */
   keyStatus: Record<Provider, boolean>;
+  /**
+   * Kullanıcı tarafından KAPATILAN sağlayıcılar. Anahtar kayıtlı olsa bile
+   * model listelerinde görünmez ve istekler reddedilir (anahtar silinmez).
+   */
+  disabledProviders: Provider[];
   /** Yerleşik sağlayıcıda özel taban URL (proxy/Azure-benzeri uçlar). */
   baseUrlOverride: Partial<Record<Provider, string>>;
   /** OpenAI-uyumlu özel uçlar (metadata; secret HARİÇ — persist edilir). */
@@ -169,6 +190,13 @@ interface SettingsStore {
   acpSecrets: Record<string, Record<string, string>>;
   /** Faz 6: kullanıcı shell uzantıları ("docker ps" satırları). */
   customAllowList: string[];
+  /**
+   * Komut çalıştırma kademesi (GLOBAL ayar — tüm workspace'lerde geçerli).
+   * `off` = komutlar tamamen kapalı, `readonly` = yalnız güvenli inceleme,
+   * `ask` = varsayılan (allowlist içi onaylı), `auto-allowlist` = allowlist içi
+   * onaysız. Onay modundan (`approvalMode`) bağımsızdır ve yalnızca daraltır.
+   */
+  commandPolicy: CommandPolicy;
   /** P0.2: exec için genel timeout üst sınırı (ms). */
   execTimeoutMs: number;
   /** MCP istekleri için boşta kalma zaman aşımı (ms); progress sıfırlar. */
@@ -218,6 +246,8 @@ interface SettingsStore {
   ignoredUpdateVersion: string;
 
   setApiKey: (provider: Provider, key: string) => void;
+  /** Sağlayıcıyı etkinleştir/devre dışı bırak (anahtar korunur). */
+  setProviderEnabled: (provider: Provider, enabled: boolean) => void;
   setProvider: (provider: Provider) => void;
   setModel: (model: string) => void;
   setSystemPrompt: (prompt: string) => void;
@@ -264,6 +294,8 @@ interface SettingsStore {
   setAcpEnv: (agentId: string, env: Record<string, string>) => void;
   clearAcpEnv: (agentId: string) => void;
   setCustomAllowList: (list: string[]) => void;
+  /** Komut kademesini değiştirir (geçersiz değer güvenli varsayılana düşer). */
+  setCommandPolicy: (v: CommandPolicy) => void;
   /** P0.2: exec timeout üst sınırı (1 sn–600 sn aralığına kırpılır). */
   setExecTimeoutMs: (ms: number) => void;
   /** MCP boşta kalma timeout'u (5 sn–600 sn aralığına kırpılır). */
@@ -339,6 +371,7 @@ export const useSettingsStore = create<SettingsStore>()(
       systemPrompt: '',
       fontSize: 13,
       keyStatus: { ...EMPTY_STATUS },
+      disabledProviders: [],
       baseUrlOverride: {},
       customEndpoints: [],
       activeEndpointId: null,
@@ -362,6 +395,9 @@ export const useSettingsStore = create<SettingsStore>()(
       acpAgents: [],
       acpSecrets: {},
       customAllowList: [],
+      // Varsayılan kademe `ask` = bugünkü davranış (allowlist içi onaylı,
+      // dışı onay kartına düşer). Eski kayıtlarda alan yok → bu değer.
+      commandPolicy: 'ask',
       execTimeoutMs: 300_000,
       mcpTimeoutMs: 120_000,
       agentMaxSteps: 0,
@@ -376,7 +412,7 @@ export const useSettingsStore = create<SettingsStore>()(
       sidebarWidth: SIDEBAR_DEFAULT,
       sidebarCollapsed: false,
       hiddenDockTabs: [],
-      chatBackground: 'neon',
+      chatBackground: 'none',
       chatBackgroundColor: 'accent',
       chatBackgroundOpacity: 55,
       chatBackgroundBlur: 6,
@@ -399,6 +435,27 @@ export const useSettingsStore = create<SettingsStore>()(
         if (key.trim()) void get().refreshLiveCatalog(provider, true);
         else get().clearLiveCatalog(provider);
       },
+
+      setProviderEnabled: (provider, enabled) =>
+        set((s) => {
+          const has = s.disabledProviders.includes(provider);
+          if (enabled) {
+            return has
+              ? { disabledProviders: s.disabledProviders.filter((p) => p !== provider) }
+              : s;
+          }
+          if (has) return s;
+          const disabledProviders = [...s.disabledProviders, provider];
+          // Aktif sağlayıcı kapatıldıysa kullanılabilir ilk sağlayıcıya geç.
+          if (s.currentProvider !== provider) return { disabledProviders };
+          const next = firstEnabledProvider(PROVIDER_IDS, s.apiKeys, disabledProviders);
+          if (!next) return { disabledProviders };
+          return {
+            disabledProviders,
+            currentProvider: next,
+            currentModel: DEFAULT_MODELS[next],
+          };
+        }),
 
       setProvider: (provider) =>
         set({ currentProvider: provider, currentModel: DEFAULT_MODELS[provider] }),
@@ -657,6 +714,9 @@ export const useSettingsStore = create<SettingsStore>()(
           customAllowList: [...new Set(list.map((s) => s.trim()).filter(Boolean))],
         }),
 
+      // Kademe geçersiz değerle de çağrılabilir (UI/komut) → normalize et.
+      setCommandPolicy: (v) => set({ commandPolicy: normalizeCommandPolicy(v) }),
+
       setExecTimeoutMs: (ms) =>
         set({
           execTimeoutMs: Math.max(1_000, Math.min(600_000, Math.round(ms || 300_000))),
@@ -861,6 +921,7 @@ export const useSettingsStore = create<SettingsStore>()(
               fontSize: s.fontSize,
               apiKeys: { ...EMPTY_KEYS, ollamaUrl: s.apiKeys.ollamaUrl },
               keyStatus: s.keyStatus,
+              disabledProviders: s.disabledProviders,
               baseUrlOverride: s.baseUrlOverride,
               customEndpoints: s.customEndpoints,
               activeEndpointId: s.activeEndpointId,
@@ -880,6 +941,7 @@ export const useSettingsStore = create<SettingsStore>()(
               acpAgents: s.acpAgents,
               acpSecrets: {},
               customAllowList: s.customAllowList,
+              commandPolicy: s.commandPolicy,
               execTimeoutMs: s.execTimeoutMs,
               mcpTimeoutMs: s.mcpTimeoutMs,
               agentMaxSteps: s.agentMaxSteps,
@@ -923,14 +985,25 @@ export const useSettingsStore = create<SettingsStore>()(
                 | 'backgroundImage'
                 | 'motionLevel'
                 | 'messageAnimation'
+                | 'disabledProviders'
               >
-            > & { hiddenDockTabs?: unknown })
+            > & { hiddenDockTabs?: unknown; disabledProviders?: unknown })
           | undefined;
         if (!p) return current;
-        const merged = { ...current, ...p };
+        // Komut kademesi spread'e girmeden ayrılır: eski/bozuk kayıt `unknown`
+        // olabilir, tipi bozmasın diye ayrı okunup normalize edilir.
+        const { commandPolicy: rawCommandPolicy, ...rest } = p as typeof p & {
+          commandPolicy?: unknown;
+        };
+        const merged = { ...current, ...rest };
         if (p.hiddenDockTabs !== undefined) {
           merged.hiddenDockTabs = normalizeHiddenDockTabs(p.hiddenDockTabs);
         }
+        // Bilinmeyen/eski değer güvenli varsayılana (`ask`) düşer; bilinmeyeni
+        // `off`'a çevirmek kullanıcıyı sessizce kilitlerdi.
+        merged.commandPolicy = normalizeCommandPolicy(rawCommandPolicy);
+        // Kapatılan sağlayıcılar: bilinmeyen/eski değerler ayıklanır.
+        merged.disabledProviders = normalizeDisabledProviders(p.disabledProviders);
         // Yalnız görünüm alanları normalize edilir (diğer alanlar olduğu gibi).
         return { ...merged, ...normalizeAppearance(merged) };
       },

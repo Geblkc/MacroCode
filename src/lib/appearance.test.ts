@@ -80,15 +80,15 @@ describe('appearance — CSS çıktısı', () => {
     expect(appearanceAttrs(DEFAULT_APPEARANCE)).toEqual({
       'data-motion': 'full',
       'data-msg-anim': 'rise',
-      'data-chat-bg': 'neon',
+      'data-chat-bg': 'none',
       'data-chat-bg-color': 'accent',
     });
   });
 
-  it('ilk kurulum varsayılanı neon arka plandır', () => {
-    expect(DEFAULT_APPEARANCE.chatBackground).toBe('neon');
-    expect(normalizeAppearance({ chatBackground: 'bilinmeyen' }).chatBackground).toBe('neon');
-    expect(normalizeAppearance(undefined).chatBackground).toBe('neon');
+  it('ilk kurulum varsayılanı düz koyu (siyah) arka plandır', () => {
+    expect(DEFAULT_APPEARANCE.chatBackground).toBe('none');
+    expect(normalizeAppearance({ chatBackground: 'bilinmeyen' }).chatBackground).toBe('none');
+    expect(normalizeAppearance(undefined).chatBackground).toBe('none');
   });
 
   it('değişkenler opaklık (birimsiz), blur (px) ve güvenli url üretir', () => {

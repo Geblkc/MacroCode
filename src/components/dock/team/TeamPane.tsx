@@ -116,6 +116,7 @@ export default function TeamPane({ onOpenSettings }: Props) {
   const customModels = useSettingsStore((s) => s.customModels);
   const disabledModels = useSettingsStore((s) => s.disabledModels);
   const apiKeys = useSettingsStore((s) => s.apiKeys);
+  const disabledProviders = useSettingsStore((s) => s.disabledProviders);
   const modelsDevCatalog = useSettingsStore((s) => s.modelsDevCatalog);
   const liveCatalog = useSettingsStore((s) => s.liveCatalog);
   const approvalMode = useWorkspaceStore((s) => s.approvalMode);
@@ -138,10 +139,16 @@ export default function TeamPane({ onOpenSettings }: Props) {
   }, [customModels, modelsDevCatalog, liveCatalog]);
 
   const models = useMemo(
-    () => visibleModels(allModels, apiKeys).filter((m) => isModelEnabled(disabledModels, m.id)),
-    [allModels, apiKeys, disabledModels],
+    () =>
+      visibleModels(allModels, apiKeys, disabledProviders).filter((m) =>
+        isModelEnabled(disabledModels, m.id),
+      ),
+    [allModels, apiKeys, disabledModels, disabledProviders],
   );
-  const locked = useMemo(() => hiddenProviders(allModels, apiKeys), [allModels, apiKeys]);
+  const locked = useMemo(
+    () => hiddenProviders(allModels, apiKeys, disabledProviders),
+    [allModels, apiKeys, disabledProviders],
+  );
 
   const sessionId = session?.id ?? '';
   const sessionRuns = useMemo(

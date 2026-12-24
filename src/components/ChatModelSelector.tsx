@@ -36,6 +36,7 @@ export default function ChatModelSelector({ onOpenSettings, onDone }: Props) {
   const customModels = useSettingsStore((s) => s.customModels);
   const disabledModels = useSettingsStore((s) => s.disabledModels);
   const apiKeys = useSettingsStore((s) => s.apiKeys);
+  const disabledProviders = useSettingsStore((s) => s.disabledProviders);
   const modelsDevCatalog = useSettingsStore((s) => s.modelsDevCatalog);
   const liveCatalog = useSettingsStore((s) => s.liveCatalog);
 
@@ -63,11 +64,17 @@ export default function ChatModelSelector({ onOpenSettings, onDone }: Props) {
   }, [customModels, modelsDevCatalog, liveCatalog]);
 
   const visible = useMemo(
-    () => visibleModels(all, apiKeys).filter((m) => isModelEnabled(disabledModels, m.id)),
-    [all, apiKeys, disabledModels],
+    () =>
+      visibleModels(all, apiKeys, disabledProviders).filter((m) =>
+        isModelEnabled(disabledModels, m.id),
+      ),
+    [all, apiKeys, disabledModels, disabledProviders],
   );
 
-  const locked = useMemo(() => hiddenProviders(all, apiKeys), [all, apiKeys]);
+  const locked = useMemo(
+    () => hiddenProviders(all, apiKeys, disabledProviders),
+    [all, apiKeys, disabledProviders],
+  );
 
   const select = (m: Model) => {
     const settings = useSettingsStore.getState();

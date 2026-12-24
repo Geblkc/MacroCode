@@ -3,7 +3,7 @@
  * Boş bırakılırsa aktif model kullanılır (K4).
  */
 import { getProvider, getProviderForModel, resolveModels } from './providers';
-import { providerNeedsKey } from '../store/settings';
+import { providerNeedsKey, useSettingsStore } from '../store/settings';
 import { DEFAULT_OLLAMA_URL } from './providers/ollama';
 import { streamWithRetryText } from './providers/common';
 import type { ApiKeys, CustomModel, Model, Provider } from '../types';
@@ -16,6 +16,8 @@ export interface SummarizerSnapshot {
   apiKeys: ApiKeys;
   customModels: CustomModel[];
   baseUrlOverride: Partial<Record<Provider, string>>;
+  /** Kapatılmış sağlayıcılar (özetleyici olarak da kullanılmaz). */
+  disabledProviders?: Provider[];
 }
 
 export interface SummarizerConfig {
@@ -32,6 +34,10 @@ export function summarizerConfig(s: SummarizerSnapshot): SummarizerConfig | null
   const model = s.summarizerModel.trim() || s.currentModel;
   const provider =
     s.summarizerProvider || getProviderForModel(model, s.customModels) || s.currentProvider;
+  // Kullanıcı tarafından kapatılan sağlayıcı özetleme için de kullanılmaz.
+  // (Çağıranlar listeyi geçmezse store'daki güncel değer okunur.)
+  const disabled = s.disabledProviders ?? useSettingsStore.getState().disabledProviders;
+  if (disabled.includes(provider)) return null;
   const apiKey =
     provider === 'ollama' ? s.apiKeys.ollamaUrl || DEFAULT_OLLAMA_URL : (s.apiKeys[provider] ?? '');
   if (providerNeedsKey(provider) && !apiKey.trim()) return null;

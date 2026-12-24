@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ALL_MODELS, PROVIDER_IDS } from '../../lib/providers';
+import { ALL_MODELS, PROVIDER_IDS, firstEnabledProvider } from '../../lib/providers';
 import { listOllamaModels, DEFAULT_OLLAMA_URL } from '../../lib/providers/ollama';
 import { validateDetailed } from '../../lib/providers/validate';
 import {
@@ -27,7 +27,7 @@ import type {
   McpServerConfig,
   Provider,
 } from '../../types';
-import { fieldOf, isTauri, useSettingsStore } from '../../store/settings';
+import { DEFAULT_MODELS, fieldOf, isTauri, useSettingsStore } from '../../store/settings';
 import { useT } from '../../lib/i18n';
 import ProvidersTab from './ProvidersTab';
 import ModelsTab from './ModelsTab';
@@ -62,9 +62,9 @@ import {
   nextTabIndex,
   parseEnvText,
   saveLastTab,
-  serializeEnv,
   type SettingsFocusDetail,
 } from './types';
+import { blankDraft, draftFromStore, memorySecretsOf } from './draft';
 import ConfirmDialog from '../ConfirmDialog';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { McpClient } from '../../lib/engine/mcp/client';
@@ -99,54 +99,6 @@ function TabPanel({ id, active, children }: { id: TabId; active: boolean; childr
       {children}
     </div>
   );
-}
-
-function blankDraft(): Draft {
-  const secrets: Record<string, SecretDraft> = {};
-  for (const p of PROVIDER_IDS) {
-    if (p === 'ollama') continue;
-    secrets[p] = emptySecret();
-  }
-  return {
-    secrets,
-    ollamaUrl: DEFAULT_OLLAMA_URL,
-    baseUrlOverride: {},
-    customs: [],
-    activeEndpointId: null,
-    currentModel: '',
-    customModels: [],
-    disabledModels: [],
-    modelParams: {},
-    fallbackModel: '',
-    prices: {},
-    systemPrompt: '',
-    fontSize: 13,
-    summarizerProvider: '',
-    summarizerModel: '',
-    showThinking: true,
-    cachePrompts: true,
-    mcps: [],
-    acps: [],
-    customAllowList: [],
-    execTimeoutMs: 300_000,
-    mcpTimeoutMs: 120_000,
-    agentMaxSteps: 0,
-    auditEnabled: true,
-    // Store varsayılanlarıyla aynı: normal kontrast + Inter arayüz fontu açık.
-    contrast: 'normal',
-    uiFont: 'inter',
-    clockFormat: '24h',
-    showTimestamps: true,
-    hiddenDockTabs: [],
-    chatBackground: 'neon',
-    chatBackgroundColor: 'accent',
-    chatBackgroundOpacity: 55,
-    chatBackgroundBlur: 6,
-    backgroundImage: '',
-    motionLevel: 'full',
-    messageAnimation: 'rise',
-    language: 'auto',
-  };
 }
 
 export default function SettingsModal({ open, onClose }: Props) {
@@ -207,83 +159,8 @@ export default function SettingsModal({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     const s = useSettingsStore.getState();
-    const next = blankDraft();
-    next.ollamaUrl = s.apiKeys.ollamaUrl || DEFAULT_OLLAMA_URL;
-    next.baseUrlOverride = { ...s.baseUrlOverride };
-    next.activeEndpointId = s.activeEndpointId;
-    next.currentModel = s.currentModel;
-    next.customModels = s.customModels.map((m) => ({ ...m, capabilities: { ...m.capabilities } }));
-    next.disabledModels = [...s.disabledModels];
-    next.modelParams = JSON.parse(JSON.stringify(s.modelParams)) as Draft['modelParams'];
-    next.fallbackModel = s.fallbackModel;
-    next.prices = JSON.parse(JSON.stringify(s.prices)) as Draft['prices'];
-    next.systemPrompt = s.systemPrompt;
-    next.fontSize = s.fontSize;
-    next.summarizerProvider = s.summarizerProvider;
-    next.summarizerModel = s.summarizerModel;
-    next.showThinking = s.showThinking;
-    next.cachePrompts = s.cachePrompts;
-    next.customAllowList = [...s.customAllowList];
-    next.execTimeoutMs = s.execTimeoutMs;
-    next.mcpTimeoutMs = s.mcpTimeoutMs;
-    next.agentMaxSteps = s.agentMaxSteps;
-    next.auditEnabled = s.auditEnabled;
-    next.contrast = s.contrast;
-    next.uiFont = s.uiFont;
-    next.clockFormat = s.clockFormat;
-    next.showTimestamps = s.showTimestamps;
-    next.hiddenDockTabs = [...s.hiddenDockTabs];
-    next.chatBackground = s.chatBackground;
-    next.chatBackgroundColor = s.chatBackgroundColor;
-    next.chatBackgroundOpacity = s.chatBackgroundOpacity;
-    next.chatBackgroundBlur = s.chatBackgroundBlur;
-    next.backgroundImage = s.backgroundImage;
-    next.motionLevel = s.motionLevel;
-    next.messageAnimation = s.messageAnimation;
-    next.language = s.language;
-    next.mcps = s.mcpServers.map((m) => ({
-      key: m.id,
-      id: m.id,
-      isNew: false,
-      name: m.name,
-      transport: m.transport,
-      url: m.url ?? '',
-      command: m.command ?? '',
-      argsText: (m.args ?? []).join('\n'),
-      envText: serializeEnv(m.envKeys ?? [], s.mcpSecrets[m.id] ?? {}),
-      enabled: m.enabled,
-      allowedText: (m.allowedTools ?? []).join(', '),
-      removed: false,
-    }));
-    next.acps = s.acpAgents.map((a) => ({
-      key: a.id,
-      id: a.id,
-      isNew: false,
-      name: a.name,
-      command: a.command,
-      argsText: a.args.join('\n'),
-      envText: serializeEnv(a.envKeys ?? [], s.acpSecrets[a.id] ?? {}),
-      enabled: a.enabled,
-      removed: false,
-    }));
-    next.customs = s.customEndpoints.map((e) => ({
-      key: e.id,
-      id: e.id,
-      isNew: false,
-      name: e.name,
-      baseUrl: e.baseUrl,
-      modelsText: e.models.join('\n'),
-      secret: emptySecret(),
-      removed: false,
-    }));
-    const memorySecrets: Record<string, string> = {};
-    for (const p of PROVIDER_IDS) {
-      if (p === 'ollama') continue;
-      memorySecrets[p] = s.apiKeys[fieldOf(p)] ?? '';
-    }
-    for (const e of s.customEndpoints) {
-      memorySecrets[e.id] = s.customSecrets[e.id] ?? '';
-    }
+    const next = draftFromStore(s);
+    const memorySecrets = memorySecretsOf(s);
     setDraft(next);
     setInitial(JSON.parse(JSON.stringify(next)) as Draft);
     // Sekme SIFIRLANMAZ — kullanıcı kaldığı yerden devam eder (odak da
@@ -934,6 +811,7 @@ export default function SettingsModal({ open, onClose }: Props) {
 
     useSettingsStore.setState({
       apiKeys,
+      disabledProviders: [...draft.disabledProviders],
       baseUrlOverride,
       customEndpoints: endpoints,
       activeEndpointId,
@@ -975,6 +853,16 @@ export default function SettingsModal({ open, onClose }: Props) {
       s.setModel(known.id);
     } else if (draft.currentModel.trim()) {
       s.setModel(draft.currentModel.trim());
+    }
+    // Aktif sağlayıcı kapatıldıysa modeli kullanılabilir ilk sağlayıcıya taşı
+    // (kapatılan sağlayıcının modeli seçili kalırsa her istek hata verir).
+    const activeAfter = useSettingsStore.getState().currentProvider;
+    if (draft.disabledProviders.includes(activeAfter)) {
+      const next = firstEnabledProvider(PROVIDER_IDS, apiKeys, draft.disabledProviders);
+      if (next) {
+        s.setProvider(next);
+        s.setModel(DEFAULT_MODELS[next]);
+      }
     }
     s.setFontSize(draft.fontSize);
 

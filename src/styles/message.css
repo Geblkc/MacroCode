@@ -445,7 +445,9 @@
   border-radius: 12px;
   margin-bottom: var(--sp-4);
   filter: drop-shadow(0 0 22px rgba(0, 230, 118, 0.35));
-  animation: welcome-glow-breathe 4.4s var(--ease-in-out) 1s infinite alternate;
+  /* Tek seferlik giriş: sonsuz `drop-shadow` animasyonu boşta sürekli
+     raster üretiyordu. Giriş yalnız transform/opacity (compositor dostu). */
+  animation: welcome-logo-in var(--dur-5) var(--ease-out) both;
 }
 
 .welcome-logo-stroke {
@@ -465,14 +467,14 @@
     stroke-dashoffset: 0;
   }
 }
-@keyframes welcome-glow-breathe {
+@keyframes welcome-logo-in {
   from {
-    filter: drop-shadow(0 0 18px rgba(0, 230, 118, 0.28));
-    transform: scale(1);
+    opacity: 0;
+    transform: scale(0.92);
   }
   to {
-    filter: drop-shadow(0 0 28px rgba(0, 230, 118, 0.52));
-    transform: scale(1.03);
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

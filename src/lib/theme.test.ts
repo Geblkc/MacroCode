@@ -202,6 +202,14 @@ describe('sohbet arka planı ve hareket profilleri', () => {
     expect(appearance).toMatch(/\.chat-bg::before[^{]*\{[^}]*animation:\s*none\s*!important/s);
   });
 
+  it('sonsuz ortam animasyonları yalnız meşgulken oynar, ağır blur yok', () => {
+    expect(appearance).toMatch(/\[data-chat-bg='aurora'\]\[data-app-busy\]\[data-motion='full'\]/);
+    expect(appearance).toMatch(/\[data-chat-bg='neon'\]\[data-app-busy\]\[data-motion='full'\]/);
+    expect(appearance).toMatch(/\[data-chat-bg='waves'\]\[data-app-busy\]\[data-motion='full'\]/);
+    expect(appearance).toMatch(/\[data-chat-bg='rain'\]\[data-app-busy\]\[data-motion='full'\]/);
+    expect(appearance).not.toMatch(/filter:\s*blur\((52|72)px\)/);
+  });
+
   it('neon giriş ışıması (sohbet başlarken ortadan açılma) tanımlı', () => {
     expect(appearance).toMatch(/html\[data-chat-bg='neon'\]\s*\.chat-bg::after/);
     expect(appearance).toMatch(/@keyframes\s+chat-neon-burst/);

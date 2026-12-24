@@ -38,6 +38,8 @@ export const fr: Record<TranslationKey, Message> = {
   'titlebar.close': 'Fermer',
   'titlebar.minimize': 'Réduire',
   'titlebar.maximize': 'Agrandir',
+  'titlebar.fullscreen': 'Plein écran',
+  'titlebar.exitFullscreen': 'Quitter le plein écran',
   'titlebar.workspace': 'Espace de travail : {name}',
   'titlebar.workspaceMenu': 'Menu de l’espace de travail',
   'titlebar.context': 'Contexte',
@@ -90,6 +92,9 @@ export const fr: Record<TranslationKey, Message> = {
   'sidebar.confirmPurgeMessage': '{name} et tous ses messages seront définitivement supprimés.',
   'sidebar.confirmPurgeOk': 'Supprimer',
   'sidebar.purgedToast': 'Session définitivement supprimée',
+  'sidebar.rowMenuAria': 'Menu de la session {name}',
+  'sidebar.collapseList': 'Replier la liste des sessions',
+  'sidebar.expandList': 'Déplier la liste des sessions',
 
   /* ── Historique des sessions ── */
   'sessionHistory.title': 'Historique des sessions',
@@ -453,6 +458,20 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.providers.error.baseUrlScheme': '« {name} » : l’URL de base doit commencer par http(s)',
   'settings.providers.error.modelsEmpty':
     '« {name} » : saisissez au moins un identifiant de modèle',
+  'settings.providers.enabledSection': 'Fournisseurs activés',
+  'settings.providers.addProvider': '+ ajouter un fournisseur',
+  'settings.providers.addProviderPick': 'choisir un fournisseur à activer…',
+  'settings.providers.oneToOne': 'tous déjà activés',
+  'settings.providers.disabledSection': 'Fournisseurs désactivés',
+  'settings.providers.disabledNote':
+    'Les modèles des fournisseurs désactivés sont masqués dans les listes ; leurs clés sont conservées.',
+  'settings.providers.enable': 'Activer',
+  'settings.providers.disable': 'Désactiver',
+  'settings.providers.enableFor': 'Activer {provider}',
+  'settings.providers.disableFor': 'Désactiver {provider}',
+  'settings.providers.disabledBadge': 'désactivé',
+  'settings.providers.noEnabled':
+    'Aucun fournisseur activé — choisissez-en un ci-dessous et saisissez sa clé.',
 
   /* ── Paramètres · Modèles ── */
   'settings.models.section': 'Modèles',
@@ -1140,6 +1159,8 @@ export const fr: Record<TranslationKey, Message> = {
     '✗ connexion perdue pendant le flux de réponse · reconnexion échouée, sortie partielle conservée',
   'errors.unknown': '✗ erreur inconnue : {message}',
   'errors.apiKeyMissing': '✗ clé api manquante · ajoutez-la avec /key',
+  'errors.providerDisabled':
+    '✗ fournisseur {provider} désactivé · activez-le dans Paramètres › Fournisseurs',
   'errors.visionUnsupported':
     '✗ {model} ne gère pas les images · passez à un modèle avec le badge vision (/model)',
 
@@ -1191,6 +1212,14 @@ export const fr: Record<TranslationKey, Message> = {
   'policy.invalidPath': 'chemin de fichier invalide',
   'policy.badMcpName': 'nom mcp invalide : {name}',
   'policy.readOnlyExec': 'mode lecture seule : l’exécution de commandes est désactivée',
+  'policy.commandPolicyOff':
+    'niveau de commande : l’exécution est totalement désactivée · activable dans Paramètres → Avancé',
+  'policy.commandPolicyReadonly':
+    'niveau de commande : lecture seule · seules les commandes d’inspection sûres s’exécutent',
+  'policy.commandPolicy.off': 'commandes désactivées',
+  'policy.commandPolicy.readonly': 'lecture seule',
+  'policy.commandPolicy.ask': 'avec confirmation',
+  'policy.commandPolicy.auto': 'allowlist sans confirmation',
   'policy.readOnlyUnlisted':
     'l’outil en lecture seule n’exécute pas de commande hors allowlist : {cmd}',
   'policy.rmBlocked': 'commande interdite : rm uniquement avec -i · -f/-r sont refusés',
@@ -1249,6 +1278,7 @@ export const fr: Record<TranslationKey, Message> = {
   'agent.cannotRestart': '/// la tâche en attente n’a pas pu être relancée · demandez à nouveau',
   'agent.approved': '[✓] approuvé : {id}',
   'agent.rejected': '[✗] refusé : {id}',
+  'agent.policyDenied': '/// bloqué par le niveau de commande · {reason}',
   'agent.previewEmpty': '(vide)',
   'agent.errCustomEndpoint':
     '✗ les points de terminaison personnalisés ne gèrent pas le mode agent · revenez au flux intégré dans les réglages',

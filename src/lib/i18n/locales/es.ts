@@ -38,6 +38,8 @@ export const es: Record<TranslationKey, Message> = {
   'titlebar.close': 'Cerrar',
   'titlebar.minimize': 'Minimizar',
   'titlebar.maximize': 'Maximizar',
+  'titlebar.fullscreen': 'Pantalla completa',
+  'titlebar.exitFullscreen': 'Salir de pantalla completa',
   'titlebar.workspace': 'Espacio de trabajo: {name}',
   'titlebar.workspaceMenu': 'Menú del espacio de trabajo',
   'titlebar.context': 'Contexto',
@@ -90,6 +92,9 @@ export const es: Record<TranslationKey, Message> = {
   'sidebar.confirmPurgeMessage': '{name} y todos sus mensajes se eliminarán permanentemente.',
   'sidebar.confirmPurgeOk': 'Eliminar',
   'sidebar.purgedToast': 'Sesión eliminada permanentemente',
+  'sidebar.rowMenuAria': 'Menú de la sesión {name}',
+  'sidebar.collapseList': 'Contraer la lista de sesiones',
+  'sidebar.expandList': 'Expandir la lista de sesiones',
 
   /* ── Historial de sesiones ── */
   'sessionHistory.title': 'Historial de sesiones',
@@ -458,6 +463,20 @@ export const es: Record<TranslationKey, Message> = {
   'settings.providers.error.nameEmpty': 'El nombre del punto de acceso no puede estar vacío',
   'settings.providers.error.baseUrlScheme': '«{name}»: la URL base debe empezar por http(s)',
   'settings.providers.error.modelsEmpty': '«{name}»: introduce al menos un ID de modelo',
+  'settings.providers.enabledSection': 'Proveedores activados',
+  'settings.providers.addProvider': '+ añadir proveedor',
+  'settings.providers.addProviderPick': 'elige un proveedor para activar…',
+  'settings.providers.oneToOne': 'todos ya activados',
+  'settings.providers.disabledSection': 'Proveedores desactivados',
+  'settings.providers.disabledNote':
+    'Los modelos de proveedores desactivados se ocultan en las listas; sus claves se conservan.',
+  'settings.providers.enable': 'Activar',
+  'settings.providers.disable': 'Desactivar',
+  'settings.providers.enableFor': 'Activar {provider}',
+  'settings.providers.disableFor': 'Desactivar {provider}',
+  'settings.providers.disabledBadge': 'desactivado',
+  'settings.providers.noEnabled':
+    'Ningún proveedor activado — elige uno abajo e introduce su clave.',
 
   /* ── Ajustes · Modelos ── */
   'settings.models.section': 'Modelos',
@@ -1145,6 +1164,8 @@ export const es: Record<TranslationKey, Message> = {
     '✗ conexión perdida durante la respuesta · no se pudo reconectar, salida parcial conservada',
   'errors.unknown': '✗ error desconocido: {message}',
   'errors.apiKeyMissing': '✗ falta la clave api · añádela con /key',
+  'errors.providerDisabled':
+    '✗ el proveedor {provider} está desactivado · actívalo en Ajustes › Proveedores',
   'errors.visionUnsupported':
     '✗ {model} no admite imágenes: pasa a un modelo con la insignia de visión (/model)',
 
@@ -1194,6 +1215,14 @@ export const es: Record<TranslationKey, Message> = {
   'policy.invalidPath': 'ruta de archivo no válida',
   'policy.badMcpName': 'nombre de mcp no válido: {name}',
   'policy.readOnlyExec': 'modo de solo lectura: ejecutar comandos está desactivado',
+  'policy.commandPolicyOff':
+    'nivel de comandos: ejecutar comandos está totalmente desactivado · actívalo en Ajustes → Avanzado',
+  'policy.commandPolicyReadonly':
+    'nivel de comandos: solo lectura · solo se ejecutan comandos de inspección seguros',
+  'policy.commandPolicy.off': 'comandos desactivados',
+  'policy.commandPolicy.readonly': 'solo lectura',
+  'policy.commandPolicy.ask': 'con confirmación',
+  'policy.commandPolicy.auto': 'allowlist sin confirmación',
   'policy.readOnlyUnlisted':
     'la herramienta de solo lectura no ejecuta comandos fuera de la allowlist: {cmd}',
   'policy.rmBlocked': 'comando prohibido: rm solo con -i · -f/-r se rechazan',
@@ -1253,6 +1282,7 @@ export const es: Record<TranslationKey, Message> = {
   'agent.cannotRestart': '/// el trabajo pendiente no se pudo reiniciar · pídelo de nuevo',
   'agent.approved': '[✓] aprobado: {id}',
   'agent.rejected': '[✗] rechazado: {id}',
+  'agent.policyDenied': '/// bloqueado por el nivel de comandos · {reason}',
   'agent.previewEmpty': '(vacío)',
   'agent.errCustomEndpoint':
     '✗ los puntos finales personalizados no admiten el modo agent · vuelve al flujo integrado en la configuración',

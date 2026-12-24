@@ -38,6 +38,8 @@ export const en: Record<TranslationKey, Message> = {
   'titlebar.close': 'Close',
   'titlebar.minimize': 'Minimize',
   'titlebar.maximize': 'Maximize',
+  'titlebar.fullscreen': 'Fullscreen',
+  'titlebar.exitFullscreen': 'Exit fullscreen',
   'titlebar.workspace': 'Workspace: {name}',
   'titlebar.workspaceMenu': 'Workspace menu',
   'titlebar.context': 'Context',
@@ -90,6 +92,9 @@ export const en: Record<TranslationKey, Message> = {
   'sidebar.confirmPurgeMessage': '{name} and all of its messages will be permanently deleted.',
   'sidebar.confirmPurgeOk': 'Delete',
   'sidebar.purgedToast': 'Session permanently deleted',
+  'sidebar.rowMenuAria': 'Session {name} menu',
+  'sidebar.collapseList': 'Collapse session list',
+  'sidebar.expandList': 'Expand session list',
 
   /* ── Session history ── */
   'sessionHistory.title': 'Session history',
@@ -444,6 +449,19 @@ export const en: Record<TranslationKey, Message> = {
   'settings.providers.error.nameEmpty': 'Custom endpoint name cannot be empty',
   'settings.providers.error.baseUrlScheme': '“{name}”: base URL must start with http(s)',
   'settings.providers.error.modelsEmpty': '“{name}”: enter at least one model id',
+  'settings.providers.enabledSection': 'Enabled providers',
+  'settings.providers.addProvider': '+ add provider',
+  'settings.providers.addProviderPick': 'pick a provider to enable…',
+  'settings.providers.oneToOne': 'all already enabled',
+  'settings.providers.disabledSection': 'Disabled providers',
+  'settings.providers.disabledNote':
+    'Models from disabled providers are hidden from lists; their keys are kept.',
+  'settings.providers.enable': 'Enable',
+  'settings.providers.disable': 'Disable',
+  'settings.providers.enableFor': 'Enable {provider}',
+  'settings.providers.disableFor': 'Disable {provider}',
+  'settings.providers.disabledBadge': 'off',
+  'settings.providers.noEnabled': 'No provider enabled — pick one below and enter its key.',
 
   /* ── Settings · Models ── */
   'settings.models.section': 'Models',
@@ -1115,6 +1133,8 @@ export const en: Record<TranslationKey, Message> = {
     '✗ connection dropped while the response was streaming · reconnect failed, partial output kept',
   'errors.unknown': '✗ unknown error: {message}',
   'errors.apiKeyMissing': '✗ api key missing · add one with /key',
+  'errors.providerDisabled':
+    '✗ {provider} provider is disabled · enable it in Settings › Providers',
   'errors.visionUnsupported':
     '✗ {model} does not support images · switch to a model with the vision badge (/model)',
 
@@ -1164,6 +1184,14 @@ export const en: Record<TranslationKey, Message> = {
   'policy.invalidPath': 'invalid file path',
   'policy.badMcpName': 'malformed mcp name: {name}',
   'policy.readOnlyExec': 'read-only mode: running commands is disabled',
+  'policy.commandPolicyOff':
+    'command policy: running commands is fully disabled · re-enable in Settings → Advanced',
+  'policy.commandPolicyReadonly':
+    'command policy: read-only · only safe inspection commands can run',
+  'policy.commandPolicy.off': 'commands off',
+  'policy.commandPolicy.readonly': 'read-only',
+  'policy.commandPolicy.ask': 'ask first',
+  'policy.commandPolicy.auto': 'allowlist unattended',
   'policy.readOnlyUnlisted':
     'the read-only tool does not run commands outside the allowlist: {cmd}',
   'policy.rmBlocked': 'forbidden command: rm only with -i · -f/-r are rejected',
@@ -1220,6 +1248,7 @@ export const en: Record<TranslationKey, Message> = {
   'agent.cannotRestart': '/// the pending job could not be restarted · ask again',
   'agent.approved': '[✓] approved: {id}',
   'agent.rejected': '[✗] rejected: {id}',
+  'agent.policyDenied': '/// blocked by command policy · {reason}',
   'agent.previewEmpty': '(empty)',
   'agent.errCustomEndpoint':
     '✗ custom endpoints do not support agent mode · switch back to the built-in stream in settings',

@@ -5,7 +5,7 @@
  * Diff, `policy.filterDiffForAi` ile secret dosyalardan arındırılıp kısaltılır;
  * üretilen mesaj commit kutusuna yazılır, **otomatik commit yapılmaz**.
  */
-import { getProvider, getProviderForModel, resolveModels } from '../providers';
+import { PROVIDER_DEFS, getProvider, getProviderForModel, resolveModels } from '../providers';
 import { DEFAULT_OLLAMA_URL } from '../providers/ollama';
 import { streamWithRetryText } from '../providers/common';
 import { providerNeedsKey, useSettingsStore } from '../../store/settings';
@@ -20,6 +20,9 @@ export async function generateCommitMessage(prompt: string): Promise<string> {
   const apiKey =
     provider === 'ollama' ? s.apiKeys.ollamaUrl || DEFAULT_OLLAMA_URL : (s.apiKeys[provider] ?? '');
 
+  if (s.disabledProviders.includes(provider)) {
+    throw new Error(t('errors.providerDisabled', { provider: PROVIDER_DEFS[provider]?.label ?? provider }));
+  }
   if (providerNeedsKey(provider) && !apiKey.trim()) {
     throw new Error(t('git.ai.noKey', { provider }));
   }

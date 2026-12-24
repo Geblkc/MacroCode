@@ -8,6 +8,7 @@ import type { Provider } from '../../types';
 import type { CustomDraft, Draft, SecretDraft, TestConn } from './types';
 import { Icon } from '../icons';
 import ProviderLogo from '../ProviderLogo';
+import Switch from '../Switch';
 import { openExternal } from '../../lib/openExternal';
 
 interface Props {
@@ -72,6 +73,10 @@ interface SecretRowProps {
   test: TestConn;
   /** Bu sağlayıcı aktif mi (rozet). */
   active: boolean;
+  /** Sağlayıcı aç/kapa anahtarı (yalnız yerleşik bulut sağlayıcılarında). */
+  enabled?: boolean;
+  onToggleEnabled?: (v: boolean) => void;
+  enableLabel?: string;
   /** API anahtarı alınacak konsol bağlantısı. */
   keyUrl?: string;
   keyUrlLabel?: string;
@@ -129,9 +134,28 @@ function SecretCard(p: SecretRowProps) {
         {p.provider ? <ProviderLogo provider={p.provider} size="md" /> : null}
         <h4>{p.label}</h4>
         {p.active ? <span className="chip on">{t('settings.providers.activeBadge')}</span> : null}
+        {p.enabled === false ? (
+          <span className="chip">{t('settings.providers.disabledBadge')}</span>
+        ) : null}
         <span className={`st ${stClass}`} title={stTitle}>
           {stLabel}
         </span>
+        {p.onToggleEnabled ? (
+          <span
+            className="pcard-switch"
+            title={
+              p.enabled === false
+                ? t('settings.providers.enableFor', { provider: p.label })
+                : t('settings.providers.disableFor', { provider: p.label })
+            }
+          >
+            <Switch
+              checked={p.enabled !== false}
+              onChange={p.onToggleEnabled}
+              label={p.enableLabel ?? t('settings.providers.enable')}
+            />
+          </span>
+        ) : null}
       </div>
       <div className="field">
         <label className="field-label" htmlFor={inputId}>
@@ -215,46 +239,115 @@ export default function ProvidersTab(props: Props) {
 
   const anyTesting = Object.values(props.tests).some((s) => s === 'testing');
 
+  const enabledCloud = CLOUD_PROVIDERS.filter((p) => !draft.disabledProviders.includes(p));
+  const disabledCloud = CLOUD_PROVIDERS.filter((p) => draft.disabledProviders.includes(p));
+
+  const toggleProvider = (p: Provider, enabled: boolean) =>
+    patch({
+      disabledProviders: enabled
+        ? draft.disabledProviders.filter((x) => x !== p)
+        : draft.disabledProviders.includes(p)
+          ? draft.disabledProviders
+          : [...draft.disabledProviders, p],
+    });
+
   return (
     <div>
-      {/* ── Bulut sağlayıcıları ── */}
+      {/* ── Bulut sağlayıcıları (yalnız ETKİN olanlar) ── */}
       <div className="sec" id="setting-cloud">
         <div className="sec-title">
-          {t('settings.providers.cloudSection')}
+          {t('settings.providers.enabledSection')}
           <button className="mini-btn" onClick={props.onTestAll} disabled={anyTesting}>
             {anyTesting ? t('settings.providers.test.testing') : t('settings.providers.testAll')}
           </button>
         </div>
         <div className="field-note mb-2">{t('settings.providers.sectionNote')}</div>
-        <div className="cards2">
-          {CLOUD_PROVIDERS.map((p) => {
-            const def = PROVIDER_DEFS[p];
-            const s = draft.secrets[p] ?? { value: '', hint: '', deleted: false };
-            return (
-              <SecretCard
-                key={p}
-                provider={p}
-                label={def.label}
-                secret={s}
-                placeholder={def.placeholder}
-                show={!!props.show[p]}
-                test={props.tests[p] ?? 'idle'}
-                active={activeProvider === p}
-                keyUrl={def.keyUrl}
-                keyUrlLabel={def.keyUrlLabel}
-                onInput={(v) => props.setSecret(p, { value: v, deleted: false })}
-                onToggleShow={() => props.toggleShow(p)}
-                onTest={() => props.onTest(p)}
-                onClear={() =>
-                  s.deleted ? props.setSecret(p, { deleted: false }) : props.onClearSecret(p)
-                }
-                clearTitle={t('settings.providers.clearTitle')}
-                clearLabel={t('common.clear')}
-              />
-            );
-          })}
-        </div>
+        {enabledCloud.length === 0 ? (
+          <div className="field-note">{t('settings.providers.noEnabled')}</div>
+        ) : (
+          <div className="cards2">
+            {enabledCloud.map((p) => {
+              const def = PROVIDER_DEFS[p];
+              const s = draft.secrets[p] ?? { value: '', hint: '', deleted: false };
+              return (
+                <SecretCard
+                  key={p}
+                  provider={p}
+                  label={def.label}
+                  secret={s}
+                  placeholder={def.placeholder}
+                  show={!!props.show[p]}
+                  test={props.tests[p] ?? 'idle'}
+                  active={activeProvider === p}
+                  enabled
+                  onToggleEnabled={(v) => toggleProvider(p, v)}
+                  keyUrl={def.keyUrl}
+                  keyUrlLabel={def.keyUrlLabel}
+                  onInput={(v) => props.setSecret(p, { value: v, deleted: false })}
+                  onToggleShow={() => props.toggleShow(p)}
+                  onTest={() => props.onTest(p)}
+                  onClear={() =>
+                    s.deleted ? props.setSecret(p, { deleted: false }) : props.onClearSecret(p)
+                  }
+                  clearTitle={t('settings.providers.clearTitle')}
+                  clearLabel={t('common.clear')}
+                />
+              );
+            })}
+          </div>
+        )}
+        {/* Etkinleştirmek için sağlayıcı seçici */}
+        {disabledCloud.length > 0 ? (
+          <div className="field-row mt-2">
+            <select
+              className="input"
+              aria-label={t('settings.providers.addProviderPick')}
+              value=""
+              onChange={(e) => {
+                if (e.target.value) toggleProvider(e.target.value as Provider, true);
+              }}
+            >
+              <option value="">{t('settings.providers.addProvider')}</option>
+              {disabledCloud.map((p) => (
+                <option key={p} value={p}>
+                  {PROVIDER_DEFS[p].label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="field-note mt-2">{t('settings.providers.oneToOne')}</div>
+        )}
       </div>
+
+      {/* ── Kapalı sağlayıcılar ── */}
+      {disabledCloud.length > 0 ? (
+        <div className="sec" id="setting-disabled">
+          <div className="sec-title">{t('settings.providers.disabledSection')}</div>
+          <div className="field-note mb-2">{t('settings.providers.disabledNote')}</div>
+          <div className="disabled-provider-list">
+            {disabledCloud.map((p) => {
+              const def = PROVIDER_DEFS[p];
+              const s = draft.secrets[p];
+              const hasKey = !!s && !s.deleted && (s.value.trim().length > 0 || s.hint.length > 0);
+              return (
+                <div className="disabled-provider-row" key={p}>
+                  <span className="status-dot off" />
+                  <ProviderLogo provider={p} size="sm" />
+                  <span className="name">{def.label}</span>
+                  {hasKey ? <span className="status-dim">••••</span> : null}
+                  <span className="sp" />
+                  <Switch
+                    checked={false}
+                    onChange={(v) => toggleProvider(p, v)}
+                    label={t('settings.providers.enableFor', { provider: def.label })}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* ── Yerel sağlayıcı ── */}
       <div className="sec" id="setting-local">

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hasProviderKey, hiddenProviders, isModelVisible, visibleModels } from './visibility';
+import {
+  firstEnabledProvider,
+  hasProviderKey,
+  hiddenProviders,
+  isModelVisible,
+  isProviderEnabled,
+  visibleModels,
+} from './visibility';
 import type { ApiKeys, Model, Provider } from '../../types';
 
 const keys = (over: Partial<ApiKeys> = {}): ApiKeys => ({
@@ -92,5 +99,42 @@ describe('model görünürlüğü (API anahtarı kuralı)', () => {
     expect(isModelVisible('claude-opus-5-5', MODELS, keys())).toBe(false);
     expect(isModelVisible('claude-opus-5-5', MODELS, keys({ anthropic: 'k' }))).toBe(true);
     expect(isModelVisible('llama3.3', MODELS, keys())).toBe(true);
+  });
+});
+
+describe('devre dışı sağlayıcılar (kullanıcı kapatması)', () => {
+  const withKeys = keys({ anthropic: 'a', openai: 'b', openrouter: 'c' });
+
+  it('kapalı sağlayıcının modelleri anahtar olsa bile gizlenir', () => {
+    const out = visibleModels(MODELS, withKeys, ['anthropic']);
+    expect(out.map((m) => m.id)).toEqual(['gpt-6.1-sol', 'llama3.3', 'openrouter/auto']);
+  });
+
+  it('kapalı sağlayıcılar kilitli (anahtar ekle) satırında da görünmez', () => {
+    // openai anahtarsız + kapatılmış → "anahtar ekle" değil, bilinçli kapalı.
+    expect(hiddenProviders(MODELS, keys({ openai: 'b' }), ['anthropic', 'openrouter'])).toEqual([]);
+  });
+
+  it('isProviderEnabled kapalı listesini okur', () => {
+    expect(isProviderEnabled('openai', ['openai'])).toBe(false);
+    expect(isProviderEnabled('openai', [])).toBe(true);
+    expect(isProviderEnabled('openai', undefined)).toBe(true);
+  });
+
+  it('isModelVisible kapalı sağlayıcı için false döner', () => {
+    expect(isModelVisible('llama3.3', MODELS, withKeys, ['ollama'])).toBe(false);
+  });
+
+  it('firstEnabledProvider anahtarı olan ilk kapalı-olmayan sağlayıcıyı seçer', () => {
+    const order: Provider[] = ['anthropic', 'openai', 'ollama'];
+    expect(firstEnabledProvider(order, withKeys, ['anthropic'])).toBe('openai');
+    expect(firstEnabledProvider(order, withKeys, ['anthropic', 'openai'])).toBe('ollama');
+    // ollama anahtar gerektirmez → her zaman uygun.
+    expect(firstEnabledProvider(order, keys(), [])).toBe('ollama');
+  });
+
+  it('firstEnabledProvider hepsi kapalıysa null döner', () => {
+    const order: Provider[] = ['anthropic', 'openai'];
+    expect(firstEnabledProvider(order, keys(), ['anthropic', 'openai'])).toBeNull();
   });
 });

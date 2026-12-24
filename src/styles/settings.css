@@ -655,6 +655,35 @@ select.input option {
 .pcard-head .provider-logo {
   color: var(--text-secondary);
 }
+/* Sağlayıcı aç/kapa anahtarı (kart başlığı sağında). */
+.pcard-switch {
+  display: flex;
+  align-items: center;
+}
+
+/* Kapalı sağlayıcı satırları (yalnız ad + etkinleştir anahtarı). */
+.disabled-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.disabled-provider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-inset);
+}
+.disabled-provider-row .name {
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+.disabled-provider-row .sp {
+  flex: 1;
+}
 .st.ok {
   color: var(--accent);
 }

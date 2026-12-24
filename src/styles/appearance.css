@@ -138,20 +138,27 @@ html[data-chat-bg='aurora'] .chat-bg::after {
   width: 62%;
   height: 62%;
   border-radius: 50%;
-  filter: blur(72px);
   opacity: 0.85;
-  will-change: transform;
 }
+/* GPU'da pahalı `filter: blur()` yerine yumuşak radial-gradient kullanılır.
+   Sonsuz ortam animasyonları yalnız uygulama meşgulken (akış/ajan) oynar;
+   boşta statik kalır → sürekli kare üretilmez. */
 html[data-chat-bg='aurora'] .chat-bg::before {
   top: -18%;
   left: -12%;
   background: radial-gradient(circle, rgb(var(--chat-bg-rgb) / 0.55), transparent 66%);
-  animation: chat-aurora-a 22s var(--ease-in-out) infinite alternate;
 }
 html[data-chat-bg='aurora'] .chat-bg::after {
   right: -14%;
   bottom: -22%;
   background: radial-gradient(circle, rgb(var(--chat-bg-rgb-2) / 0.45), transparent 66%);
+}
+html[data-chat-bg='aurora'][data-app-busy][data-motion='full'] .chat-bg::before {
+  will-change: transform;
+  animation: chat-aurora-a 22s var(--ease-in-out) infinite alternate;
+}
+html[data-chat-bg='aurora'][data-app-busy][data-motion='full'] .chat-bg::after {
+  will-change: transform;
   animation: chat-aurora-b 27s var(--ease-in-out) infinite alternate;
 }
 
@@ -188,7 +195,10 @@ html[data-chat-bg='neon'] .chat-bg::before {
     rgb(var(--chat-bg-rgb-2) / 0.42) 244deg,
     transparent 322deg
   );
-  filter: blur(52px);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 20%, transparent 70%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 20%, transparent 70%);
+}
+html[data-chat-bg='neon'][data-app-busy][data-motion='full'] .chat-bg::before {
   will-change: transform;
   animation: chat-neon-spin 26s linear infinite;
 }
@@ -254,9 +264,9 @@ html[data-chat-bg='waves'] .chat-bg::after {
   );
   -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 10%, transparent 82%);
   mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 10%, transparent 82%);
-  will-change: transform;
 }
-html[data-chat-bg='waves'] .chat-bg::before {
+html[data-chat-bg='waves'][data-app-busy][data-motion='full'] .chat-bg::before {
+  will-change: transform;
   animation: chat-waves-a 24s var(--ease-in-out) infinite alternate;
 }
 html[data-chat-bg='waves'] .chat-bg::after {
@@ -267,6 +277,9 @@ html[data-chat-bg='waves'] .chat-bg::after {
     rgb(var(--chat-bg-rgb-2) / 0.18) 35px,
     transparent 37px
   );
+}
+html[data-chat-bg='waves'][data-app-busy][data-motion='full'] .chat-bg::after {
+  will-change: transform;
   animation: chat-waves-b 31s var(--ease-in-out) infinite alternate;
 }
 @keyframes chat-waves-a {
@@ -297,7 +310,6 @@ html[data-chat-bg='rain'] .chat-bg::after {
   position: absolute;
   inset: -120% 0 0 0;
   background-repeat: repeat;
-  will-change: transform;
 }
 html[data-chat-bg='rain'] .chat-bg::before {
   background-image: repeating-linear-gradient(
@@ -321,6 +333,9 @@ html[data-chat-bg='rain'] .chat-bg::before {
     #000 96px,
     transparent 176px
   );
+}
+html[data-chat-bg='rain'][data-app-busy][data-motion='full'] .chat-bg::before {
+  will-change: transform;
   animation: chat-rain-fall 18s linear infinite;
 }
 html[data-chat-bg='rain'] .chat-bg::after {
@@ -346,6 +361,9 @@ html[data-chat-bg='rain'] .chat-bg::after {
     #000 120px,
     transparent 240px
   );
+}
+html[data-chat-bg='rain'][data-app-busy][data-motion='full'] .chat-bg::after {
+  will-change: transform;
   animation: chat-rain-fall 26s linear infinite;
 }
 @keyframes chat-rain-fall {
@@ -454,6 +472,13 @@ html[data-motion='off'] .welcome-logo-stroke {
 html[data-doc-hidden] .chat-bg,
 html[data-doc-hidden] .chat-bg::before,
 html[data-doc-hidden] .chat-bg::after {
+  animation-play-state: paused !important;
+}
+/* Pencere odakta değilken tüm sonsuz animasyonlar duraklatılır; bekleme
+   modunda hiç kare üretilmez. */
+html[data-win-idle] *,
+html[data-win-idle] *::before,
+html[data-win-idle] *::after {
   animation-play-state: paused !important;
 }
 

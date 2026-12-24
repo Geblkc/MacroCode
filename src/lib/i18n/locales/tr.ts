@@ -40,6 +40,8 @@ export const tr = {
   'titlebar.close': 'Kapat',
   'titlebar.minimize': 'Küçült',
   'titlebar.maximize': 'Büyüt',
+  'titlebar.fullscreen': 'Tam ekran',
+  'titlebar.exitFullscreen': 'Tam ekrandan çık',
   'titlebar.workspace': 'Çalışma alanı: {name}',
   'titlebar.workspaceMenu': 'Workspace menüsü',
   'titlebar.context': 'Bağlam',
@@ -92,6 +94,9 @@ export const tr = {
   'sidebar.confirmPurgeMessage': '{name} ve içindeki tüm mesajlar kalıcı olarak silinecek.',
   'sidebar.confirmPurgeOk': 'Sil',
   'sidebar.purgedToast': 'Oturum kalıcı olarak silindi',
+  'sidebar.rowMenuAria': '{name} oturum menüsü',
+  'sidebar.collapseList': 'Oturum listesini kapat',
+  'sidebar.expandList': 'Oturum listesini aç',
 
   /* ── Oturum geçmişi ── */
   'sessionHistory.title': 'Oturum geçmişi',
@@ -451,6 +456,20 @@ export const tr = {
   'settings.providers.error.nameEmpty': 'özel uç adı boş olamaz',
   'settings.providers.error.baseUrlScheme': '“{name}”: base URL http(s) ile başlamalı',
   'settings.providers.error.modelsEmpty': '“{name}”: en az bir model id gir',
+  'settings.providers.enabledSection': 'Etkin sağlayıcılar',
+  'settings.providers.addProvider': '+ sağlayıcı ekle',
+  'settings.providers.addProviderPick': 'etkinleştirilecek sağlayıcıyı seç…',
+  'settings.providers.oneToOne': 'hepsi zaten etkin',
+  'settings.providers.disabledSection': 'Kapalı sağlayıcılar',
+  'settings.providers.disabledNote':
+    'Kapalı sağlayıcıların modelleri listelerde görünmez, anahtarları silinmez.',
+  'settings.providers.enable': 'Etkinleştir',
+  'settings.providers.disable': 'Kapat',
+  'settings.providers.enableFor': '{provider} sağlayıcısını etkinleştir',
+  'settings.providers.disableFor': '{provider} sağlayıcısını kapat',
+  'settings.providers.disabledBadge': 'kapalı',
+  'settings.providers.noEnabled':
+    'Etkin sağlayıcı yok — aşağıdan bir sağlayıcı seçip anahtarını gir.',
 
   /* ── Ayarlar · Modeller ── */
   'settings.models.section': 'Modeller',
@@ -1113,6 +1132,8 @@ export const tr = {
     '✗ yanıt akarken bağlantı koptu · yeniden bağlanılamadı, kısmi çıktı korundu',
   'errors.unknown': '✗ bilinmeyen hata: {message}',
   'errors.apiKeyMissing': '✗ api anahtarı eksik · /key ile ekleyebilirsin',
+  'errors.providerDisabled':
+    '✗ {provider} sağlayıcısı kapalı · Ayarlar › Sağlayıcılar’dan etkinleştir',
   'errors.visionUnsupported': '✗ {model} görsel desteklemiyor · vision rozetli modele geç (/model)',
 
   /* ── Ajan / akış ── */
@@ -1161,6 +1182,14 @@ export const tr = {
   'policy.invalidPath': 'geçersiz dosya yolu',
   'policy.badMcpName': 'bozuk mcp adı: {name}',
   'policy.readOnlyExec': 'salt-okunur mod: komut çalıştırma kapalı',
+  'policy.commandPolicyOff':
+    'komut kademesi: komut çalıştırma tamamen kapalı · Ayarlar → Gelişmiş’ten açılabilir',
+  'policy.commandPolicyReadonly':
+    'komut kademesi: salt-okunur · yalnızca güvenli inceleme komutları çalışır',
+  'policy.commandPolicy.off': 'komutlar kapalı',
+  'policy.commandPolicy.readonly': 'salt-okunur',
+  'policy.commandPolicy.ask': 'onaylı',
+  'policy.commandPolicy.auto': 'allowlist onaysız',
   'policy.readOnlyUnlisted':
     'salt-okunur araç allowlist dışı komutu çalıştırmaz: {cmd} · /exec yerine güvenli inceleme komutu kullan',
   'policy.rmBlocked': 'yasaklı komut: rm yalnızca -i ile · -f/-r reddedilir',
@@ -1216,6 +1245,7 @@ export const tr = {
   'agent.cannotRestart': '/// onay bekleyen iş yeniden başlatılamadı · yeniden iste',
   'agent.approved': '[✓] onaylandı: {id}',
   'agent.rejected': '[✗] reddedildi: {id}',
+  'agent.policyDenied': '/// komut kademesi engelledi · {reason}',
   'agent.previewEmpty': '(boş)',
   'agent.errCustomEndpoint':
     '✗ özel uçlar agent modunu desteklemiyor · ayarlardan yerleşik akışa dön',

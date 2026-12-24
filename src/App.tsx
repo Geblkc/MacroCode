@@ -23,6 +23,8 @@ import { resetKeyHistory } from './hooks/useKeyHistory';
 import { cycleAgentMode } from './lib/engine/agentModes';
 import { toast } from './lib/toast';
 import { useWorkspaceStore } from './store/workspace';
+import { useAgentActivityStore } from './store/agentActivity';
+import { useTeamActivityStore } from './store/teamActivity';
 import { listSkills, unknownSkillTokens } from './lib/engine/skills';
 import { reloadSkillsFromDisk } from './lib/engine/skillFiles';
 import { applyPendingPatch, listPending, undoLastPatch } from './lib/engine/tools/patch';
@@ -229,6 +231,12 @@ export default function App() {
   /** Akış durumu OTURUM bazlıdır — başka konuşma akıyorsa burası false kalır. */
   const streaming = useSessionStore((s) =>
     activeId ? s.streamingSessions[activeId] === true : false,
+  );
+  /** Herhangi bir oturum/ajan/worker meşgul mü — ortam arka plan animasyonlarını sürer. */
+  const anyStreaming = useSessionStore((s) => Object.keys(s.streamingSessions).length > 0);
+  const anyAgentBusy = useAgentActivityStore((s) => Object.keys(s.activities).length > 0);
+  const anyTeamBusy = useTeamActivityStore((s) =>
+    Object.values(s.runs).some((r) => r.status === 'running'),
   );
   const fontSize = useSettingsStore((s) => s.fontSize);
   const clockFormat = useSettingsStore((s) => s.clockFormat);
@@ -1984,6 +1992,14 @@ export default function App() {
     document.documentElement.setAttribute('data-uifont', uiFont);
   }, [uiFont]);
 
+  // Meşguliyet → <html data-app-busy>: sonsuz arka plan animasyonları yalnız
+  // akış/ajan çalışırken oynar; boşta statik kalarak sürekli kare üretmez.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (anyStreaming || anyAgentBusy || anyTeamBusy) root.setAttribute('data-app-busy', '');
+    else root.removeAttribute('data-app-busy');
+  }, [anyStreaming, anyAgentBusy, anyTeamBusy]);
+
   // Sohbet arka planı + hareket profili → <html> nitelikleri ve CSS değişkenleri.
   useEffect(() => {
     applyAppearance(document.documentElement, {
@@ -2446,6 +2462,9 @@ export default function App() {
           // Sidebar'dan oturum seçimi Agent Manager ekranında kalmasın:
           // seçim her zaman sohbet görünümüne döner.
           onSessionSelected={showChatView}
+          // Proje satırı Titlebar ile aynı tek yoldan geçer (`/root`: doğrulama
+          // + kapsam geçiş kilidi). Kimlik sabit, memo'lu Sidebar bozulmaz.
+          onRootCommand={titlebarRootCommand}
         />
         <div className="main-col">
           {view === 'agents' ? (

@@ -76,8 +76,9 @@ export const MESSAGE_ANIMATIONS: readonly MessageAnimation[] = [
 ];
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  // İlk kurulum varsayılanı: neon arka plan (sohbet başlarken ortadan ışıyarak açılır).
-  chatBackground: 'neon',
+  // İlk kurulum varsayılanı: düz koyu zemin (siyah ekran, boşta CPU ~0).
+  // Desen/gradyan ve hareketli arka planlar kullanıcı tercihi.
+  chatBackground: 'none',
   chatBackgroundColor: 'accent',
   chatBackgroundOpacity: 55,
   chatBackgroundBlur: 6,

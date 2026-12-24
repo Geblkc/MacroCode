@@ -9,6 +9,11 @@ import type { Draft } from './types';
  * listede görünmez (`ollama` hariç — URL yeterli). Bkz. `lib/providers/visibility.ts`.
  */
 
+/** Taslaktaki kapatılmış sağlayıcılar (anahtar korunur, yalnız gizlenir). */
+export function draftDisabledProviders(draft: Draft): Provider[] {
+  return draft.disabledProviders;
+}
+
 /** Taslaktaki anahtar durumuna göre sağlayıcı → anahtar haritası. */
 export function keyedProviders(draft: Draft): ApiKeys {
   const keys: ApiKeys = {
@@ -59,7 +64,12 @@ export interface ModelView {
 export function modelView(draft: Draft): ModelView {
   const all = resolveModels(draft.customModels);
   const keys = keyedProviders(draft);
-  return { all, visible: visibleModels(all, keys), locked: hiddenProviders(all, keys) };
+  const disabled = draftDisabledProviders(draft);
+  return {
+    all,
+    visible: visibleModels(all, keys, disabled),
+    locked: hiddenProviders(all, keys, disabled),
+  };
 }
 
 /** Arama metni + sağlayıcı süzgeci ile model listesini daraltır. */

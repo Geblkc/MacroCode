@@ -38,6 +38,8 @@ export const de: Record<TranslationKey, Message> = {
   'titlebar.close': 'Schließen',
   'titlebar.minimize': 'Minimieren',
   'titlebar.maximize': 'Maximieren',
+  'titlebar.fullscreen': 'Vollbild',
+  'titlebar.exitFullscreen': 'Vollbild beenden',
   'titlebar.workspace': 'Arbeitsbereich: {name}',
   'titlebar.workspaceMenu': 'Workspace-Menü',
   'titlebar.context': 'Kontext',
@@ -94,6 +96,9 @@ export const de: Record<TranslationKey, Message> = {
     '{name} und alle zugehörigen Nachrichten werden endgültig gelöscht.',
   'sidebar.confirmPurgeOk': 'Löschen',
   'sidebar.purgedToast': 'Sitzung endgültig gelöscht',
+  'sidebar.rowMenuAria': 'Menü der Sitzung {name}',
+  'sidebar.collapseList': 'Sitzungsliste einklappen',
+  'sidebar.expandList': 'Sitzungsliste ausklappen',
 
   /* ── Sitzungsverlauf ── */
   'sessionHistory.title': 'Sitzungsverlauf',
@@ -457,6 +462,20 @@ export const de: Record<TranslationKey, Message> = {
   'settings.providers.error.nameEmpty': 'Der Name des eigenen Endpunkts darf nicht leer sein',
   'settings.providers.error.baseUrlScheme': '„{name}“: Basis-URL muss mit http(s) beginnen',
   'settings.providers.error.modelsEmpty': '„{name}“: mindestens eine Modell-ID eingeben',
+  'settings.providers.enabledSection': 'Aktivierte Anbieter',
+  'settings.providers.addProvider': '+ Anbieter hinzufügen',
+  'settings.providers.addProviderPick': 'Anbieter zum Aktivieren wählen…',
+  'settings.providers.oneToOne': 'alle bereits aktiviert',
+  'settings.providers.disabledSection': 'Deaktivierte Anbieter',
+  'settings.providers.disabledNote':
+    'Modelle deaktivierter Anbieter werden in Listen ausgeblendet; Schlüssel bleiben erhalten.',
+  'settings.providers.enable': 'Aktivieren',
+  'settings.providers.disable': 'Deaktivieren',
+  'settings.providers.enableFor': '{provider} aktivieren',
+  'settings.providers.disableFor': '{provider} deaktivieren',
+  'settings.providers.disabledBadge': 'aus',
+  'settings.providers.noEnabled':
+    'Kein Anbieter aktiviert — wähle unten einen und gib seinen Schlüssel ein.',
 
   /* ── Einstellungen · Modelle ── */
   'settings.models.section': 'Modelle',
@@ -1141,6 +1160,8 @@ export const de: Record<TranslationKey, Message> = {
     '✗ Verbindung während der Antwort unterbrochen · erneuter Versuch fehlgeschlagen, Teilausgabe behalten',
   'errors.unknown': '✗ unbekannter Fehler: {message}',
   'errors.apiKeyMissing': '✗ API-Schlüssel fehlt · mit /key hinzufügen',
+  'errors.providerDisabled':
+    '✗ Anbieter {provider} ist deaktiviert · unter Einstellungen › Anbieter aktivieren',
   'errors.visionUnsupported':
     '✗ {model} unterstützt keine Bilder · zu einem Modell mit Bilder-Abzeichen wechseln (/model)',
 
@@ -1192,6 +1213,13 @@ export const de: Record<TranslationKey, Message> = {
   'policy.invalidPath': 'ungültiger Dateipfad',
   'policy.badMcpName': 'fehlerhafter MCP-Name: {name}',
   'policy.readOnlyExec': 'nur-lesen-Modus: das Ausführen von Befehlen ist gesperrt',
+  'policy.commandPolicyOff':
+    'Befehlsstufe: das Ausführen von Befehlen ist komplett gesperrt · in Einstellungen → Erweitert aktivierbar',
+  'policy.commandPolicyReadonly': 'Befehlsstufe: nur lesen · nur sichere Inspektionsbefehle laufen',
+  'policy.commandPolicy.off': 'Befehle aus',
+  'policy.commandPolicy.readonly': 'nur lesen',
+  'policy.commandPolicy.ask': 'mit Rückfrage',
+  'policy.commandPolicy.auto': 'Allowlist ohne Rückfrage',
   'policy.readOnlyUnlisted':
     'das Nur-Lesen-Werkzeug führt keine Befehle außerhalb der Allowlist aus: {cmd}',
   'policy.rmBlocked': 'verbotener Befehl: rm nur mit -i · -f/-r werden abgelehnt',
@@ -1250,6 +1278,7 @@ export const de: Record<TranslationKey, Message> = {
     '/// der wartende Auftrag konnte nicht neu gestartet werden · bitte erneut anfordern',
   'agent.approved': '[✓] genehmigt: {id}',
   'agent.rejected': '[✗] abgelehnt: {id}',
+  'agent.policyDenied': '/// von der Befehlsstufe blockiert · {reason}',
   'agent.previewEmpty': '(leer)',
   'agent.errCustomEndpoint':
     '✗ eigene Endpunkte unterstützen keinen Agent-Modus · in den Einstellungen auf den integrierten Stream wechseln',
