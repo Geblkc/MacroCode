@@ -13,6 +13,14 @@
  * kapsanır; taşıma (transport) ve akış `client.ts` / `session.ts` içindedir.
  */
 
+import type { CommandPolicy } from '../types';
+
+/**
+ * Varsayılan komut kademesi (`ask`). `commandPolicy.ts` burada import
+ * EDİLMEZ: bu dosya saf protokol katmanıdır (i18n/core bağımlılığı çekmez).
+ */
+const DEFAULT_COMMAND_POLICY: CommandPolicy = 'ask';
+
 /** Desteklenen ACP protokol sürümü (spec `PROTOCOL_VERSION`). */
 export const ACP_PROTOCOL_VERSION = 1;
 
@@ -578,6 +586,18 @@ export type AcpPermissionOutcome =
   { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' };
 
 /**
+ * Komut kademesi ACP ajanının `execute` (komut çalıştırma) çağrısına izin
+ * veriyor mu?
+ *
+ * `off` → kill-switch; `readonly` → ACP `tool_call` yalnızca `kind` verir,
+ * güvenli inceleme ayrımı yapılamaz → komut kapalı. Diğer kademelerde izin
+ * akışı değişmez (kullanıcı kartı sorulur).
+ */
+export function commandPolicyAutoAllowsExec(policy: CommandPolicy): boolean {
+  return policy !== 'off' && policy !== 'readonly';
+}
+
+/**
  * Ajandan gelen izin isteğini **yerel onay politikasına** çevirir.
  *
  * MacroCode'ta onay modu `manual`/`auto-read`/`auto-edit`tir. ACP ajanı kendi
@@ -590,10 +610,17 @@ export type AcpPermissionOutcome =
 export function autoPermissionOutcome(
   mode: 'manual' | 'auto-read' | 'auto-edit',
   request: AcpPermissionRequest,
+  commandPolicy: CommandPolicy = DEFAULT_COMMAND_POLICY,
 ): AcpPermissionOutcome | null {
   if (mode === 'manual') return null;
   const readOnly = request.toolCall.kind === 'read' || request.toolCall.kind === 'search';
   if (mode === 'auto-read' && !readOnly) return null;
+  // Komut kademesi: `off`/`readonly` → ajanın komut çalıştıran (`execute`)
+  // çağrıları otomatik onaylanmaz. `readonly`'de güvenli inceleme ayrımı
+  // yapamayız (ACP tool_call yalnızca `kind` verir) → komut kapalı sayılır.
+  if (request.toolCall.kind === 'execute' && !commandPolicyAutoAllowsExec(commandPolicy)) {
+    return { outcome: 'cancelled' };
+  }
   const allow = request.options.find((o) => o.kind === 'allow_once' || o.kind === 'allow_always');
   if (allow) return { outcome: 'selected', optionId: allow.optionId };
   return { outcome: 'cancelled' };

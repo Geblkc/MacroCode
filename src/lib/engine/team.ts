@@ -32,8 +32,10 @@ import { getModePrompt, getSubagentPrompt, stripModePrompt } from './agentModes'
 import { SUBAGENT_BLOCKED_TOOLS } from './subagent';
 import { capSubagentResult } from './subagentContext';
 import { isPathSafe } from './policy';
-import { normalizeWritePaths } from './writeScope';
+import { commandPolicyBlocksTool, DEFAULT_COMMAND_POLICY } from './commandPolicy';
+import { isPathInWriteScope, normalizeWritePaths } from './writeScope';
 import { isTeamBranch } from './teamWorktree';
+import type { UsageLike, CommandPolicy } from './types';
 
 /** Bir oturumda tanımlanabilecek azami worker sayısı. */
 export const MAX_TEAM_PROFILES = 4;
@@ -50,6 +52,12 @@ export interface TeamWorkerRequest {
    * Worker prompt'una kapsam notu olarak eklenir.
    */
   files?: string[];
+  /**
+   * Etkin yazma kapsamı: yazma görevlerinde `task.files` (profilin
+   * `writePaths` sınırıyla doğrulanmış) araç kapısına zorunlu kapsam olarak
+   * geçirilir. Böylece onay kartındaki dosya listesi gerçek bir sınırdır.
+   */
+  writePaths?: string[];
   /** Koordinatörün o anki geçmişi; worker kendi bütçesine göre kırpar. */
   history: AgentHistoryItem[];
   /** Koordinatör iptal edilirse worker da iptal olur. */
@@ -72,6 +80,8 @@ export interface TeamWorkerWorktree {
   fileCount?: number;
   insertions?: number;
   deletions?: number;
+  /** Görev kapsamı (`files`) dışında değişen dosyalar (uyarı olarak rapora düşer). */
+  outOfScope?: string[];
 }
 
 export interface TeamWorkerResult {
@@ -80,6 +90,8 @@ export interface TeamWorkerResult {
   error?: string;
   /** A3 — worktree modunda koşu özeti (merge adımı için dal bilgisi). */
   worktree?: TeamWorkerWorktree;
+  /** Worker koşusunun token kullanımı (rapor satırında lead'e bildirilir). */
+  usage?: UsageLike;
 }
 
 /** A3 — `merge_worker` köprüsünün yapısal sonucu (git katmanından bağımsız). */
@@ -104,10 +116,25 @@ export interface TeamDeps {
   isolation?: TeamIsolation;
   /** A3 — atomik dal merge'i; yalnızca worktree modunda ve onaylı tiplenir. */
   mergeWorker?: (branch: string, signal?: AbortSignal) => Promise<TeamMergeOutcome>;
+  /**
+   * Onaylı doğrulama turları sayacı (lead run'ı boyunca paylaşılır).
+   * Verilmezse motor sayacı zorlamaz (geriye uyumluluk); `useAgent` her
+   * lead koşusunda taze bir `{ used: 0 }` geçirir.
+   */
+  verifierRounds?: { used: number };
 }
 
 /** A3 — worktree modunda eşzamanlı izole worker üst sınırı (disk/IO koruması). */
 export const MAX_CONCURRENT_WORKTREES = 3;
+/**
+ * Aynı sağlayıcıya eşzamanlı worker isteği üst sınırı (kota/429 koruması).
+ * Farklı sağlayıcılar birbirini beklemez.
+ */
+export const MAX_CONCURRENT_PER_PROVIDER = 3;
+/** Prompt'taki "en fazla 2 doğrulama turu" kuralının motor tarafı sınırı. */
+export const MAX_VERIFIER_ROUNDS = 2;
+/** Bir worker koşusunun duvar saati üst sınırı (ms). */
+export const TEAM_WORKER_TIMEOUT_MS = 5 * 60_000;
 
 export interface DelegateTask {
   agentId: string;
@@ -128,6 +155,10 @@ export interface DelegateOutcome {
   steps: number;
   /** A3 — worktree koşusunun dal özeti (varsa rapor satırına işlenir). */
   worktree?: TeamWorkerWorktree;
+  /** Koşunun duvar saati süresi (ms) — rapor satırında gösterilir. */
+  durationMs?: number;
+  /** Worker token kullanımı — rapor satırında gösterilir. */
+  usage?: UsageLike;
 }
 
 /** Profil kimliği karşılaştırması: büyük/küçük harf duyarsız, kırpılmış. */
@@ -351,11 +382,20 @@ export function workerScopePrompt(files: readonly string[] | undefined): string 
  *   çalışır. Yan etkili allowlist komutu onay isterse worker yine düşer, ama
  *   bu artık `team.workerApproval` yerine eyleme dönük bir yönlendirme döner.
  */
-export function workerBlockedTools(write: boolean): string[] {
-  // A3: `merge_worker` yalnız koordinatörde — worker dal birleştiremez.
-  if (!write) return [...SUBAGENT_BLOCKED_TOOLS, 'delegate', 'merge_worker'];
-  // B1: `exec` kapalı — onay gerektiren tek yazma/çalıştırma aracı odur.
-  return ['subagent', 'delegate', 'merge_worker', 'plan', 'todo', 'mcp:*', 'exec'];
+export function workerBlockedTools(
+  write: boolean,
+  commandPolicy: CommandPolicy = DEFAULT_COMMAND_POLICY,
+): string[] {
+  const base = !write
+    ? // A3: `merge_worker` yalnız koordinatörde — worker dal birleştiremez.
+      [...SUBAGENT_BLOCKED_TOOLS, 'delegate', 'merge_worker']
+    : // B1: `exec` kapalı — onay gerektiren tek yazma/çalıştırma aracı odur.
+      ['subagent', 'delegate', 'merge_worker', 'plan', 'todo', 'mcp:*', 'exec'];
+  // Komut kademesi: `off` → hiçbir komut aracı, `readonly` → yalnız güvenli
+  // inceleme. Şemadan da düşer ki worker görünmeyen aracı çağırıp adım yakmasın
+  // (ikinci savunma: `decideTool` her çağrıda kademeyi yine denetler).
+  if (commandPolicyBlocksTool(commandPolicy, 'exec_readonly')) base.push('exec_readonly');
+  return base;
 }
 
 /**
@@ -588,6 +628,20 @@ export function parseDelegateTasks(
       // A3 worktree modunda çakışma reddi YOK: her worker kendi kopyasında
       // yazar, çakışma merge anında atomic olarak ortaya çıkar. `files`
       // hâlâ zorunlu (commit kapsamı + prompt sınırı için).
+      // Etkin kapsam: görevin dosyaları profilin `writePaths` sınırı içinde
+      // olmalı. Dışarıdaki bir dosya onay kartında görünse bile araç kapısında
+      // reddedileceği için görev baştan reddedilir (kısmi ilerleme korunur).
+      if (profile.writePaths && profile.writePaths.length > 0) {
+        const outside = files.filter((f) => !isPathInWriteScope(profile.writePaths!, f));
+        if (outside.length > 0) {
+          errors.push(
+            `delegate: write task for "${agent}" rejected — ${outside
+              .map((f) => `"${f}"`)
+              .join(', ')} outside the agent's write scope (${profile.writePaths.join(', ')})`,
+          );
+          continue;
+        }
+      }
       if (isolated) {
         tasks.push(next);
         continue;
@@ -651,6 +705,36 @@ export async function runDelegation(
     activeWorktrees--;
     worktreeWaiters.shift()?.();
   };
+  // Sağlayıcı başına eşzamanlı worker kapısı: aynı provider'a 6 paralel istek
+  // atmak 429/kota yakabilir; farklı sağlayıcılar birbirini beklemez.
+  const providerActive = new Map<string, number>();
+  const providerWaiters = new Map<string, Array<() => void>>();
+  const acquireProviderSlot = async (provider: string): Promise<void> => {
+    const active = providerActive.get(provider) ?? 0;
+    if (active < MAX_CONCURRENT_PER_PROVIDER) {
+      providerActive.set(provider, active + 1);
+      return;
+    }
+    // Slot doğrudan devredilir: wait çözüldüğünde sayaç artırılmaz, aksi
+    // halde araya giren yeni bir çağrı sınırı aşabilir.
+    await new Promise<void>((resolve) => {
+      const list = providerWaiters.get(provider) ?? [];
+      list.push(resolve);
+      providerWaiters.set(provider, list);
+    });
+  };
+  const releaseProviderSlot = (provider: string): void => {
+    const waiters = providerWaiters.get(provider);
+    const waiter = waiters?.shift();
+    if (waiters && waiters.length === 0) providerWaiters.delete(provider);
+    if (waiter) {
+      waiter();
+      return;
+    }
+    const next = (providerActive.get(provider) ?? 0) - 1;
+    if (next <= 0) providerActive.delete(provider);
+    else providerActive.set(provider, next);
+  };
   return Promise.all(
     tasks.map(async (task): Promise<DelegateOutcome> => {
       const profile = byId.get(task.agentId) ?? null;
@@ -667,19 +751,32 @@ export async function runDelegation(
         return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
       }
       const gated = isolated && profile.write === true;
-      if (gated) await acquireWorktreeSlot();
-      // Görev süresince dosyalar aktif kapsama girer: eşzamanlı başka bir
-      // delegasyon aynı dosyaya yazma görevi parse edemez (bkz. üstteki kayıt).
-      // Worktree modunda kökler ayrıdır; kayıt tutulmaz, çakışma merge'de çıkar.
-      const releaseScopes =
-        !isolated && profile.write === true && task.files && task.files.length > 0
-          ? registerTaskFileScopes(task.files)
-          : null;
+      let worktreeHeld = false;
+      let providerHeld = false;
+      let releaseScopes: (() => void) | null = null;
       try {
+        await acquireProviderSlot(profile.provider);
+        providerHeld = true;
+        if (gated) {
+          await acquireWorktreeSlot();
+          worktreeHeld = true;
+        }
+        // Görev süresince dosyalar aktif kapsama girer: eşzamanlı başka bir
+        // delegasyon aynı dosyaya yazma görevi parse edemez (bkz. üstteki kayıt).
+        // Worktree modunda kökler ayrıdır; kayıt tutulmaz, çakışma merge'de çıkar.
+        releaseScopes =
+          !isolated && profile.write === true && task.files && task.files.length > 0
+            ? registerTaskFileScopes(task.files)
+            : null;
+        const startedAt = Date.now();
         const res = await deps.runWorker({
           profile,
           task: task.task,
           ...(task.files ? { files: task.files } : {}),
+          // Yazma görevinin dosya kapsamı araç kapısında zorunlu sınır olur.
+          ...(profile.write === true && task.files && task.files.length > 0
+            ? { writePaths: task.files }
+            : {}),
           history,
           signal,
           isolation: deps.isolation,
@@ -690,6 +787,8 @@ export async function runDelegation(
           ok: !res.error,
           text: res.error ? `✗ ${res.error}` : res.text,
           steps: res.steps,
+          durationMs: Date.now() - startedAt,
+          ...(res.usage ? { usage: res.usage } : {}),
           ...(res.worktree ? { worktree: res.worktree } : {}),
         };
       } catch (error) {
@@ -702,7 +801,8 @@ export async function runDelegation(
         };
       } finally {
         releaseScopes?.();
-        if (gated) releaseWorktreeSlot();
+        if (worktreeHeld) releaseWorktreeSlot();
+        if (providerHeld) releaseProviderSlot(profile.provider);
       }
     }),
   );
@@ -734,9 +834,18 @@ export function formatDelegationReport(
         ? `\nworktree branch: ${wt.branch} · ${wt.fileCount ?? '?'} file(s), +${wt.insertions ?? '?'}/-${wt.deletions ?? '?'} (committed${wt.commitSha ? ` ${wt.commitSha.slice(0, 8)}` : ''}) — merge with merge_worker("${wt.branch}") after review`
         : `\nworktree branch: ${wt.branch} · no committed changes (workspace untouched)`
       : '';
+    const scopeWarning =
+      wt?.outOfScope && wt.outOfScope.length > 0
+        ? `\nWARNING: changed files outside task scope: ${wt.outOfScope.join(', ')}`
+        : '';
+    const timing =
+      outcome.durationMs !== undefined ? ` · ${(outcome.durationMs / 1000).toFixed(1)}s` : '';
+    const tokens = outcome.usage
+      ? `\ntokens: ${outcome.usage.input} in / ${outcome.usage.output} out`
+      : '';
     parts.push(
-      `## ${label} · ${status} · ${outcome.steps} step(s)\n` +
-        `task: ${outcome.task.task}${scope}${worktreeLine}\n` +
+      `## ${label} · ${status} · ${outcome.steps} step(s)${timing}\n` +
+        `task: ${outcome.task.task}${scope}${worktreeLine}${scopeWarning}${tokens}\n` +
         capped.text,
     );
   }
@@ -761,11 +870,34 @@ export async function executeDelegation(
   const { tasks, errors } = parseDelegateTasks(args, deps.profiles, {
     isolation: deps.isolation,
   });
-  if (tasks.length === 0) {
-    return formatDelegationReport([], errors.length > 0 ? errors : ['no valid tasks']);
+  // Prompt'taki "en fazla 2 doğrulama turu" kuralını motor da zorlar: sayaç
+  // verilmişse sınırı aşan verifier görevleri koşturulmaz, diğer görevler sürer.
+  let allowed = tasks;
+  let reportErrors = errors;
+  if (deps.verifierRounds && tasks.some((t) => byIdRole(deps.profiles, t.agentId) === 'verifier')) {
+    const verifierTasks = tasks.filter((t) => byIdRole(deps.profiles, t.agentId) === 'verifier');
+    if (deps.verifierRounds.used >= MAX_VERIFIER_ROUNDS) {
+      allowed = tasks.filter((t) => byIdRole(deps.profiles, t.agentId) !== 'verifier');
+      reportErrors = [
+        ...errors,
+        `delegate: verifier round limit reached (max ${MAX_VERIFIER_ROUNDS} verification rounds) — ` +
+          'verification tasks were not run; summarize the remaining findings to the user or fix them directly',
+      ];
+    } else if (verifierTasks.length > 0) {
+      deps.verifierRounds.used += 1;
+    }
   }
-  const outcomes = await runDelegation(tasks, deps, history, signal);
-  return formatDelegationReport(outcomes, errors);
+  if (allowed.length === 0) {
+    return formatDelegationReport([], reportErrors.length > 0 ? reportErrors : ['no valid tasks']);
+  }
+  const outcomes = await runDelegation(allowed, deps, history, signal);
+  return formatDelegationReport(outcomes, reportErrors);
+}
+
+/** Profil rolünü normalize kimlikle bulur (verifier tur sayacı için). */
+function byIdRole(profiles: readonly AgentProfile[], agentId: string): AgentProfile['role'] {
+  const id = normalizeAgentId(agentId);
+  return profiles.find((p) => normalizeAgentId(p.id) === id)?.role;
 }
 
 /** Test/UI için: bir olayın worker'a mı ait olduğunu işaretlemek amacıyla. */

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { useT } from '../lib/i18n';
@@ -37,6 +38,64 @@ export default function Titlebar({
   const recent = useWorkspaceStore((s) => s.recent ?? []);
   const removeRecent = useWorkspaceStore((s) => s.removeRecent);
   const [wsOpen, setWsOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  /** Tam ekran durumunu değiştir; durumu native taraftan yeniden oku. */
+  const toggleFullscreen = useCallback(() => {
+    if (!isTauri()) return;
+    void invoke<boolean>('window_is_fullscreen')
+      .then((cur) => invoke('window_set_fullscreen', { fullscreen: !cur }))
+      .then(() => invoke<boolean>('window_is_fullscreen'))
+      .then(setFullscreen)
+      .catch(() => {});
+  }, []);
+
+  /** Büyüt: tam ekrandaysa önce tam ekrandan çık. */
+  const maximize = useCallback(() => {
+    if (!isTauri()) return;
+    void invoke<boolean>('window_is_fullscreen')
+      .then((fs) => {
+        if (fs) return invoke('window_set_fullscreen', { fullscreen: false });
+        return getCurrentWindow().toggleMaximize();
+      })
+      .catch(() => {});
+  }, []);
+
+  // Tam ekran durumu + F11 kısayolu. Pencere her açılışta tam ekran
+  // başlar (tauri.conf + setup); kullanıcı buradan veya F11 ile çıkabilir.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const win = getCurrentWindow();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const sync = () => {
+      void invoke<boolean>('window_is_fullscreen')
+        .then((v) => {
+          if (!disposed) setFullscreen(v);
+        })
+        .catch(() => {});
+    };
+    sync();
+    void win
+      .onResized(sync)
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      disposed = true;
+      unlisten?.();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [toggleFullscreen]);
 
   // Workspace menüsü: Esc ile kapat.
   useEffect(() => {
@@ -91,11 +150,7 @@ export default function Titlebar({
                 className="tl-btn"
                 title={t('titlebar.maximize')}
                 aria-label={t('titlebar.maximize')}
-                onClick={() =>
-                  void getCurrentWindow()
-                    .toggleMaximize()
-                    .catch(() => {})
-                }
+                onClick={maximize}
               >
                 <i className="tl tl-g" />
               </button>
@@ -114,13 +169,17 @@ export default function Titlebar({
                 <Icon name="chevron-down" size="sm" className="rot-90" />
               </button>
               <button
+                title={t(fullscreen ? 'titlebar.exitFullscreen' : 'titlebar.fullscreen')}
+                aria-label={t(fullscreen ? 'titlebar.exitFullscreen' : 'titlebar.fullscreen')}
+                aria-pressed={fullscreen}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={fullscreen ? 'fullscreen-exit' : 'fullscreen'} size="sm" />
+              </button>
+              <button
                 title={t('titlebar.maximize')}
                 aria-label={t('titlebar.maximize')}
-                onClick={() =>
-                  void getCurrentWindow()
-                    .toggleMaximize()
-                    .catch(() => {})
-                }
+                onClick={maximize}
               >
                 <Icon name="panel" size="sm" />
               </button>

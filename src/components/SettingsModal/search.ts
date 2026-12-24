@@ -329,6 +329,23 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   },
   // ── Gelişmiş ──
   {
+    id: 'adv.commandPolicy',
+    tab: 'advanced',
+    labelKey: 'commandPolicy.title',
+    keywords: [
+      'command policy',
+      'komut kademesi',
+      'permissions',
+      'izin',
+      'off',
+      'readonly',
+      'ask',
+      'auto',
+      'shell',
+    ],
+    anchor: 'setting-commandPolicy',
+  },
+  {
     id: 'adv.allowlist',
     tab: 'advanced',
     labelKey: 'settings.chat.allowList',

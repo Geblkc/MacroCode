@@ -11,6 +11,7 @@ import {
 } from '../../lib/engine/acp/session';
 import { createAcpStdioTransport } from '../../lib/engine/acp/transports/stdio';
 import { rejectOptionId } from '../../lib/engine/acp/protocol';
+import { normalizeCommandPolicy } from '../../lib/engine/commandPolicy';
 import { Icon } from '../icons';
 
 interface Props {
@@ -120,6 +121,10 @@ export default function AcpPane({ onOpenSettings }: Props) {
         env,
         cwd: root,
         approvalMode,
+        // Komut kademesi `off`/`readonly` ise ajanın terminal ve komut
+        // çağrıları kapalıdır; canlı okuyucu açık oturumda da geçerli olur.
+        commandPolicy: normalizeCommandPolicy(useSettingsStore.getState().commandPolicy),
+        getCommandPolicy: () => normalizeCommandPolicy(useSettingsStore.getState().commandPolicy),
         transport,
         onEvent,
         requestPermission: (req) => useAcpStore.getState().requestPermission(req),

@@ -3,6 +3,7 @@ import {
   ACP_PROTOCOL_VERSION,
   autoPermissionOutcome,
   clientCapabilities,
+  commandPolicyAutoAllowsExec,
   contentBlockText,
   contentBlocksText,
   createErrorResponse,
@@ -299,6 +300,64 @@ describe('ACP — session/request_permission', () => {
   it('reddetme seçeneğini bulur', () => {
     expect(rejectOptionId(req)).toBe('r1');
     expect(rejectOptionId({ ...req, options: [] })).toBeNull();
+  });
+});
+
+describe('ACP — komut kademesi (commandPolicy) izin kapısı', () => {
+  const execReq: AcpPermissionRequest = {
+    sessionId: 's',
+    toolCall: { toolCallId: 't2', title: 'npm test', kind: 'execute' },
+    options: [
+      { optionId: 'a1', name: 'İzin ver', kind: 'allow_once' },
+      { optionId: 'r1', name: 'Reddet', kind: 'reject_once' },
+    ],
+  };
+  const readReq: AcpPermissionRequest = {
+    sessionId: 's',
+    toolCall: { toolCallId: 't3', title: 'dosya oku', kind: 'read' },
+    options: [{ optionId: 'a1', name: 'İzin ver', kind: 'allow_once' }],
+  };
+
+  it('kademe verilmezse (ask) davranış değişmez', () => {
+    expect(autoPermissionOutcome('auto-edit', execReq)).toEqual({
+      outcome: 'selected',
+      optionId: 'a1',
+    });
+  });
+
+  it('`off`/`readonly`: execute otomatik onaylanmaz (iptal)', () => {
+    for (const policy of ['off', 'readonly'] as const) {
+      expect(autoPermissionOutcome('auto-edit', execReq, policy)).toEqual({
+        outcome: 'cancelled',
+      });
+      // `auto-read` zaten execute'u onaylamıyordu.
+      expect(autoPermissionOutcome('auto-read', execReq, policy)).toBeNull();
+    }
+  });
+
+  it('`off`/`readonly`: salt-okunur (`read`) çağrılar etkilenmez', () => {
+    for (const policy of ['off', 'readonly'] as const) {
+      expect(autoPermissionOutcome('auto-read', readReq, policy)).toEqual({
+        outcome: 'selected',
+        optionId: 'a1',
+      });
+    }
+  });
+
+  it('`ask`/`auto-allowlist`: execute yine otomatik onaylanır', () => {
+    for (const policy of ['ask', 'auto-allowlist'] as const) {
+      expect(autoPermissionOutcome('auto-edit', execReq, policy)).toEqual({
+        outcome: 'selected',
+        optionId: 'a1',
+      });
+    }
+  });
+
+  it('commandPolicyAutoAllowsExec yalnızca iki geniş kademede true', () => {
+    expect(commandPolicyAutoAllowsExec('off')).toBe(false);
+    expect(commandPolicyAutoAllowsExec('readonly')).toBe(false);
+    expect(commandPolicyAutoAllowsExec('ask')).toBe(true);
+    expect(commandPolicyAutoAllowsExec('auto-allowlist')).toBe(true);
   });
 });
 

@@ -1074,6 +1074,25 @@ fn guard_file_args(
     Ok(())
 }
 
+/// Komut kademesi kill-switch'i (`off`).
+///
+/// TS katmanı (`policy.ts` + `tools/shell.ts`) kademeyi zaten uygular; bu
+/// kapı **ikinci savunma hattıdır**: UI/store atlatılsa ya da doğrudan
+/// `invoke` edilse bile `commands_enabled: Some(false)` geldiğinde komut
+/// **hiç** çalışmaz.
+///
+/// Sıra bilinçli: allowlist kontrolünden, `allow_unlisted` onayından ve
+/// `read_only` yolundan ÖNCE çalışır — kullanıcı onayı `off` kademesini
+/// açamaz (kill-switch onayla aşılamaz).
+fn check_commands_enabled(commands_enabled: Option<bool>) -> Result<(), String> {
+    if commands_enabled == Some(false) {
+        return Err(err(
+            "komut çalıştırma kapalı (komut kademesi: off) · etkinleştirmek için kademeyi değiştir",
+        ));
+    }
+    Ok(())
+}
+
 fn check_cmd(
     cmd: &str,
     args: &[String],
@@ -1240,7 +1259,11 @@ fn prepare_exec(
     extra: &ExtraAllow,
     allow_unlisted: bool,
     read_only: bool,
+    commands_enabled: Option<bool>,
 ) -> Result<PathBuf, String> {
+    // Kill-switch (`off`) allowlist'ten, onaydan ve read_only yolundan ÖNCE:
+    // kullanıcı onayı `off` kademesini aşamaz.
+    check_commands_enabled(commands_enabled)?;
     check_cmd(cmd, args, extra, allow_unlisted, read_only)?;
     let (base, dir) = resolve_jailed_cwd(root, cwd)?;
 
@@ -1788,6 +1811,10 @@ pub async fn exec_cmd(
     allow_unlisted: Option<bool>,
     // `exec_readonly` onaysız yolu: yalnızca `_readOnly` tablosu kabul edilir.
     read_only: Option<bool>,
+    // Komut kademesi kill-switch'i: `Some(false)` → komut hiç çalışmaz
+    // (allowlist'ten ve onaydan ÖNCE). TS `tools/shell.ts` kademeyi zaten
+    // uygular; bu bayrak ikinci savunma hattıdır.
+    commands_enabled: Option<bool>,
 ) -> Result<ExecOut, String> {
     let extra = extra_allow.unwrap_or_default();
     let dir = prepare_exec(
@@ -1798,6 +1825,7 @@ pub async fn exec_cmd(
         &extra,
         allow_unlisted.unwrap_or(false),
         read_only.unwrap_or(false),
+        commands_enabled,
     )?;
 
     let timeout = resolve_timeout(timeout_ms);
@@ -1934,6 +1962,8 @@ pub async fn exec_cmd_stream(
     allow_unlisted: Option<bool>,
     // `exec_readonly` onaysız yolu: yalnızca `_readOnly` tablosu kabul edilir.
     read_only: Option<bool>,
+    // Komut kademesi kill-switch'i: `Some(false)` → komut hiç çalışmaz.
+    commands_enabled: Option<bool>,
     on_event: Channel<ExecEvent>,
     state: tauri::State<'_, ExecState>,
 ) -> Result<ExecOut, String> {
@@ -1950,6 +1980,7 @@ pub async fn exec_cmd_stream(
         &extra,
         allow_unlisted.unwrap_or(false),
         read_only.unwrap_or(false),
+        commands_enabled,
     )?;
     let timeout = resolve_timeout(timeout_ms);
 
@@ -2187,6 +2218,7 @@ mod tests {
             root.clone(),
             Some(5_000),
             root,
+            None,
             None,
             None,
             None,
@@ -3162,5 +3194,96 @@ mod tests {
         );
         assert!(gate.capture_truncated(false));
         let _ = std::fs::remove_file(path);
+    }
+
+    // ── Komut kademesi kill-switch'i (`commands_enabled`) ───────────────────
+
+    /// `commands_enabled: None | Some(true)` → davranış değişmez (eski
+    /// çağrılar ve kademesi olmayan yollar bozulmaz).
+    #[test]
+    fn commands_enabled_yoksa_davranis_degismez() {
+        assert!(check_commands_enabled(None).is_ok());
+        assert!(check_commands_enabled(Some(true)).is_ok());
+    }
+
+    /// `Some(false)` → allowlist/onay/read_only ne olursa olsun net ret.
+    #[test]
+    fn commands_enabled_false_kapilar() {
+        let e_none = check_commands_enabled(Some(false)).unwrap_err();
+        assert!(e_none.contains("kapalı"), "mesaj: {e_none}");
+
+        // Kill-switch allowlist kontrolünden ÖNCE: allowlist içi komut bile
+        // reddedilir (prepare_exec'in ilk kapısı).
+        let root = std::env::temp_dir();
+        let root_s = root.to_string_lossy().to_string();
+        let ex: ExtraAllow = serde_json::Map::new();
+        let blocked = prepare_exec(
+            "ls",
+            &args(&[]),
+            &root_s,
+            &root_s,
+            &ex,
+            false,
+            false,
+            Some(false),
+        )
+        .unwrap_err();
+        assert!(blocked.contains("kapalı"), "mesaj: {blocked}");
+
+        // Aynı çağrı bayrak olmadan (ya da true) allowlist'i geçer.
+        assert!(prepare_exec("ls", &args(&[]), &root_s, &root_s, &ex, false, false, None).is_ok());
+        assert!(prepare_exec(
+            "ls",
+            &args(&[]),
+            &root_s,
+            &root_s,
+            &ex,
+            false,
+            false,
+            Some(true)
+        )
+        .is_ok());
+    }
+
+    /// Kill-switch kullanıcı onayıyla (`allow_unlisted: true`) AŞILAMAZ:
+    /// `off` kademesi onay kartından geçse bile komut çalışmaz.
+    #[test]
+    fn commands_enabled_false_onayla_asilamaz() {
+        let root = std::env::temp_dir();
+        let root_s = root.to_string_lossy().to_string();
+        let ex: ExtraAllow = serde_json::Map::new();
+        let blocked = prepare_exec(
+            "sudo",
+            &args(&[]),
+            &root_s,
+            &root_s,
+            &ex,
+            true, // kullanıcı onayladı (allowlist atlanır)
+            false,
+            Some(false),
+        )
+        .unwrap_err();
+        assert!(blocked.contains("kapalı"), "mesaj: {blocked}");
+    }
+
+    /// Kill-switch `read_only` (exec_readonly) yolundan da önce çalışır:
+    /// güvenli inceleme komutu bile `off` kademesinde çalışmaz.
+    #[test]
+    fn commands_enabled_false_readonly_yolundan_once() {
+        let root = std::env::temp_dir();
+        let root_s = root.to_string_lossy().to_string();
+        let ex: ExtraAllow = serde_json::Map::new();
+        let blocked = prepare_exec(
+            "ls",
+            &args(&["-la"]),
+            &root_s,
+            &root_s,
+            &ex,
+            false,
+            true, // exec_readonly yolu
+            Some(false),
+        )
+        .unwrap_err();
+        assert!(blocked.contains("kapalı"), "mesaj: {blocked}");
     }
 }

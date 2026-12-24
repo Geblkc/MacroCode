@@ -119,30 +119,8 @@
     border-color var(--dur-2) var(--ease-out),
     color var(--dur-2) var(--ease-out);
 }
-.agent-activity::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    105deg,
-    transparent 20%,
-    color-mix(in srgb, currentColor 9%, transparent) 50%,
-    transparent 80%
-  );
-  transform: translateX(-100%);
-  animation: agent-activity-shimmer 2.8s var(--ease-in-out) infinite;
-}
-@keyframes agent-activity-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  65%,
-  100% {
-    transform: translateX(100%);
-  }
-}
-
+/* Shimmer kaldırıldı: sonsuz translateX katmanı + spinner aynı şeritte iki
+   ayrı sürekli animasyondu. Durum göstergesi spinner ile sınırlı. */
 .agent-activity[data-phase='tool'] {
   border-color: var(--col-tool);
   color: var(--col-tool);

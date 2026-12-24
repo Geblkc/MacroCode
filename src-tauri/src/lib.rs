@@ -12,8 +12,9 @@ use commands::{
     lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, lsp_status, lsp_stop, mcp_kill,
     mcp_read, mcp_spawn, mcp_write, memory_append, memory_read, migrate_tool_outputs, proxy_abort,
     proxy_fetch, read_file, read_file_full, read_files_batch, restore_snapshot, set_api_key,
-    skills_list, store_tool_output, stream_anthropic, undo_patch, update_support, write_file,
-    ExecState, LspState, McpState, ProxyState,
+    skills_list, store_tool_output, stream_anthropic, undo_patch, update_support,
+    window_is_fullscreen, window_set_fullscreen, write_file, ExecState, LspState, McpState,
+    ProxyState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -169,7 +170,9 @@ pub fn run() {
             git_team_merge,
             proxy_fetch,
             proxy_abort,
-            update_support
+            update_support,
+            window_is_fullscreen,
+            window_set_fullscreen
         ])
         .on_window_event(|window, event| {
             // Faz 5: asılı MCP sunucusu kalmasın — pencere kapanışında child'ları öldür.

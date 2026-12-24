@@ -830,6 +830,7 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setShowThinking(draft.showThinking);
     s.setCachePrompts(draft.cachePrompts);
     s.setCustomAllowList(draft.customAllowList);
+    s.setCommandPolicy(draft.commandPolicy);
     s.setExecTimeoutMs(draft.execTimeoutMs);
     s.setMcpTimeoutMs(draft.mcpTimeoutMs);
     s.setAgentMaxSteps(draft.agentMaxSteps);

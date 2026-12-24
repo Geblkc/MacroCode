@@ -16,8 +16,16 @@ import type { RetryInfo, TokenUsage } from '../providers/common';
 import type { AgentMode, Message, Model, ModelParams, Provider } from '../../types';
 import { CORE_TOOLS, strArg, teamToolsFor } from './toolspec';
 import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from './agentModes';
-import type { AgentEvent, ApprovalMode, ToolCall, ToolDefinition, UsageLike } from './types';
+import type {
+  AgentEvent,
+  ApprovalMode,
+  CommandPolicy,
+  ToolCall,
+  ToolDefinition,
+  UsageLike,
+} from './types';
 import { decideTool } from './policy';
+import { DEFAULT_COMMAND_POLICY, isCommandTool } from './commandPolicy';
 import { t } from '../i18n/core';
 import { logWarn, redact } from '../logger';
 import { runFsTool } from './tools/fs';
@@ -152,6 +160,19 @@ export interface AgentDeps {
   customModels?: import('../../types').CustomModel[];
   /** Faz 6: kullanıcı allowlist uzantısı (parseCustomAllowList çıktısı). */
   extraAllow?: Record<string, string[][]>;
+  /**
+   * Komut çalıştırma kademesi (global ayar). Yalnızca `exec` /
+   * `exec_readonly` dallarını **daraltır**; sert kilitler (rm, komut-çalıştıran
+   * flag'ler, dosya/cwd jail'i) her kademede aynen geçerlidir.
+   */
+  commandPolicy?: CommandPolicy;
+  /**
+   * Canlı kademe okuyucu. Verilirse `commandPolicy` alanını ezer ve **her
+   * kararda** yeniden okunur: kullanıcı koşan tur sırasında kademeyi `off`'a
+   * çektiğinde bir sonraki araç çağrısı (ve bekleyen onayın çözümü) anında
+   * engellenir — restart gerekmez.
+   */
+  getCommandPolicy?: () => CommandPolicy;
   /** P0.2: exec için ayarlardan gelen genel timeout üst sınırı (ms). */
   execTimeoutMs?: number;
   /** Test/alternatif runtime için artifact yazıcısı; production'da Tauri backend kullanılır. */
@@ -196,13 +217,25 @@ export interface AgentDeps {
  */
 export const AGENT_HISTORY_MAX_MESSAGES = 200;
 
+/**
+ * Ajan etiketi karşılaştırması: `lead` ve etiketsiz (eski kayıt) aynı gruptadır.
+ * Worker mesajları (`agentId` = profil kimliği) koordinatörün geçmişine girmez;
+ * koordinatör worker'ları yalnızca kompakt `[delegation report]` üzerinden görür.
+ */
+function historyAgentKey(id: string | undefined): string {
+  return !id || id === 'lead' ? 'lead' : id;
+}
+
 export function buildAgentHistory(
   messages: Message[],
   excludeAssistantId: string,
+  opts: { agentId?: string } = {},
 ): AgentHistoryItem[] {
+  const agent = historyAgentKey(opts.agentId);
   const all = messages.filter(
     (m) =>
       m.id !== excludeAssistantId &&
+      historyAgentKey(m.agentId) === agent &&
       (m.content.length > 0 || (m.images?.length ?? 0) > 0 || (m.toolCalls?.length ?? 0) > 0),
   );
   // Kesme + tool çifti kopmaması için geriye tarama.
@@ -311,6 +344,8 @@ async function defaultRunTool(
     maxTimeoutMs?: number;
     /** Görev listesi tohumu (compaction sonrası liste kaybolmasın). */
     todoSeed?: TodoState;
+    /** Komut kademesi: `toolExec` uygulama kapısında yeniden denetlenir. */
+    commandPolicy?: CommandPolicy;
   },
 ): Promise<string> {
   if (
@@ -369,6 +404,7 @@ async function defaultRunTool(
       onStream: opts?.onStream,
       maxTimeoutMs: opts?.maxTimeoutMs,
       readOnly: call.name === 'exec_readonly',
+      commandPolicy: opts?.commandPolicy,
     });
   }
   throw new Error(`bilinmeyen araç: ${call.name}`);
@@ -482,6 +518,23 @@ async function withWriteLock<T>(
 }
 
 /**
+ * Yürürlükteki komut kademesini `deps` üzerinden oku (her kararda taze).
+ *
+ * `getCommandPolicy` verilmişse (uygulamada her zaman) canlı değer kazanır;
+ * okuyucu hata verirse güvenli varsayılana (`ask`) düşülür — kademe asla
+ * sessizce genişlemez.
+ */
+function resolveCommandPolicy(deps: AgentDeps): CommandPolicy {
+  try {
+    const live = deps.getCommandPolicy?.();
+    if (live) return live;
+  } catch {
+    // Okuyucu bozuksa güvenli varsayılan.
+  }
+  return deps.commandPolicy ?? DEFAULT_COMMAND_POLICY;
+}
+
+/**
  * Bir tool çağrısını çalıştırır (alt-agent meta-aracı dahil).
  * `runToolImpl` (test enjeksiyonu) normal araçlar için kullanılır.
  */
@@ -517,6 +570,7 @@ async function executeTool(
     return defaultRunTool(deps.workspaceRoot, mode, call, msgs, {
       extraAllow: deps.extraAllow,
       maxTimeoutMs: deps.execTimeoutMs,
+      commandPolicy: resolveCommandPolicy(deps),
       ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
       onStream: (stream, data) => deps.onEvent({ k: 'tool_stream', id: call.id, stream, data }),
     });
@@ -911,6 +965,15 @@ export function createAgentRun(
     }
     return list;
   };
+  /**
+   * Yürürlükteki komut kademesi — **her kararda** yeniden okunur.
+   *
+   * `getCommandPolicy` verilmişse (uygulamada her zaman) kullanıcı koşan tur
+   * sırasında kademeyi daraltırsa bir sonraki araç çağrısı ve bekleyen onayın
+   * çözümü anında engellenir; restart gerekmez. Verilmemişse sabit
+   * `commandPolicy` (testler) ya da güvenli varsayılan `ask`.
+   */
+  const commandPolicyNow = (): CommandPolicy => resolveCommandPolicy(deps);
   // Varsayılan sınırsız: büyük dosyaları parça parça yazan ajan 8. adımda
   // kesilip yarım bırakmasın. Pozitif değer yalnızca isteğe bağlı güvenlik sönümü.
   const maxSteps = Math.max(0, deps.maxSteps ?? 0);
@@ -1058,7 +1121,13 @@ export function createAgentRun(
           break;
         }
 
-        const decision = decideTool(call.name, call.args, mode, deps.extraAllow ?? {});
+        const decision = decideTool(
+          call.name,
+          call.args,
+          mode,
+          deps.extraAllow ?? {},
+          commandPolicyNow(),
+        );
         // M2: `mcp:*` gibi önek desenleri `includes` ile eşleşmez — helper
         // joker desteğiyle kontrol eder (plan/ask'ta MCP çağrısı çalışamaz).
         if (isToolDisallowed(String(call.name), effectiveDisallow)) {
@@ -1070,7 +1139,10 @@ export function createAgentRun(
           continue;
         }
         if (!decision.allowed) {
-          const out = `[tool error]\ncode=policy_denied\nreason=hata: ${boundedErrorDetail(decision.reason ?? 'yasaklı')}`;
+          // Kademe reddi ayrı kodla raporlanır (`command_policy_off|readonly`):
+          // model bunu "komutlar kapalı" olarak görür ve ısrar etmeyi bırakır.
+          const code = decision.code ?? 'policy_denied';
+          const out = `[tool error]\ncode=${code}\nreason=hata: ${boundedErrorDetail(decision.reason ?? 'yasaklı')}`;
           await emitToolResult(call, false, out);
           audit(deps, call, 'denied', out);
           continue;
@@ -1251,6 +1323,24 @@ export function createAgentRun(
             audit(deps, entry.call, 'denied', out);
             continue;
           }
+          // Komut kademesi onay anında YENİDEN doğrulanır: kart doğduktan
+          // sonra kullanıcı kademeyi daraltmış olabilir (`off`/`readonly`).
+          // Onay kuyrukta kalmış eski bir `exec`i çalıştırmamalı.
+          if (isCommandTool(entry.call.name)) {
+            const recheck = decideTool(
+              entry.call.name,
+              entry.call.args as Record<string, unknown>,
+              mode,
+              deps.extraAllow ?? {},
+              commandPolicyNow(),
+            );
+            if (!recheck.allowed) {
+              const out = `[tool error]\ncode=${recheck.code ?? 'policy_denied'}\nreason=hata: ${boundedErrorDetail(recheck.reason ?? 'yasaklı')}`;
+              await emitToolResult(entry.call, false, out);
+              audit(deps, entry.call, 'denied', out);
+              continue;
+            }
+          }
         }
         try {
           if (entry.loopGuard) {
@@ -1321,6 +1411,7 @@ export function createAgentRun(
                         approved: true,
                         extraAllow: deps.extraAllow,
                         maxTimeoutMs: deps.execTimeoutMs,
+                        commandPolicy: resolveCommandPolicy(deps),
                         ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
                         onStream: (stream, data) =>
                           deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),

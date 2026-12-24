@@ -28,6 +28,8 @@ import {
   formatMergeReport,
   teamIsolationOf,
   MAX_CONCURRENT_WORKTREES,
+  MAX_CONCURRENT_PER_PROVIDER,
+  MAX_VERIFIER_ROUNDS,
   type TeamDeps,
 } from './team';
 import { getModePrompt } from './agentModes';
@@ -331,6 +333,18 @@ describe('prompt üretimi', () => {
     expect(workerBlockedTools(true)).toContain('exec');
     // Salt-okunur worker'da zaten `SUBAGENT_BLOCKED_TOOLS` içinde.
     expect(workerBlockedTools(false)).toContain('exec');
+  });
+
+  it('komut kademesi: `off` → exec_readonly de şemadan düşer', () => {
+    expect(workerBlockedTools(true, 'off')).toContain('exec_readonly');
+    expect(workerBlockedTools(false, 'off')).toContain('exec_readonly');
+  });
+
+  it('komut kademesi: `ask`/`auto-allowlist` → exec_readonly worker şemasında kalır', () => {
+    for (const policy of ['ask', 'auto-allowlist'] as const) {
+      expect(workerBlockedTools(true, policy)).not.toContain('exec_readonly');
+      expect(workerBlockedTools(false, policy)).not.toContain('exec_readonly');
+    }
   });
 
   it('B1: workerApprovalNotice kim + araç + ne yapmalı bilgisini taşır', () => {
@@ -862,9 +876,14 @@ describe('A3 — runDelegation eşzamanlılık sınırı', () => {
     expect(peak).toBeGreaterThan(1);
   });
 
-  it('shared modda sınır uygulanmaz (salt-okunur/serialize kilide kalır)', async () => {
+  it('shared modda worktree sınırı uygulanmaz (farklı sağlayıcılar paralel)', async () => {
     clearActiveTaskFileScopes();
-    const profiles = Array.from({ length: 5 }, (_, i) => profile({ id: `r${i}` }));
+    // Sağlayıcı başına kapı ayrı test edilir; burada sağlayıcılar farklı
+    // seçilerek yalnız worktree kapısının devre dışı olduğu doğrulanır.
+    const providers = ['anthropic', 'openai', 'gemini', 'xai', 'deepseek'] as const;
+    const profiles = Array.from({ length: 5 }, (_, i) =>
+      profile({ id: `r${i}`, provider: providers[i] }),
+    );
     let active = 0;
     let peak = 0;
     const deps: TeamDeps = {
@@ -978,5 +997,126 @@ describe('A3 — executeMergeWorker', () => {
     ]);
     expect(report).toContain(`merge_worker("${branch}")`);
     expect(report).toContain('abcdef12');
+  });
+});
+
+describe('görev düzeyi yazma kapsamı — task.files araç kapısına geçer', () => {
+  const scoped = profile({
+    id: 'w1',
+    name: 'Writer',
+    write: true,
+    mode: 'build',
+    writePaths: ['src'],
+  });
+  const profiles = [scoped];
+
+  it('profil writePaths dışındaki görev dosyası parse aşamasında reddedilir', () => {
+    const { tasks, errors } = parseDelegateTasks(
+      {
+        tasks: [
+          { agent: 'w1', task: 'kapsam dışı', files: ['test/a.ts'] },
+          { agent: 'w1', task: 'kapsam içi', files: ['src/a.ts'] },
+        ],
+      },
+      profiles,
+    );
+    expect(tasks.map((t) => t.task)).toEqual(['kapsam içi']);
+    expect(errors.join('\n')).toContain("outside the agent's write scope");
+  });
+
+  it('runDelegation yazma görevinde writePaths olarak task.files taşır', async () => {
+    const seen: Array<string[] | undefined> = [];
+    const deps: TeamDeps = {
+      profiles,
+      runWorker: async (req) => {
+        seen.push(req.writePaths);
+        return { text: 'ok', steps: 1 };
+      },
+    };
+    await runDelegation([{ agentId: 'w1', task: 'edit', files: ['src/a.ts'] }], deps, []);
+    expect(seen).toEqual([['src/a.ts']]);
+  });
+});
+
+describe('dayanıklılık — sağlayıcı eşzamanlılık kapısı, verifier tur sınırı, rapor metadata', () => {
+  it(`aynı sağlayıcıya eşzamanlı istek ${MAX_CONCURRENT_PER_PROVIDER} ile sınırlanır`, async () => {
+    let running = 0;
+    let peak = 0;
+    const profiles = Array.from({ length: MAX_CONCURRENT_PER_PROVIDER + 2 }, (_, i) =>
+      profile({ id: `r${i}`, provider: 'anthropic' }),
+    );
+    const deps: TeamDeps = {
+      profiles,
+      runWorker: async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((r) => setTimeout(r, 10));
+        running--;
+        return { text: 'ok', steps: 1 };
+      },
+    };
+    const tasks = profiles.map((p) => ({ agentId: p.id, task: 'x' }));
+    await runDelegation(tasks, deps, []);
+    expect(peak).toBeLessThanOrEqual(MAX_CONCURRENT_PER_PROVIDER);
+    expect(peak).toBe(MAX_CONCURRENT_PER_PROVIDER);
+  });
+
+  it('verifier tur sınırı aşılınca verifier görevi koşturulmaz, diğer görev sürer', async () => {
+    const profiles = [
+      profile({ id: 'v', name: 'Verifier', role: 'verifier' }),
+      profile({ id: 'r', name: 'Reader' }),
+    ];
+    let verifierCalls = 0;
+    let readerCalls = 0;
+    const rounds = { used: 0 };
+    const deps: TeamDeps = {
+      profiles,
+      runWorker: async ({ profile: p }) => {
+        if (p.id === 'v') verifierCalls++;
+        else readerCalls++;
+        return { text: 'ok', steps: 1 };
+      },
+      verifierRounds: rounds,
+    };
+    for (let i = 0; i < MAX_VERIFIER_ROUNDS; i++) {
+      await executeDelegation(deps, { tasks: [{ agent: 'v', task: `review ${i}` }] }, []);
+    }
+    expect(verifierCalls).toBe(MAX_VERIFIER_ROUNDS);
+    const report = await executeDelegation(
+      deps,
+      {
+        tasks: [
+          { agent: 'v', task: 'review extra' },
+          { agent: 'r', task: 'read' },
+        ],
+      },
+      [],
+    );
+    expect(verifierCalls).toBe(MAX_VERIFIER_ROUNDS);
+    expect(readerCalls).toBe(1);
+    expect(report).toContain('verifier round limit reached');
+  });
+
+  it('rapor süre, token ve kapsam dışı uyarısını taşır', () => {
+    const report = formatDelegationReport([
+      {
+        task: { agentId: 'w1', task: 'iş', files: ['a.ts'] },
+        profile: profile({ id: 'w1', write: true }),
+        ok: true,
+        text: 'bitti',
+        steps: 2,
+        durationMs: 1500,
+        usage: { input: 120, output: 30 },
+        worktree: {
+          branch: 'macrocode/abcdef12/w1',
+          path: '/repo/.macrocode/worktrees/abcdef12/w1',
+          committed: true,
+          outOfScope: ['b.ts'],
+        },
+      },
+    ]);
+    expect(report).toContain('1.5s');
+    expect(report).toContain('tokens: 120 in / 30 out');
+    expect(report).toContain('outside task scope: b.ts');
   });
 });

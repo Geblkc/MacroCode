@@ -66,6 +66,15 @@ function observeDocumentVisibility() {
   };
   apply();
   document.addEventListener('visibilitychange', apply);
+
+  // Pencere odakta değilken tüm sonsuz CSS animasyonlarını duraklat (CPU).
+  const applyFocus = () => {
+    if (document.hasFocus()) root.removeAttribute('data-win-idle');
+    else root.setAttribute('data-win-idle', '');
+  };
+  applyFocus();
+  window.addEventListener('focus', applyFocus);
+  window.addEventListener('blur', applyFocus);
 }
 
 observeDocumentVisibility();

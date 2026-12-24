@@ -76,6 +76,49 @@ describe('Faz 7 denetimi — agent geçmişi (buildAgentHistory)', () => {
     expect(history.length).toBeLessThanOrEqual(201);
   });
 
+  it('worker mesajları koordinatörün (lead) geçmişine girmez', () => {
+    const messages: Message[] = [
+      m({ id: 'u1', role: 'user', content: 'görevi böl' }),
+      m({
+        id: 'l1',
+        role: 'assistant',
+        content: 'delege ediyorum',
+        agentId: 'lead',
+        toolCalls: [{ id: 'c1', name: 'delegate', args: {} }],
+      }),
+      m({
+        id: 'w1',
+        role: 'assistant',
+        content: 'worker raporu',
+        agentId: 'writer',
+        toolCalls: [{ id: 'c2', name: 'read_file', args: {} }],
+      }),
+      m({
+        id: 'w2',
+        role: 'system',
+        content: 'ham dosya içeriği',
+        agentId: 'writer',
+        toolCallId: 'c2',
+        toolName: 'read_file',
+      }),
+      m({
+        id: 's1',
+        role: 'system',
+        content: '[delegation report]',
+        agentId: 'lead',
+        toolCallId: 'c1',
+        toolName: 'delegate',
+      }),
+      m({ id: 'a1', role: 'assistant', content: '' }),
+    ];
+    const history = buildAgentHistory(messages, 'a1');
+    expect(history.map((h) => h.id)).toEqual(['u1', 'l1', 's1']);
+    expect(history.some((h) => h.content === 'worker raporu')).toBe(false);
+    // Açıkça worker geçmişi istenirse yalnız o worker'ın mesajları gelir.
+    const worker = buildAgentHistory(messages, 'zzz', { agentId: 'writer' });
+    expect(worker.map((h) => h.id)).toEqual(['w1', 'w2']);
+  });
+
   it('ts ve id taşınır (compaction hafızası + yinelenen mesaj denetimi)', () => {
     const messages: Message[] = [m({ id: 'u1', role: 'user', content: 'x', timestamp: 1234 })];
     const history = buildAgentHistory(messages, 'zzz');

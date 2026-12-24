@@ -123,6 +123,25 @@ describe('P0.2 — exec canlı akış / timeout / iptal', () => {
     );
   });
 
+  it("invoke payloadına kademe kill-switch'i (`commandsEnabled`) geçirir", async () => {
+    invokeMock.mockResolvedValue(out({ stdout: 'ok\n' }));
+    // `ask` (varsayılan) ve `auto-allowlist` → komutlar açık.
+    await toolExec('/tmp', call(), 'manual', { approved: true });
+    expect(invokeMock.mock.calls[0][1]).toMatchObject({ commandsEnabled: true });
+    await toolExec('/tmp', call(), 'manual', {
+      approved: true,
+      commandPolicy: 'auto-allowlist',
+    });
+    expect(invokeMock.mock.calls[1][1]).toMatchObject({ commandsEnabled: true });
+
+    // `off` → TS kapısı invoke'a varmadan durur (Rust tarafı ikinci hat).
+    invokeMock.mockReset();
+    await expect(
+      toolExec('/tmp', call(), 'manual', { approved: true, commandPolicy: 'off' }),
+    ).rejects.toThrow(/tamamen kapalı/i);
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
   it('komut türüne göre varsayılan timeout ve ayar üst sınırı', () => {
     expect(resolveExecTimeout(call({ cmd: 'ls', args: [] }), 'ls', [])).toBe(30_000);
     expect(resolveExecTimeout(call({ cmd: 'cargo', args: ['build'] }), 'cargo', ['build'])).toBe(

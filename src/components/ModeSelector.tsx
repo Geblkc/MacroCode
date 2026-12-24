@@ -88,16 +88,14 @@ export default function ModeSelector({ mode, onChange, disabled }: Props) {
       <button
         ref={triggerRef}
         type="button"
-        className={`mode-badge mode-${active.id}${open ? ' open' : ''}`}
+        className={`mode-badge${open ? ' open' : ''}`}
         onClick={() => !disabled && setOpen((v) => !v)}
         disabled={disabled}
         title={t(active.descKey)}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <Icon name={active.icon} size="sm" />
         <span className="mode-badge-label">{t(active.labelKey)}</span>
-        <Icon name="chevron-down" size="sm" />
       </button>
 
       {open && (

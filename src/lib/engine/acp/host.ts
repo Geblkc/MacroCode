@@ -12,6 +12,20 @@
  * enjekte edilebilir.
  */
 import { AcpError } from './protocol';
+import { DEFAULT_COMMAND_POLICY, normalizeCommandPolicy } from '../commandPolicy';
+import type { CommandPolicy } from '../types';
+
+/**
+ * ACP terminali kademe altında açık mı?
+ *
+ * `off` → komut çalıştırma tümüyle kapalı (kill-switch).
+ * `readonly` → ACP terminali güvenli inceleme ayrımı yapmaz (`allowUnlisted:
+ *   true` ile serbest çalışır) → yan etkili komut riskine karşı kapalı.
+ * `ask` / `auto-allowlist` → değişiklik yok (izin akışı yine ajan tarafında).
+ */
+export function commandPolicyAllowsAcpTerminal(policy: CommandPolicy): boolean {
+  return policy !== 'off' && policy !== 'readonly';
+}
 
 /** ACP ajanının gördüğü mutlak yolu workspace-göreli yola çevirir.
  *
@@ -56,6 +70,8 @@ export interface AcpExecOptions {
   root: string;
   env: Record<string, string>;
   timeoutMs?: number;
+  /** Komut kademesi kill-switch'i (`off`) — Rust allowlist'ten ÖNCE reddeder. */
+  commandsEnabled?: boolean;
   /** Çıktı parçaları; terminal akışı için `startTerminal` atar. */
   onData?: (stream: 'stdout' | 'stderr', data: string) => void;
 }
@@ -134,6 +150,7 @@ export function defaultAcpHostImpl(rootRef: { value: string }): AcpHostImpl {
         // komut-çalıştıran flag'ler, dosya argümanı jail'i) yine uygulanır.
         allowUnlisted: true,
         readOnly: false,
+        commandsEnabled: opts.commandsEnabled !== false,
         onEvent: channel,
       });
       const output = typeof out.output === 'string' ? out.output : out.stdout;
@@ -160,6 +177,19 @@ export interface AcpHostOptions {
   root: string;
   /** Terminal isteklerine izin verilsin mi (onay modu `auto-read` → hayır). */
   allowTerminal: boolean;
+  /**
+   * Komut kademesi (global kullanıcı ayarı). `off` ve `readonly` kademelerinde
+   * ACP ajanının terminal istekleri de kapalıdır: ajan kendi komutlarını
+   * çalıştıramaz — kademe komut yetkisini daraltan bir eksendir ve ACP
+   * terminali güvenli inceleme ayrımı yapmaz (`allowUnlisted: true`).
+   */
+  commandPolicy?: CommandPolicy;
+  /**
+   * Canlı kademe okuyucu: verilirse `commandPolicy`'yi her terminal isteğinde
+   * ezer → kullanıcı açık ACP oturumunda kademeyi daraltırsa bir sonraki
+   * terminal isteği anında reddedilir.
+   */
+  getCommandPolicy?: () => CommandPolicy;
   impl?: AcpHostImpl;
   /** Yol okuma/yazma tanılama kancası. */
   onFileAccess?: (kind: 'read' | 'write', relPath: string) => void;
@@ -207,6 +237,16 @@ export function createAcpHost(opts: AcpHostOptions): AcpHostBinding {
   const terminals = new Map<string, LocalTerminal>();
   let seq = 0;
 
+  function readCommandPolicy(): CommandPolicy {
+    try {
+      const live = opts.getCommandPolicy?.();
+      if (live) return normalizeCommandPolicy(live);
+    } catch {
+      // Okuyucu bozuksa güvenli varsayılan (kademe asla genişlemez).
+    }
+    return normalizeCommandPolicy(opts.commandPolicy, DEFAULT_COMMAND_POLICY);
+  }
+
   function resolveRelative(rawPath: string): string {
     const rel = toWorkspaceRelative(root, rawPath);
     if (rel === null) throw invalidParams(`acp: yol workspace dışında: ${rawPath}`);
@@ -240,6 +280,9 @@ export function createAcpHost(opts: AcpHostOptions): AcpHostBinding {
         cwd: params.cwd,
         root,
         env: params.env,
+        // Kademe `off` değilse açık; `terminal/create` zaten kademe kapısından
+        // geçti (bu ikinci hat: ajan `invoke`u doğrudan hedeflerse de çalışmaz).
+        commandsEnabled: commandPolicyAllowsAcpTerminal(readCommandPolicy()),
       },
       output: '',
       truncated: false,
@@ -301,6 +344,12 @@ export function createAcpHost(opts: AcpHostOptions): AcpHostBinding {
       client.setRequestHandler('terminal/create', async (params) => {
         if (!opts.allowTerminal) {
           throw new AcpError('acp: terminal bu onay modunda kapalı (auto-read)', -32603);
+        }
+        // Komut kademesi: `off` / `readonly` → ACP ajanı kendi komutlarını
+        // çalıştıramaz (kademe her istekte taze okunur).
+        const policy = readCommandPolicy();
+        if (!commandPolicyAllowsAcpTerminal(policy)) {
+          throw new AcpError(`acp: terminal komut kademesi nedeniyle kapalı (${policy})`, -32603);
         }
         const p = asRecord(params);
         const command = typeof p?.command === 'string' ? p.command : '';

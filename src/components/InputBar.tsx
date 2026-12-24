@@ -9,6 +9,7 @@ import { loadComposerDraft, saveComposerDraft } from '../lib/composerDrafts';
 import { useActiveAgentActivity } from '../hooks/useAgentActivity';
 import { agentActivityLabelKey } from '../lib/agentActivity';
 import ModeSelector from './ModeSelector';
+import CommandPolicySelector from './CommandPolicySelector';
 import { canChangeAgentMode } from '../lib/engine/agentModes';
 import EffortSelector from './EffortSelector';
 import ChatModelSelector from './ChatModelSelector';
@@ -738,6 +739,8 @@ export default function InputBar({
                   disabled={!modeChangeAllowed || streaming}
                 />
               )}
+              {/* Komut kademesi: mod rozetinin yanında — komut yetkisi ayrı eksen. */}
+              <CommandPolicySelector disabled={streaming} />
               <ChatModelSelector onOpenSettings={onOpenSettings} onDone={focusInput} />
               <EffortSelector
                 open={effortOpen}

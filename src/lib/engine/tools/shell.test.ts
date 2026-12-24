@@ -76,3 +76,60 @@ describe('Y2 (Faz 3) — exec onay bayrağı', () => {
     );
   });
 });
+
+describe('komut kademesi (commandPolicy) — toolExec uygulama kapısı', () => {
+  it("`off`: onaylı olsa bile exec reddedilir (invoke'a gitmez)", async () => {
+    await expect(
+      toolExec('/tmp', call('npm', ['--version']), 'manual', {
+        approved: true,
+        commandPolicy: 'off',
+      }),
+    ).rejects.toThrow(/komut çalıştırma tamamen kapalı/i);
+  });
+
+  it('`readonly`: `exec` reddedilir, güvenli inceleme `exec_readonly` geçer', async () => {
+    await expect(
+      toolExec('/tmp', call('npm', ['test']), 'manual', {
+        approved: true,
+        commandPolicy: 'readonly',
+      }),
+    ).rejects.toThrow(/salt-okunur/i);
+    const roCall: ToolCall = { id: 't3', name: 'exec_readonly', args: { cmd: 'ls', args: [] } };
+    // `readOnly: true` + kademe readonly → guard'ı geçer, Tauri hatasına ulaşır.
+    await expect(
+      toolExec('/tmp', roCall, 'manual', {
+        approved: true,
+        readOnly: true,
+        commandPolicy: 'readonly',
+      }),
+    ).rejects.toThrow(/yalnızca Tauri/);
+  });
+
+  it('`readonly`: yan etkili allowlist komutu `exec_readonly`yle onayla da çalışmaz', async () => {
+    const roCall: ToolCall = {
+      id: 't4',
+      name: 'exec_readonly',
+      args: { cmd: 'npm', args: ['test'] },
+    };
+    await expect(
+      toolExec('/tmp', roCall, 'manual', {
+        approved: true,
+        readOnly: true,
+        commandPolicy: 'readonly',
+      }),
+    ).rejects.toThrow(/salt-okunur/i);
+  });
+
+  it('`auto-allowlist`: allowlist içi exec onay gerekmeden geçer (Tauri hatasına ulaşır)', async () => {
+    await expect(
+      toolExec('/tmp', call('npm', ['--version']), 'manual', { commandPolicy: 'auto-allowlist' }),
+    ).rejects.toThrow(/yalnızca Tauri/);
+    // Allowlist içi olduğu için "onay gerekli" hatası gelmemeli.
+  });
+
+  it('varsayılan (`ask`) davranış değiştirmez: onaysız exec reddedilir', async () => {
+    await expect(
+      toolExec('/tmp', call('npm', ['--version']), 'manual', { commandPolicy: 'ask' }),
+    ).rejects.toThrow(/onay gerekli/);
+  });
+});

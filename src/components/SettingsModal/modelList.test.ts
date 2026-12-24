@@ -51,6 +51,7 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     mcps: [],
     acps: [],
     customAllowList: [],
+    commandPolicy: 'ask',
     execTimeoutMs: 300_000,
     mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,

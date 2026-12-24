@@ -264,6 +264,86 @@ describe('ACP host — terminal/*', () => {
   });
 });
 
+describe('ACP host — komut kademesi (commandPolicy)', () => {
+  it('`off` kademesi terminal/create isteğini reddeder', async () => {
+    const client = fakeClient();
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      commandPolicy: 'off',
+      impl: fakeImpl(),
+    }).attach(client);
+    await expect(
+      client.handlers.get('terminal/create')?.({ sessionId: 's', command: 'ls', args: [] }),
+    ).rejects.toThrow(/komut kademesi nedeniyle kapalı/);
+  });
+
+  it('`readonly` kademesi terminal/create isteğini reddeder (ACP güvenli inceleme ayırmaz)', async () => {
+    const client = fakeClient();
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      commandPolicy: 'readonly',
+      impl: fakeImpl(),
+    }).attach(client);
+    await expect(
+      client.handlers.get('terminal/create')?.({ sessionId: 's', command: 'ls', args: [] }),
+    ).rejects.toThrow(/komut kademesi nedeniyle kapalı/);
+  });
+
+  it('`ask` / `auto-allowlist` kademeleri terminali kapatmaz', async () => {
+    for (const policy of ['ask', 'auto-allowlist'] as const) {
+      const client = fakeClient();
+      createAcpHost({
+        root: '/work/proje',
+        allowTerminal: true,
+        commandPolicy: policy,
+        impl: fakeImpl(),
+      }).attach(client);
+      const created = (await client.handlers.get('terminal/create')?.({
+        sessionId: 's',
+        command: 'ls',
+        args: [],
+      })) as { terminalId: string };
+      expect(created.terminalId).toMatch(/^acp-term-s-\d+$/);
+    }
+  });
+
+  it('canlı okuyucu: kademe daralınca sonraki terminal isteği reddedilir', async () => {
+    let live: 'ask' | 'off' = 'ask';
+    const client = fakeClient();
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      getCommandPolicy: () => live,
+      impl: fakeImpl(),
+    }).attach(client);
+    // İlk istek: kademe `ask` → geçer.
+    await expect(
+      client.handlers.get('terminal/create')?.({ sessionId: 's', command: 'ls', args: [] }),
+    ).resolves.toMatchObject({ terminalId: expect.any(String) });
+    // Kullanıcı kademeyi kapattı → sonraki istek reddedilir.
+    live = 'off';
+    await expect(
+      client.handlers.get('terminal/create')?.({ sessionId: 's', command: 'ls', args: [] }),
+    ).rejects.toThrow(/komut kademesi nedeniyle kapalı/);
+  });
+
+  it('exec çağrısına `commandsEnabled` bayrağı geçirilir', async () => {
+    execs.length = 0;
+    const client = fakeClient();
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      commandPolicy: 'ask',
+      impl: fakeImpl(),
+    }).attach(client);
+    await client.handlers.get('terminal/create')?.({ sessionId: 's', command: 'ls', args: [] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(execs[0]?.commandsEnabled).toBe(true);
+  });
+});
+
 describe('ACP host — dispose', () => {
   it('açık terminalleri iptal eder', async () => {
     const client = fakeClient();

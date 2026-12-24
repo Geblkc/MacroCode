@@ -9,7 +9,8 @@
 import { strArg } from '../toolspec';
 import type { ToolCall } from '../types';
 import { decideTool, isPathSafe } from '../policy';
-import type { ApprovalMode } from '../types';
+import { DEFAULT_COMMAND_POLICY } from '../commandPolicy';
+import type { ApprovalMode, CommandPolicy } from '../types';
 import { t } from '../../i18n/core';
 
 export interface ExecResult {
@@ -188,10 +189,18 @@ export async function toolExec(
      * (çift savunma: onaysız yolda yalnızca `_readOnly` tablosu kabul edilir).
      */
     readOnly?: boolean;
+    /**
+     * Komut kademesi (global ayar). Verilmezse `ask` (eski davranış).
+     * Karar burada **yeniden** verilir: agent döngüsü kademeyi zaten
+     * uyguluyor, ancak `toolExec` başka yollardan (test, doğrudan çağrı) da
+     * gelebilir → uygulama kapısı aynı kuralı tekrar denetler.
+     */
+    commandPolicy?: CommandPolicy;
   },
 ): Promise<string> {
   const toolName = opts?.readOnly ? 'exec_readonly' : 'exec';
-  const d = decideTool(toolName, call.args, mode, opts?.extraAllow ?? {});
+  const commandPolicy = opts?.commandPolicy ?? DEFAULT_COMMAND_POLICY;
+  const d = decideTool(toolName, call.args, mode, opts?.extraAllow ?? {}, commandPolicy);
   if (!d.allowed) throw new Error(d.reason ?? t('tool.forbiddenCommand'));
   if (!d.autoApproved && !opts?.approved) {
     throw new Error(`onay gerekli: ${strArg(call.args, 'cmd')} · /apply ile onayla`);
@@ -229,6 +238,9 @@ export async function toolExec(
       // Onaysız salt-okunur yol: Rust yalnızca `_readOnly` tablosundaki
       // komutları kabul eder (TS policy atlatılsa bile).
       readOnly: !!opts?.readOnly && !opts?.approved,
+      // Komut kademesi kill-switch'i: `off` → Rust allowlist'ten ÖNCE
+      // reddeder (TS policy atlatılsa bile komut çalışmaz).
+      commandsEnabled: commandPolicy !== 'off',
     },
     opts?.onStream,
   );

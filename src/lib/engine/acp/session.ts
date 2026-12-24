@@ -28,7 +28,8 @@ import {
   type AcpSessionUpdateNotification,
 } from './protocol';
 import { APP_NAME, APP_VERSION } from '../../appInfo';
-import type { ApprovalMode } from '../types';
+import { normalizeCommandPolicy } from '../commandPolicy';
+import type { ApprovalMode, CommandPolicy } from '../types';
 
 /**
  * `session/cancel` bildiriminden sonra ajanın turu kapatması için tanınan
@@ -77,6 +78,13 @@ export interface AcpSessionOptions {
   cwd: string;
   /** Yerel onay modu: `manual`/`auto-read`/`auto-edit`. */
   approvalMode: ApprovalMode;
+  /**
+   * Komut kademesi (global ayar). `off`/`readonly` → ACP ajanının terminal
+   * istekleri ve `execute` izinleri kapalı. Verilmezse `ask` (eski davranış).
+   */
+  commandPolicy?: CommandPolicy;
+  /** Canlı kademe okuyucu (açık oturumda kademe daralınca anında etkili). */
+  getCommandPolicy?: () => CommandPolicy;
   /** Oturuma verilecek MCP sunucuları (ACP spec'te zorunlu alan). */
   mcpServers?: Array<{ name: string; command: string; args: string[] }>;
   /** Test enjeksiyonu: transport yerine fake. */
@@ -125,6 +133,8 @@ export async function openAcpSession(opts: AcpSessionOptions): Promise<AcpSessio
   const host = createAcpHost({
     root: opts.cwd,
     allowTerminal: opts.approvalMode !== 'auto-read',
+    ...(opts.commandPolicy ? { commandPolicy: opts.commandPolicy } : {}),
+    ...(opts.getCommandPolicy ? { getCommandPolicy: opts.getCommandPolicy } : {}),
     ...(opts.hostImpl ? { impl: opts.hostImpl } : {}),
   });
   host.attach(client);
@@ -324,13 +334,27 @@ function textOf(content: unknown): string {
   return c.type === 'text' && typeof c.text === 'string' ? c.text : '';
 }
 
+/** Yürürlükteki komut kademesi (canlı okuyucu → sabit alan → `ask`). */
+function readCommandPolicy(opts: AcpSessionOptions): CommandPolicy {
+  try {
+    const live = opts.getCommandPolicy?.();
+    if (live) return normalizeCommandPolicy(live);
+  } catch {
+    // Okuyucu bozuksa güvenli varsayılan.
+  }
+  return normalizeCommandPolicy(opts.commandPolicy);
+}
+
 /** İzin isteğini onay moduna göre çözer. */
 async function resolvePermission(
   req: AcpPermissionRequest,
   opts: AcpSessionOptions,
 ): Promise<AcpPermissionOutcome> {
   opts.onEvent({ k: 'permission', request: req });
-  const auto = autoPermissionOutcome(opts.approvalMode, req);
+  // Kademe her izin isteğinde taze okunur: açık oturumda kademe daralınca
+  // ajanın komut çağrısı otomatik onaylanmaz.
+  const policy = readCommandPolicy(opts);
+  const auto = autoPermissionOutcome(opts.approvalMode, req, policy);
   if (auto) {
     opts.onEvent({
       k: 'permission_resolved',

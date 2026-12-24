@@ -1088,7 +1088,7 @@ export function useAgent() {
                 // Faz 1: okuma worker'ı yazamaz/çalıştıramaz, alt-agent açamaz.
                 // Faz 2: yazabilen worker yazma araçlarını alır; özyineleme
                 // (`subagent`/`delegate`), planlama ve MCP yine kapalı.
-                disallowTools: workerBlockedTools(writable),
+                disallowTools: workerBlockedTools(writable, liveCommandPolicy()),
                 // Faz 2: kilit beklerken kuyruk adilli olsun (lead karışmasın).
                 agentId: profile.id,
                 sessionId,

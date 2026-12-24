@@ -1,0 +1,314 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMMAND_POLICIES,
+  COMMAND_TOOL_NAMES,
+  DEFAULT_COMMAND_POLICY,
+  commandPolicyBlocksTool,
+  commandPolicyDescKey,
+  commandPolicyGate,
+  commandPolicyLabelKey,
+  commandPolicyLockReason,
+  commandPolicyRank,
+  isCommandPolicyLoosening,
+  isCommandTool,
+  isValidCommandPolicy,
+  normalizeCommandPolicy,
+} from './commandPolicy';
+import { decideTool } from './policy';
+
+describe('normalizeCommandPolicy — kalıcı kayıt doğrulaması', () => {
+  it('geçerli kademeler aynen döner', () => {
+    for (const p of COMMAND_POLICIES) {
+      expect(normalizeCommandPolicy(p)).toBe(p);
+    }
+  });
+
+  it('boşluk/büyük-küçük harf toleransı', () => {
+    expect(normalizeCommandPolicy(' ASK ')).toBe('ask');
+    expect(normalizeCommandPolicy('ReadOnly')).toBe('readonly');
+    expect(normalizeCommandPolicy('AUTO-ALLOWLIST')).toBe('auto-allowlist');
+  });
+
+  it('bilinmeyen/eski değer güvenli varsayılana düşer', () => {
+    expect(normalizeCommandPolicy(undefined)).toBe(DEFAULT_COMMAND_POLICY);
+    expect(normalizeCommandPolicy(null)).toBe('ask');
+    expect(normalizeCommandPolicy('')).toBe('ask');
+    expect(normalizeCommandPolicy('auto-edit')).toBe('ask');
+    expect(normalizeCommandPolicy(42)).toBe('ask');
+    expect(normalizeCommandPolicy({})).toBe('ask');
+  });
+
+  it('fallback verilebilir', () => {
+    expect(normalizeCommandPolicy('yok', 'off')).toBe('off');
+  });
+
+  it('isValidCommandPolicy dar tip koruması', () => {
+    expect(isValidCommandPolicy('off')).toBe(true);
+    expect(isValidCommandPolicy('ask')).toBe(true);
+    expect(isValidCommandPolicy('manual')).toBe(false);
+    expect(isValidCommandPolicy('auto')).toBe(false);
+  });
+});
+
+describe('isCommandTool / commandPolicyBlocksTool', () => {
+  it('yalnız exec ikilisi komut aracıdır', () => {
+    for (const name of COMMAND_TOOL_NAMES) expect(isCommandTool(name)).toBe(true);
+    expect(isCommandTool('read_file')).toBe(false);
+    expect(isCommandTool('write_file')).toBe(false);
+    expect(isCommandTool(undefined)).toBe(false);
+    expect(isCommandTool(42)).toBe(false);
+  });
+
+  it('off her iki komut aracını kapatır', () => {
+    expect(commandPolicyBlocksTool('off', 'exec')).toBe(true);
+    expect(commandPolicyBlocksTool('off', 'exec_readonly')).toBe(true);
+  });
+
+  it("readonly yalnız exec'i kapatır (inceleme açık kalır)", () => {
+    expect(commandPolicyBlocksTool('readonly', 'exec')).toBe(true);
+    expect(commandPolicyBlocksTool('readonly', 'exec_readonly')).toBe(false);
+  });
+
+  it('ask / auto-allowlist hiçbir aracı yasaklamaz', () => {
+    for (const p of ['ask', 'auto-allowlist'] as const) {
+      expect(commandPolicyBlocksTool(p, 'exec')).toBe(false);
+      expect(commandPolicyBlocksTool(p, 'exec_readonly')).toBe(false);
+    }
+  });
+
+  it('komut aracı olmayan adlara dokunmaz', () => {
+    for (const p of COMMAND_POLICIES) {
+      expect(commandPolicyBlocksTool(p, 'read_file')).toBe(false);
+      expect(commandPolicyBlocksTool(p, 'write_file')).toBe(false);
+    }
+  });
+});
+
+describe('commandPolicyGate — 4×araç matrisi', () => {
+  const listed = { listed: true, safeInspect: false };
+  const unlisted = { listed: false, safeInspect: false };
+  const safe = { listed: true, safeInspect: true };
+
+  it('off → exec ve exec_readonly kesin ret (kod command_policy_off)', () => {
+    for (const tool of ['exec', 'exec_readonly']) {
+      for (const input of [listed, unlisted, safe]) {
+        const r = commandPolicyGate('off', tool, input);
+        expect(r.allow).toBe(false);
+        if (!r.allow) expect(r.code).toBe('command_policy_off');
+      }
+    }
+  });
+
+  it('readonly → exec ret, guvenli inceleme onaysiz', () => {
+    const blocked = commandPolicyGate('readonly', 'exec', listed);
+    expect(blocked.allow).toBe(false);
+    if (!blocked.allow) expect(blocked.code).toBe('command_policy_readonly');
+
+    const safeOk = commandPolicyGate('readonly', 'exec_readonly', safe);
+    expect(safeOk).toEqual({ allow: true, autoApproved: true, unlisted: false });
+  });
+
+  it('readonly → yan etkili allowlist komutu exec_readonly icinde de kapali', () => {
+    const r = commandPolicyGate('readonly', 'exec_readonly', listed);
+    expect(r.allow).toBe(false);
+    if (!r.allow) expect(r.code).toBe('command_policy_readonly');
+  });
+
+  it('readonly → allowlist disi exec_readonly de kapali', () => {
+    const r = commandPolicyGate('readonly', 'exec_readonly', unlisted);
+    expect(r.allow).toBe(false);
+    if (!r.allow) expect(r.code).toBe('command_policy_readonly');
+  });
+
+  it('ask → exec onayli, allowlist disi unlisted', () => {
+    expect(commandPolicyGate('ask', 'exec', listed)).toEqual({
+      allow: true,
+      autoApproved: false,
+      unlisted: false,
+    });
+    expect(commandPolicyGate('ask', 'exec', unlisted)).toEqual({
+      allow: true,
+      autoApproved: false,
+      unlisted: true,
+    });
+  });
+
+  it('ask → exec_readonly: guvenli onaysiz, yan etkili onayli', () => {
+    expect(commandPolicyGate('ask', 'exec_readonly', safe)).toEqual({
+      allow: true,
+      autoApproved: true,
+      unlisted: false,
+    });
+    expect(commandPolicyGate('ask', 'exec_readonly', listed)).toEqual({
+      allow: true,
+      autoApproved: false,
+      unlisted: false,
+    });
+  });
+
+  it('auto-allowlist → allowlist ici exec onaysiz', () => {
+    expect(commandPolicyGate('auto-allowlist', 'exec', listed)).toEqual({
+      allow: true,
+      autoApproved: true,
+      unlisted: false,
+    });
+  });
+
+  it('auto-allowlist → allowlist disi exec yine onay kartina duser', () => {
+    expect(commandPolicyGate('auto-allowlist', 'exec', unlisted)).toEqual({
+      allow: true,
+      autoApproved: false,
+      unlisted: true,
+    });
+  });
+
+  it('komut aracı olmayan ad kademeden etkilenmez', () => {
+    for (const p of COMMAND_POLICIES) {
+      expect(commandPolicyGate(p, 'read_file', { listed: false, safeInspect: false })).toEqual({
+        allow: true,
+        autoApproved: false,
+        unlisted: false,
+      });
+    }
+  });
+
+  it('red gerekcesi bos degil', () => {
+    for (const p of ['off', 'readonly'] as const) {
+      const r = commandPolicyGate(p, 'exec', listed);
+      if (!r.allow) expect(r.reason.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('commandPolicyLabelKey — her kademenin etiketi var', () => {
+  it('tanımlı anahtar döner', () => {
+    const keys = COMMAND_POLICIES.map((p) => commandPolicyLabelKey(p));
+    expect(new Set(keys).size).toBe(COMMAND_POLICIES.length);
+    for (const k of keys) expect(k).toMatch(/^policy\.commandPolicy\./);
+  });
+});
+
+describe('commandPolicyDescKey — her kademenin açıklaması var', () => {
+  it('tanımlı anahtar döner', () => {
+    const keys = COMMAND_POLICIES.map((p) => commandPolicyDescKey(p));
+    expect(new Set(keys).size).toBe(COMMAND_POLICIES.length);
+    for (const k of keys) expect(k).toMatch(/^policy\.commandPolicyDesc\./);
+  });
+});
+
+describe('commandPolicyRank / isCommandPolicyLoosening — UI gevşetme onayı', () => {
+  it('sıra dar → geniş', () => {
+    expect(COMMAND_POLICIES.map(commandPolicyRank)).toEqual([0, 1, 2, 3]);
+    expect(commandPolicyRank('off')).toBeLessThan(commandPolicyRank('readonly'));
+    expect(commandPolicyRank('readonly')).toBeLessThan(commandPolicyRank('ask'));
+    expect(commandPolicyRank('ask')).toBeLessThan(commandPolicyRank('auto-allowlist'));
+  });
+
+  it('genişe geçiş gevşetmedir', () => {
+    expect(isCommandPolicyLoosening('off', 'readonly')).toBe(true);
+    expect(isCommandPolicyLoosening('off', 'ask')).toBe(true);
+    expect(isCommandPolicyLoosening('readonly', 'auto-allowlist')).toBe(true);
+    expect(isCommandPolicyLoosening('ask', 'auto-allowlist')).toBe(true);
+  });
+
+  it('dara geçiş gevşetme DEĞİLDİR (onay istenmez)', () => {
+    expect(isCommandPolicyLoosening('auto-allowlist', 'ask')).toBe(false);
+    expect(isCommandPolicyLoosening('ask', 'off')).toBe(false);
+    expect(isCommandPolicyLoosening('readonly', 'off')).toBe(false);
+  });
+
+  it('aynı kademeye geçiş gevşetme değil', () => {
+    for (const p of COMMAND_POLICIES) expect(isCommandPolicyLoosening(p, p)).toBe(false);
+  });
+});
+
+describe('commandPolicyLockReason — onay kartındaki kilit gerekçesi', () => {
+  it('off iki komut aracını da kilitler', () => {
+    for (const tool of ['exec', 'exec_readonly']) {
+      expect(commandPolicyLockReason('off', tool)).toBeTruthy();
+    }
+  });
+
+  it('readonly yalnız exec çağrısını kilitler', () => {
+    expect(commandPolicyLockReason('readonly', 'exec')).toBeTruthy();
+    expect(commandPolicyLockReason('readonly', 'exec_readonly')).toBeNull();
+  });
+
+  it('ask / auto-allowlist hiçbir kartı kilitlemez', () => {
+    for (const p of ['ask', 'auto-allowlist'] as const) {
+      expect(commandPolicyLockReason(p, 'exec')).toBeNull();
+      expect(commandPolicyLockReason(p, 'exec_readonly')).toBeNull();
+    }
+  });
+
+  it('komut aracı olmayan çağrılar asla kilitlenmez', () => {
+    for (const p of COMMAND_POLICIES) {
+      expect(commandPolicyLockReason(p, 'write_file')).toBeNull();
+      expect(commandPolicyLockReason(p, 'read_file')).toBeNull();
+    }
+  });
+});
+
+describe('decideTool — kademe entegrasyonu (varsayılan degismedi)', () => {
+  it('varsayilan kademe ask = bugunku davranis', () => {
+    const d = decideTool('exec', { cmd: 'npm', args: ['test'] }, 'manual');
+    expect(d).toEqual({ allowed: true, autoApproved: false });
+  });
+
+  it("off kademesi allowlist ici exec'i reddeder (onay istenmez)", () => {
+    const d = decideTool('exec', { cmd: 'npm', args: ['test'] }, 'manual', {}, 'off');
+    expect(d.allowed).toBe(false);
+    expect(d.code).toBe('command_policy_off');
+  });
+
+  it('off kademesi guvenli incelemeyi de reddeder', () => {
+    const d = decideTool('exec_readonly', { cmd: 'ls', args: [] }, 'manual', {}, 'off');
+    expect(d.allowed).toBe(false);
+    expect(d.code).toBe('command_policy_off');
+  });
+
+  it('readonly kademesi exec reddeder, guvenli exec_readonly gecer', () => {
+    expect(decideTool('exec', { cmd: 'ls', args: [] }, 'manual', {}, 'readonly').allowed).toBe(
+      false,
+    );
+    const d = decideTool('exec_readonly', { cmd: 'ls', args: [] }, 'manual', {}, 'readonly');
+    expect(d).toEqual({ allowed: true, autoApproved: true });
+  });
+
+  it('auto-allowlist allowlist ici exec onaysiz gecer', () => {
+    const d = decideTool('exec', { cmd: 'ls', args: [] }, 'manual', {}, 'auto-allowlist');
+    expect(d).toEqual({ allowed: true, autoApproved: true });
+  });
+
+  it('kademe sert kilidi ASLA acmaz: rm -rf her kademede reddedilir', () => {
+    for (const p of COMMAND_POLICIES) {
+      const d = decideTool('exec', { cmd: 'rm', args: ['-rf', '/'] }, 'manual', {}, p);
+      expect(d.allowed).toBe(false);
+    }
+  });
+
+  it('kademe sert kilidi acmaz: find -exec her kademede reddedilir', () => {
+    for (const p of COMMAND_POLICIES) {
+      const d = decideTool(
+        'exec',
+        { cmd: 'find', args: ['.', '-exec', 'rm', '{}', ';'] },
+        'manual',
+        {},
+        p,
+      );
+      expect(d.allowed).toBe(false);
+    }
+  });
+
+  it('kademe jail i acmaz: ../ kacisli dosya argumani her kademede reddedilir', () => {
+    for (const p of COMMAND_POLICIES) {
+      const d = decideTool('exec', { cmd: 'cat', args: ['../etc/passwd'] }, 'manual', {}, p);
+      expect(d.allowed).toBe(false);
+    }
+  });
+
+  it('kademe allowlist disi komutu auto-allowlist de bile otomatik onaylamaz', () => {
+    const d = decideTool('exec', { cmd: 'sudo', args: [] }, 'manual', {}, 'auto-allowlist');
+    expect(d).toEqual({ allowed: true, autoApproved: false, unlisted: true });
+  });
+});

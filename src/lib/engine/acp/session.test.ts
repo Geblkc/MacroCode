@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openAcpSession, type AcpSessionEvent } from './session';
 import type { AcpTransport } from './client';
 import type { AcpHostImpl } from './host';
+import type { CommandPolicy } from '../types';
 
 /**
  * Sahte ACP ajanı: el sıkışma + oturum açma + prompt turlarını taklit eder.
@@ -501,6 +502,132 @@ describe('openAcpSession — ajanın fs istekleri', () => {
       return originalSend(text);
     };
     await session.prompt('oku');
+    expect(gotError).toBe(true);
+    await session.dispose();
+  });
+});
+
+describe('openAcpSession — komut kademesi (commandPolicy)', () => {
+  const permExecReq = {
+    sessionId: 'sess-1',
+    toolCall: { toolCallId: 't1', title: 'npm test', kind: 'execute' },
+    options: [
+      { optionId: 'allow', name: 'İzin ver', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reddet', kind: 'reject_once' },
+    ],
+  };
+
+  /** Prompt sırasında `execute` izni isteyen sahte ajan. */
+  function execPermissionAgent() {
+    return fakeAgent((msg, send) => {
+      if (msg.method === 'initialize') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
+        return;
+      }
+      if (msg.method === 'session/new') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-1' } });
+        return;
+      }
+      if (msg.method === 'session/prompt') {
+        send({
+          jsonrpc: '2.0',
+          id: 9101,
+          method: 'session/request_permission',
+          params: permExecReq,
+        });
+      }
+    });
+  }
+
+  async function runExecPermission(commandPolicy: CommandPolicy): Promise<string | null> {
+    const agent = execPermissionAgent();
+    let reply: string | null = null;
+    const session = await openAcpSession({
+      command: 'fake',
+      cwd: '/work/proje',
+      approvalMode: 'auto-edit',
+      commandPolicy,
+      transport: agent.transport,
+      hostImpl: INC,
+      onEvent: () => {},
+    });
+    let promptId: number | string | undefined;
+    const originalSend = agent.transport.send;
+    agent.transport.send = async (text) => {
+      const parsed = JSON.parse(text) as JsonMsg;
+      if (parsed.method === 'session/prompt') {
+        promptId = parsed.id;
+        return originalSend(text);
+      }
+      if (parsed.id === 9101) {
+        reply = JSON.stringify(parsed.result);
+        agent.push({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } });
+        return;
+      }
+      return originalSend(text);
+    };
+    await session.prompt('komut çalıştır');
+    await session.dispose();
+    return reply;
+  }
+
+  it('`off`/`readonly`: execute izni otomatik onaylanmaz (iptal)', async () => {
+    for (const policy of ['off', 'readonly'] as const) {
+      expect(await runExecPermission(policy)).toBe(JSON.stringify({ outcome: 'cancelled' }));
+    }
+  });
+
+  it('`ask`: auto-edit execute çağrısını yine otomatik onaylar', async () => {
+    expect(await runExecPermission('ask')).toBe(
+      JSON.stringify({ outcome: 'selected', optionId: 'allow' }),
+    );
+  });
+
+  it('`off` kademesi terminal isteklerini de reddeder', async () => {
+    const agent = fakeAgent((msg, send) => {
+      if (msg.method === 'initialize') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
+        return;
+      }
+      if (msg.method === 'session/new') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-1' } });
+        return;
+      }
+      if (msg.method === 'session/prompt') {
+        send({
+          jsonrpc: '2.0',
+          id: 9201,
+          method: 'terminal/create',
+          params: { sessionId: 'sess-1', command: 'ls', args: [] },
+        });
+      }
+    });
+    const session = await openAcpSession({
+      command: 'fake',
+      cwd: '/work/proje',
+      approvalMode: 'manual',
+      commandPolicy: 'off',
+      transport: agent.transport,
+      hostImpl: INC,
+      onEvent: () => {},
+    });
+    let gotError = false;
+    let promptId: number | string | undefined;
+    const originalSend = agent.transport.send;
+    agent.transport.send = async (text) => {
+      const parsed = JSON.parse(text) as JsonMsg;
+      if (parsed.method === 'session/prompt') {
+        promptId = parsed.id;
+        return originalSend(text);
+      }
+      if (parsed.id === 9201) {
+        gotError = !!parsed.error;
+        agent.push({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } });
+        return;
+      }
+      return originalSend(text);
+    };
+    await session.prompt('ls');
     expect(gotError).toBe(true);
     await session.dispose();
   });

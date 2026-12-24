@@ -1,6 +1,13 @@
 import { useMemo } from 'react';
 import { useT } from '../../lib/i18n';
 import Switch from '../Switch';
+import Segmented from '../Segmented';
+import {
+  COMMAND_POLICIES,
+  commandPolicyDescKey,
+  commandPolicyLabelKey,
+  normalizeCommandPolicy,
+} from '../../lib/engine/commandPolicy';
 import type { Draft } from './types';
 import { allowListIssues } from './types';
 
@@ -28,6 +35,20 @@ export default function AdvancedTab({ draft, patch }: Props) {
     <div>
       <div className="sec" id="setting-tools">
         <div className="sec-title">{t('settings.chat.toolsSection')}</div>
+
+        <div className="field" id="setting-commandPolicy">
+          <label className="field-label">{t('commandPolicy.title')}</label>
+          <Segmented
+            ariaLabel={t('commandPolicy.title')}
+            value={draft.commandPolicy}
+            onChange={(id) => patch({ commandPolicy: normalizeCommandPolicy(id) })}
+            items={COMMAND_POLICIES.map((p) => ({
+              id: p,
+              label: t(commandPolicyLabelKey(p)),
+            }))}
+          />
+          <span className="field-note">{t(commandPolicyDescKey(draft.commandPolicy))}</span>
+        </div>
 
         <div className="field" id="setting-allowlist">
           <label className="field-label">{t('settings.chat.allowList')}</label>

@@ -9,6 +9,7 @@ import type {
   MotionLevel,
 } from '../../lib/appearance';
 import { parseCustomLine } from '../../lib/engine/policy';
+import type { CommandPolicy } from '../../lib/engine/types';
 import type { DockTab } from '../../store/dock';
 
 export { nextTabIndex } from '../../lib/tabNav';
@@ -118,6 +119,8 @@ export interface Draft {
   /** ACP ajan tanımları (harici kodlama ajanı süreçleri). */
   acps: AcpDraft[];
   customAllowList: string[];
+  /** Komut çalıştırma kademesi (global izin ekseni). */
+  commandPolicy: CommandPolicy;
   /** P0.2: exec genel timeout üst sınırı (ms). */
   execTimeoutMs: number;
   /** MCP boşta kalma timeout'u (ms); progress bildirimi sıfırlar. */
@@ -296,7 +299,7 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
   chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],
   mcp: ['mcps', 'mcpTimeoutMs'],
   acp: ['acps'],
-  advanced: ['customAllowList', 'execTimeoutMs', 'agentMaxSteps', 'auditEnabled'],
+  advanced: ['commandPolicy', 'customAllowList', 'execTimeoutMs', 'agentMaxSteps', 'auditEnabled'],
   about: [],
 };
 

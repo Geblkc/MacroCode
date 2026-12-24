@@ -21,7 +21,9 @@ export async function generateCommitMessage(prompt: string): Promise<string> {
     provider === 'ollama' ? s.apiKeys.ollamaUrl || DEFAULT_OLLAMA_URL : (s.apiKeys[provider] ?? '');
 
   if (s.disabledProviders.includes(provider)) {
-    throw new Error(t('errors.providerDisabled', { provider: PROVIDER_DEFS[provider]?.label ?? provider }));
+    throw new Error(
+      t('errors.providerDisabled', { provider: PROVIDER_DEFS[provider]?.label ?? provider }),
+    );
   }
   if (providerNeedsKey(provider) && !apiKey.trim()) {
     throw new Error(t('git.ai.noKey', { provider }));

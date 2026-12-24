@@ -155,15 +155,16 @@ describe('yüksek kontrast', () => {
 
   it('store ve ayarlar taslağı da kapalı kontrastla başlar', () => {
     const settings = readFileSync(new URL('../store/settings.ts', import.meta.url), 'utf8');
-    const modal = readFileSync(
-      new URL('../components/SettingsModal/index.tsx', import.meta.url),
+    // Varsayılan taslak `SettingsModal/draft.ts` (`blankDraft`) içinde yaşar.
+    const draft = readFileSync(
+      new URL('../components/SettingsModal/draft.ts', import.meta.url),
       'utf8',
     );
     // Yeni kurulum: persist edilmiş değer yoksa store varsayılanı kazanır.
     expect(settings).toMatch(/contrast:\s*'normal'/);
     // Ayar penceresi taslağı da aynı varsayılana eşit olmalı; aksi halde
     // kaydetmeden açılan panelde anahtar açık görünür.
-    expect(modal).toMatch(/contrast:\s*'normal'/);
+    expect(draft).toMatch(/contrast:\s*'normal'/);
   });
 });
 

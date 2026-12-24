@@ -25,6 +25,12 @@ interface Props {
    * koordinatörün kutusuna yönlendirildiğinde kullanıcı kimin istediğini görür.
    */
   agentLabel?: string;
+  /**
+   * Komut kademesi bu çağrıyı engelliyor (doluysa gerekçe metnidir): kart
+   * kilitli gösterilir, onayla da çalışmaz. Kullanıcı kademeyi gevşetmedikçe
+   * onay kartı yanıltıcı olurdu — "onayladım ama çalışmadı".
+   */
+  lockedReason?: string | null;
 }
 
 export default function ApprovalCard({
@@ -38,21 +44,23 @@ export default function ApprovalCard({
   always = false,
   showKeys = true,
   agentLabel,
+  lockedReason,
 }: Props) {
   const t = useT();
   const [checked, setChecked] = useState(always);
   const [expanded, setExpanded] = useState(false);
+  const locked = Boolean(lockedReason);
 
   // D3: görünüm kararları saf yardımcıda (test edilebilir), kart yalnız çizer.
   const { shownBody, togglable: isLong, large } = approvalView(detail, expanded);
 
   return (
-    <div className="approval">
+    <div className={`approval${locked ? ' approval-locked' : ''}`}>
       <div className="approval-head">
         <span className="approval-head-icon" aria-hidden="true">
           <Icon name="alert-triangle" size="sm" />
         </span>
-        {t('approval.pending')}
+        {locked ? t('approval.locked') : t('approval.pending')}
         {/* B2: worker onayı koordinatör kutusuna yönlendirilir → kim istedi? */}
         {agentLabel ? <span className="approval-agent">{agentLabel}</span> : null}
       </div>
@@ -100,8 +108,15 @@ export default function ApprovalCard({
         </div>
       ) : null}
 
+      {locked ? (
+        <div className="approval-warn approval-warn-danger approval-lock">
+          <Icon name="eye-off" size="sm" className="approval-warn-ico" />
+          <span>{lockedReason}</span>
+        </div>
+      ) : null}
+
       <div className="approval-actions">
-        {onAlways ? (
+        {onAlways && !locked ? (
           <label className="chk">
             <input
               type="checkbox"
@@ -120,6 +135,8 @@ export default function ApprovalCard({
           <button
             type="button"
             className="btn btn-primary btn-sm"
+            disabled={locked}
+            title={locked ? t('approval.lockedHint') : undefined}
             onClick={() => {
               // "Her zaman çalıştır" allowlist'e ANCAK onay anında ve işaretliyse yazılır;
               // kutuyu işaretleyip reddetmek komutu kalıcı onaysız yapmaz.

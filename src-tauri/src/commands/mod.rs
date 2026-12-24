@@ -13,6 +13,7 @@ pub mod snapshots;
 pub mod stream;
 pub mod tool_output;
 pub mod updater;
+pub mod window;
 pub mod workspace_index;
 
 /// Faz 4: async Tauri komutlarındaki engelleme yapan dosya işlemlerini
@@ -51,3 +52,4 @@ pub use snapshots::{create_snapshot, delete_snapshot, list_snapshots, restore_sn
 pub use stream::stream_anthropic;
 pub use tool_output::{migrate_tool_outputs, store_tool_output};
 pub use updater::update_support;
+pub use window::{window_is_fullscreen, window_set_fullscreen};

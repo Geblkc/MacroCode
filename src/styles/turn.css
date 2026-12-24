@@ -230,37 +230,33 @@
 .ai-turn.is-done .turn-head {
   animation: turn-done-sheen 0.9s var(--ease-out);
 }
+/* Yalnız opacity + transform: text-shadow animasyonu her karede paint
+   üretiyordu (akış sırasında sıcak yol). */
 @keyframes turn-prefix-pulse {
   0%,
   100% {
     opacity: 0.65;
-    text-shadow: 0 0 0 transparent;
     transform: scale(0.92);
   }
   50% {
     opacity: 1;
-    text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 75%, transparent);
     transform: scale(1.12);
   }
 }
 @keyframes turn-done-pop {
   0% {
-    text-shadow: 0 0 14px var(--accent);
     transform: scale(1.22);
   }
   100% {
-    text-shadow: 0 0 0 transparent;
     transform: scale(1);
   }
 }
 @keyframes turn-done-sheen {
   0% {
     color: var(--accent);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
   }
   100% {
     color: inherit;
-    text-shadow: none;
   }
 }
 .mini-icon.is-copied {

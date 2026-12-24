@@ -94,6 +94,25 @@ export type AgentEvent =
   | { k: 'done'; usage?: UsageLike };
 export type ApprovalMode = 'manual' | 'auto-read' | 'auto-edit';
 
+/**
+ * Komut çalıştırma kademesi (global kullanıcı ayarı).
+ *
+ * `ApprovalMode`'dan (yazma onayı) BAĞIMSIZ, yalnızca **daraltan** bir eksendir:
+ * kabuk komutu çalıştırma (`exec` / `exec_readonly`) yetkisini kademelendirir.
+ *
+ * - `off`             → komut çalıştırma tamamen kapalı (kill-switch).
+ * - `readonly`        → yalnızca güvenli inceleme komutları (`_readOnly`), `exec` yok.
+ * - `ask`             → varsayılan: allowlist içi onaylı, allowlist dışı onay kartıyla.
+ * - `auto-allowlist`  → allowlist içi komutlar onaysız koşar; allowlist dışı yine onaylı.
+ *
+ * Sert kilitler (rm kuralları, komut-çalıştıran flag'ler, dosya/cwd jail'i)
+ * hiçbir kademede gevşemez — kademe yalnızca yetkiyi azaltabilir.
+ */
+export type CommandPolicy = 'off' | 'readonly' | 'ask' | 'auto-allowlist';
+
+/** Politika reddinin makine-okunur kodu (audit + model hata metni). */
+export type PolicyDecisionCode = 'command_policy_off' | 'command_policy_readonly';
+
 export interface PolicyDecision {
   allowed: boolean;
   /** false ise kullanıcıya gösterilecek gerekçe. */
@@ -105,6 +124,11 @@ export interface PolicyDecision {
    * onay kartına düşer; kullanıcı onaylarsa çalıştırılır.
    */
   unlisted?: boolean;
+  /**
+   * Reddin sınıflandırılmış kodu (varsa). `command_policy_*` → kullanıcının
+   * komut kademesi engelledi (onayla da geçilmez; ayar değişmedikçe kesin).
+   */
+  code?: PolicyDecisionCode;
 }
 
 export interface PendingPatch {

@@ -8,7 +8,8 @@ import { parseMcpName } from './mcp/registry';
 import { t } from '../i18n/core';
 import { isToolOutputPath } from './toolOutput';
 import { isTeamBranch } from './teamWorktree';
-import type { ApprovalMode, PolicyDecision, ToolName } from './types';
+import { commandPolicyDenial, commandPolicyGate, DEFAULT_COMMAND_POLICY } from './commandPolicy';
+import type { ApprovalMode, CommandPolicy, PolicyDecision, ToolName } from './types';
 
 const {
   _note: _allowNote,
@@ -495,11 +496,22 @@ export function isExecAllowed(
   return tables.some((t) => t.some((prefix) => prefix.every((p, i) => args[i] === p)));
 }
 
+/**
+ * Araç çağrısı için izin kararı.
+ *
+ * @param mode          Onay modu (yazma raya: manual/auto-read/auto-edit).
+ * @param extraAllow    Kullanıcı allowlist uzantısı (parseCustomAllowList).
+ * @param commandPolicy Komut çalıştırma kademesi (global ayar). Yalnızca
+ *                      `exec` / `exec_readonly` dallarını etkiler ve **daraltır**;
+ *                      sert kilitler (rm, komut-çalıştıran flag'ler, dosya/cwd
+ *                      jail'i) her kademede aynen geçerlidir.
+ */
 export function decideTool(
   name: ToolName | string,
   args: Record<string, unknown>,
   mode: ApprovalMode,
   extraAllow: Record<string, string[][]> = {},
+  commandPolicy: CommandPolicy = DEFAULT_COMMAND_POLICY,
 ): PolicyDecision {
   if (name === 'glob') {
     const p = typeof args.path === 'string' ? args.path : '';
@@ -620,17 +632,22 @@ export function decideTool(
     if (pred) return { allowed: false, reason: pred };
     const jailBreak = execFileArgViolation(cmd.trim(), rawArgs);
     if (jailBreak) return { allowed: false, reason: jailBreak };
+    // Kademe kapısı (sert kilitlerden SONRA): kademe yalnızca daraltabilir.
+    const safeInspect = isReadOnlyExec(cmd, rawArgs);
+    const listed = isExecAllowed(cmd, rawArgs, extraAllow);
+    const gate = commandPolicyGate(commandPolicy, 'exec_readonly', { listed, safeInspect });
+    if (!gate.allow) return commandPolicyDenial(gate);
     // Güvenli inceleme komutları: onay yok.
-    if (isReadOnlyExec(cmd, rawArgs)) {
+    if (safeInspect) {
       return { allowed: true, autoApproved: true };
     }
     // Allowlist'te olup yan etki yapabilecek komutlar (npm test, git add,
     // mkdir, …): plan/ask modunda kullanıcı onayı ister.
-    if (isExecAllowed(cmd, rawArgs, extraAllow)) {
+    if (listed) {
       if (mode === 'auto-read') {
         return { allowed: false, reason: t('policy.readOnlyExec') };
       }
-      return { allowed: true, autoApproved: false };
+      return { allowed: true, autoApproved: gate.autoApproved };
     }
     // Allowlist dışı: plan/ask'te sessizce çalıştırılmaz; modele net hata döner.
     return { allowed: false, reason: t('policy.readOnlyUnlisted', { cmd: cmd.trim() }) };
@@ -658,7 +675,12 @@ export function decideTool(
     if (jailBreak) {
       return { allowed: false, reason: jailBreak };
     }
-    if (!isExecAllowed(cmd, rawArgs, extraAllow)) {
+    const listed = isExecAllowed(cmd, rawArgs, extraAllow);
+    // Kademe kapısı (sert kilitlerden SONRA): `off` / `readonly` exec'i kapatır,
+    // `auto-allowlist` yalnız allowlist İÇİ komutu onaysız geçirir.
+    const gate = commandPolicyGate(commandPolicy, 'exec', { listed, safeInspect: false });
+    if (!gate.allow) return commandPolicyDenial(gate);
+    if (!listed) {
       // İzin listesinde olmayan komut: doğrudan reddedilmez, **kullanıcıya
       // sorulur**. Onay kartında "izin listesinde değil" uyarısıyla gösterilir;
       // kullanıcı onaylarsa komut çalıştırılır (Rust'a `allow_unlisted` ile
@@ -666,9 +688,11 @@ export function decideTool(
       // dosya/cwd jail'i) yukarıda zaten elendi — onlar onayla da geçmez.
       return { allowed: true, autoApproved: false, unlisted: true };
     }
-    // Güvenlik (O6 düzeltmesi): exec hiçbir standart modda (manual/auto-read/auto-edit)
-    // otomatik onaylanamaz; kabuk komutları her zaman kullanıcı onayı gerektirir.
-    return { allowed: true, autoApproved: false };
+    // Güvenlik (O6 düzeltmesi): `ask` kademesinde (varsayılan) exec hiçbir
+    // standart modda (manual/auto-read/auto-edit) otomatik onaylanamaz; kabuk
+    // komutları her zaman kullanıcı onayı gerektirir. Yalnızca kullanıcının
+    // açıkça seçtiği `auto-allowlist` kademesi allowlist içi komutu onaysız geçirir.
+    return { allowed: true, autoApproved: gate.autoApproved };
   }
   return { allowed: false, reason: t('policy.unknownTool', { name }) };
 }

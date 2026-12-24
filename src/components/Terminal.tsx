@@ -23,6 +23,7 @@ import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { approvalAgentLabel } from '../lib/approvalView';
 import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib/engine/policy';
+import { commandPolicyLockReason, normalizeCommandPolicy } from '../lib/engine/commandPolicy';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
 import { runningAssistantIds, useTeamActivityStore } from '../store/teamActivity';
@@ -222,6 +223,8 @@ export default function Terminal({
   const customAllowList = useSettingsStore((s) => s.customAllowList);
   const customModels = useSettingsStore((s) => s.customModels);
   const extraAllow = useMemo(() => parseCustomAllowList(customAllowList), [customAllowList]);
+  /** Komut kademesi: bekleyen komut onayı bu kademede çalışamıyorsa kart kilitli. */
+  const commandPolicy = useSettingsStore((s) => normalizeCommandPolicy(s.commandPolicy));
   /** Onay bekleyen araç id'leri — kart "çalışıyor" gibi görünmesin. */
   const pendingIds = useMemo(
     () => new Set((pending ?? []).map((p) => p.call.id)),
@@ -951,6 +954,9 @@ export default function Terminal({
                               () => onAlwaysAllow(detail.summary)
                             : undefined
                         }
+                        // Komut kademesi bu çağrıyı engelliyorsa kart kilitlidir
+                        // (`off` → iki araç, `readonly` → exec): onayla da çalışmaz.
+                        lockedReason={commandPolicyLockReason(commandPolicy, p.call.name)}
                       />
                     </div>
                     <div className="meta-col" />
