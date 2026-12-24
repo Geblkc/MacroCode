@@ -293,6 +293,8 @@ export const en: Record<TranslationKey, Message> = {
 
   /* ── Approval card ── */
   'approval.pending': 'Waiting for approval',
+  'approval.locked': 'Locked by command policy',
+  'approval.lockedHint': 'Command policy blocks this call — approving would not run it',
   'approval.approve': 'Approve',
   'approval.reject': 'Reject',
   'approval.alwaysRun': 'Always run this command',
@@ -1192,6 +1194,20 @@ export const en: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'read-only',
   'policy.commandPolicy.ask': 'ask first',
   'policy.commandPolicy.auto': 'allowlist unattended',
+  'commandPolicy.title': 'Command policy',
+  'commandPolicy.footHint': 'Tightening is always free · loosening asks first',
+  'policy.commandPolicyDesc.off':
+    'Running commands is fully disabled — the agent cannot run any shell command',
+  'policy.commandPolicyDesc.readonly':
+    'Only safe inspection commands run (ls, cat, rg, git status…)',
+  'policy.commandPolicyDesc.ask':
+    'Default: commands land on an approval card (safe inspection commands excepted)',
+  'policy.commandPolicyDesc.auto':
+    'Allowlisted commands run without asking; anything else still asks',
+  'commandPolicy.loosen.title': 'Loosen command permissions',
+  'commandPolicy.loosen.message':
+    'Command policy will change “{from}” → “{to}”. The agent will be able to run more commands.',
+  'commandPolicy.loosen.confirm': 'Loosen and continue',
   'policy.readOnlyUnlisted':
     'the read-only tool does not run commands outside the allowlist: {cmd}',
   'policy.rmBlocked': 'forbidden command: rm only with -i · -f/-r are rejected',

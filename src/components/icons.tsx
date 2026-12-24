@@ -53,7 +53,10 @@ export type IconName =
   | 'info'
   | 'panel'
   | 'sliders'
-  | 'users';
+  | 'users'
+  | 'fullscreen'
+  | 'fullscreen-exit'
+  | 'more-horizontal';
 
 const P: Record<IconName, ReactNode> = {
   'chevron-down': <path d="M4 6.5 8 10.5 12 6.5" />,
@@ -205,6 +208,15 @@ const P: Record<IconName, ReactNode> = {
     </>
   ),
   panel: <path d="M2.5 3.5h11v9h-11zM6.5 3.5v9" />,
+  fullscreen: <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />,
+  'fullscreen-exit': <path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" />,
+  'more-horizontal': (
+    <>
+      <circle cx="3.5" cy="8" r="1.1" />
+      <circle cx="8" cy="8" r="1.1" />
+      <circle cx="12.5" cy="8" r="1.1" />
+    </>
+  ),
   sliders: (
     <>
       <path d="M2.5 5h1.9M7.6 5h5.9M2.5 11h5.9M11.6 11h1.9" />

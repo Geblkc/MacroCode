@@ -2259,3 +2259,98 @@
   color: var(--text-tertiary);
   line-height: 1.4;
 }
+
+/* ── Komut kademesi rozeti (composer, mod rozetinin yanında) ── */
+.policy-selector-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.policy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size) * 0.8);
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  transition: all var(--t-fast);
+  user-select: none;
+}
+
+.policy-badge:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.policy-badge:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.policy-badge.policy-locked {
+  color: rgb(var(--col-ask-rgb));
+  background: rgb(var(--col-ask-rgb) / 0.08);
+  border-color: rgb(var(--col-ask-rgb) / 0.25);
+}
+
+.policy-badge.policy-readonly {
+  color: rgb(var(--col-plan-rgb));
+  background: rgb(var(--col-plan-rgb) / 0.08);
+  border-color: rgb(var(--col-plan-rgb) / 0.25);
+}
+
+.policy-badge.policy-auto {
+  color: rgb(var(--col-err-rgb));
+  background: rgb(var(--col-err-rgb) / 0.08);
+  border-color: rgb(var(--col-err-rgb) / 0.3);
+}
+
+.policy-badge.policy-ask {
+  color: var(--text-secondary);
+}
+
+.policy-badge-label {
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.policy-badge .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.policy-dropdown {
+  min-width: 280px;
+}
+
+.policy-icon-off {
+  color: var(--text-tertiary);
+  background: var(--bg-overlay);
+}
+.policy-icon-readonly {
+  color: rgb(var(--col-plan-rgb));
+  background: rgb(var(--col-plan-rgb) / 0.12);
+}
+.policy-icon-ask {
+  color: rgb(var(--col-ask-rgb));
+  background: rgb(var(--col-ask-rgb) / 0.12);
+}
+.policy-icon-auto {
+  color: rgb(var(--col-err-rgb));
+  background: rgb(var(--col-err-rgb) / 0.12);
+}
+
+/* Onay kartı: komut kademesi çağrıyı engelliyorsa kilitli görünür. */
+.approval.approval-locked {
+  border-color: rgb(var(--col-ask-rgb) / 0.35);
+}
+.approval-lock {
+  margin-top: 6px;
+}

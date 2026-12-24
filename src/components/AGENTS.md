@@ -2,8 +2,15 @@ Yeniden kullanılabilir React bileşenleri: terminal, giriş çubuğu, başlık 
 
 Alt klasörler belirli alanlara ayrılmıştır (`git/`, `dock/`, `context/`, `acp/`, `SettingsModal/`). Yeni bileşen tek sorumluluk taşımalı; sabit metinler i18n anahtarı olmalı, stiller `src/styles/` içinde tanımlanmalıdır.
 
-Kapsam (scope) kuralı: `Sidebar` yalnız **açık klasörün** oturumlarını listeler
-(`selectSummariesInScope`); kapsam dışı sohbetler silinmez, "N sohbet başka
-klasörde" ipucu ve Oturum geçmişi paneli (kapsam filtresi · "klasörüyle aç" ·
-"bu klasöre taşı") üzerinden erişilir. Klasör değişimi App'in tek yolundan
-(`ensureActiveForScope`) geçer. Ayrıntı: `docs/WORKSPACE-SCOPE-PLAN.md`.
+Kapsam (scope) kuralı: `Sidebar` yalnız **açık projenin aktif oturumlarını**
+listeler (`lib/sidebarRows.ts → activeSessionsOfProject`). Kapsam dışı
+sohbetler silinmez; Oturum geçmişi panelinden (kapsam filtresi ·
+"klasörüyle aç" · "bu klasöre taşı") erişilir. Klasör değişimi App'in tek
+yolundan (`/root` → `applyRoot` + `ensureActiveForScope`) geçer; Sidebar'ın
+proje satırı Titlebar ile aynı `onRootCommand` köprüsünü kullanır.
+
+Sidebar satır düzeni: proje satırı (ad → proje menüsü, `>` oku → listeyi
+aç/kapa) + altında yalnız oturum **isimleri**. Arama, tarih grupları ve
+model/mesaj meta satırı yoktur; tüm eylemler satırın `⋯` menüsündedir
+(`SessionRow` + `RowMenu`). Arşivli oturumlar listede görünmez — geri yükleme
+Oturum geçmişi panelindedir. Ayrıntı: `docs/WORKSPACE-SCOPE-PLAN.md`.

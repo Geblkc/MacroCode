@@ -296,6 +296,9 @@ export const fr: Record<TranslationKey, Message> = {
 
   /* ── Carte d’approbation ── */
   'approval.pending': 'Approbation en attente',
+  'approval.locked': 'Verrouillé par le niveau de commande',
+  'approval.lockedHint':
+    'Le niveau de commande bloque cet appel — l’approuver ne l’exécuterait pas',
   'approval.approve': 'Approuver',
   'approval.reject': 'Refuser',
   'approval.alwaysRun': 'Toujours exécuter cette commande',
@@ -1220,6 +1223,20 @@ export const fr: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'lecture seule',
   'policy.commandPolicy.ask': 'avec confirmation',
   'policy.commandPolicy.auto': 'allowlist sans confirmation',
+  'commandPolicy.title': 'Niveau de commande',
+  'commandPolicy.footHint': 'Restreindre est toujours libre · élargir demande confirmation',
+  'policy.commandPolicyDesc.off':
+    'L’exécution de commandes est totalement désactivée — l’agent ne peut exécuter aucune commande shell',
+  'policy.commandPolicyDesc.readonly':
+    'Seules les commandes d’inspection sûres s’exécutent (ls, cat, rg, git status…)',
+  'policy.commandPolicyDesc.ask':
+    'Par défaut : les commandes passent par une carte d’approbation (hors inspection sûre)',
+  'policy.commandPolicyDesc.auto':
+    'Les commandes de l’allowlist s’exécutent sans confirmation ; le reste demande',
+  'commandPolicy.loosen.title': 'Élargir les permissions de commande',
+  'commandPolicy.loosen.message':
+    'Le niveau de commande passe de « {from} » à « {to} ». L’agent pourra exécuter davantage de commandes.',
+  'commandPolicy.loosen.confirm': 'Élargir et continuer',
   'policy.readOnlyUnlisted':
     'l’outil en lecture seule n’exécute pas de commande hors allowlist : {cmd}',
   'policy.rmBlocked': 'commande interdite : rm uniquement avec -i · -f/-r sont refusés',

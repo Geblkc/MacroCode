@@ -296,6 +296,8 @@ export const es: Record<TranslationKey, Message> = {
 
   /* ── Tarjeta de aprobación ── */
   'approval.pending': 'Se espera aprobación',
+  'approval.locked': 'Bloqueado por el nivel de comandos',
+  'approval.lockedHint': 'El nivel de comandos bloquea esta llamada — aprobarla no la ejecutaría',
   'approval.approve': 'Aprobar',
   'approval.reject': 'Rechazar',
   'approval.alwaysRun': 'Ejecutar siempre este comando',
@@ -1223,6 +1225,20 @@ export const es: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'solo lectura',
   'policy.commandPolicy.ask': 'con confirmación',
   'policy.commandPolicy.auto': 'allowlist sin confirmación',
+  'commandPolicy.title': 'Nivel de comandos',
+  'commandPolicy.footHint': 'Restringir siempre es libre · ampliar pide confirmación',
+  'policy.commandPolicyDesc.off':
+    'Ejecutar comandos está totalmente desactivado — el agente no puede ejecutar ninguna orden de shell',
+  'policy.commandPolicyDesc.readonly':
+    'Solo se ejecutan comandos de inspección seguros (ls, cat, rg, git status…)',
+  'policy.commandPolicyDesc.ask':
+    'Predeterminado: los comandos pasan por una tarjeta de aprobación (salvo inspección segura)',
+  'policy.commandPolicyDesc.auto':
+    'Los comandos de la allowlist se ejecutan sin confirmación; el resto sigue preguntando',
+  'commandPolicy.loosen.title': 'Ampliar los permisos de comando',
+  'commandPolicy.loosen.message':
+    'El nivel de comandos cambiará de «{from}» a «{to}». El agente podrá ejecutar más comandos.',
+  'commandPolicy.loosen.confirm': 'Ampliar y continuar',
   'policy.readOnlyUnlisted':
     'la herramienta de solo lectura no ejecuta comandos fuera de la allowlist: {cmd}',
   'policy.rmBlocked': 'comando prohibido: rm solo con -i · -f/-r se rechazan',

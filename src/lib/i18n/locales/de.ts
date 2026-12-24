@@ -300,6 +300,9 @@ export const de: Record<TranslationKey, Message> = {
 
   /* ── Genehmigungskarte ── */
   'approval.pending': 'Genehmigung ausstehend',
+  'approval.locked': 'Durch Befehlsstufe gesperrt',
+  'approval.lockedHint':
+    'Die Befehlsstufe blockiert diesen Aufruf — auch mit Genehmigung läuft er nicht',
   'approval.approve': 'Genehmigen',
   'approval.reject': 'Ablehnen',
   'approval.alwaysRun': 'Diesen Befehl immer ausführen',
@@ -1220,6 +1223,20 @@ export const de: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'nur lesen',
   'policy.commandPolicy.ask': 'mit Rückfrage',
   'policy.commandPolicy.auto': 'Allowlist ohne Rückfrage',
+  'commandPolicy.title': 'Befehlsstufe',
+  'commandPolicy.footHint': 'Verschärfen ist immer frei · Lockerung fragt nach',
+  'policy.commandPolicyDesc.off':
+    'Das Ausführen von Befehlen ist komplett gesperrt — der Agent kann keinen Shell-Befehl ausführen',
+  'policy.commandPolicyDesc.readonly':
+    'Nur sichere Inspektionsbefehle laufen (ls, cat, rg, git status…)',
+  'policy.commandPolicyDesc.ask':
+    'Standard: Befehle landen auf einer Freigabekarte (sichere Inspektionsbefehle ausgenommen)',
+  'policy.commandPolicyDesc.auto':
+    'Befehle der Allowlist laufen ohne Rückfrage; alles andere fragt weiter nach',
+  'commandPolicy.loosen.title': 'Befehlsrechte lockern',
+  'commandPolicy.loosen.message':
+    'Befehlsstufe wechselt „{from}“ → „{to}“. Der Agent kann danach mehr Befehle ausführen.',
+  'commandPolicy.loosen.confirm': 'Lockern und weiter',
   'policy.readOnlyUnlisted':
     'das Nur-Lesen-Werkzeug führt keine Befehle außerhalb der Allowlist aus: {cmd}',
   'policy.rmBlocked': 'verbotener Befehl: rm nur mit -i · -f/-r werden abgelehnt',

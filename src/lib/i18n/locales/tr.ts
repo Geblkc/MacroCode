@@ -298,6 +298,8 @@ export const tr = {
 
   /* ── Onay kartı ── */
   'approval.pending': 'Onay bekleniyor',
+  'approval.locked': 'Komut kademesi nedeniyle kilitli',
+  'approval.lockedHint': 'Komut kademesi bu çağrıyı engelliyor — onayla da çalışmaz',
   'approval.approve': 'Onayla',
   'approval.reject': 'Reddet',
   'approval.alwaysRun': 'Bu komutu her zaman çalıştır',
@@ -1190,6 +1192,20 @@ export const tr = {
   'policy.commandPolicy.readonly': 'salt-okunur',
   'policy.commandPolicy.ask': 'onaylı',
   'policy.commandPolicy.auto': 'allowlist onaysız',
+  'commandPolicy.title': 'Komut kademesi',
+  'commandPolicy.footHint': 'Daraltmak hep serbest · gevşetmek onay ister',
+  'policy.commandPolicyDesc.off':
+    'Komut çalıştırma tamamen kapalı — agent hiçbir kabuk komutu çalıştıramaz',
+  'policy.commandPolicyDesc.readonly':
+    'Yalnızca güvenli inceleme komutları (ls, cat, rg, git status…) çalışır',
+  'policy.commandPolicyDesc.ask':
+    'Varsayılan: komutlar onay kartına düşer (güvenli inceleme komutları hariç)',
+  'policy.commandPolicyDesc.auto':
+    'Allowlist içi komutlar onaysız koşar; allowlist dışı yine onay ister',
+  'commandPolicy.loosen.title': 'Komut yetkisini gevşet',
+  'commandPolicy.loosen.message':
+    'Komut kademesi “{from}” → “{to}” olacak. Agent bundan sonra daha fazla komut çalıştırabilir.',
+  'commandPolicy.loosen.confirm': 'Gevşet ve devam et',
   'policy.readOnlyUnlisted':
     'salt-okunur araç allowlist dışı komutu çalıştırmaz: {cmd} · /exec yerine güvenli inceleme komutu kullan',
   'policy.rmBlocked': 'yasaklı komut: rm yalnızca -i ile · -f/-r reddedilir',
