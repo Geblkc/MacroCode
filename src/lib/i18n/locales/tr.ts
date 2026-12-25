@@ -863,6 +863,9 @@ export const tr = {
   'commands.help.approval': '  /approval [m]  onay modu (manual|auto-read|auto-edit)',
   'commands.help.approvalModes':
     '                  manual=yazma onaylı · auto-read=salt-okunur · auto-edit=yazma onaysız',
+  'commands.help.permissions': '  /permissions [off|readonly|ask|auto]  komut kademesi (global)',
+  'commands.help.permissionsLevels':
+    '                  off=komut yok · readonly=güvenli inceleme · ask=onaylı · auto=allowlist onaysız',
   'commands.help.mode': '  /mode [m]      agent modu (build|plan|ask)',
   'commands.help.effort': '  /effort        model eforunu seç (menü)',
   'commands.help.build': '  /build         inşa/kodlama moduna geç',
@@ -899,6 +902,7 @@ export const tr = {
   'commands.desc.skill': 'kayıtlı skill listesi',
   'commands.desc.skillRefresh': 'skill dosyalarını ev dizininden yükle',
   'commands.desc.approval': 'onay modu',
+  'commands.desc.permissions': 'komut kademesi (off/readonly/ask/auto)',
   'commands.desc.mode': 'agent modu (build/plan/ask)',
   'commands.desc.effort': 'model eforunu seç',
   'commands.desc.build': 'inşa/kodlama moduna geç',
@@ -1016,6 +1020,13 @@ export const tr = {
     '! salt-okunur mod: agent dosya yazamaz, komut çalıştıramaz (yalnızca okuma/araştırma)',
   'commands.approvalSet': '/// onay modu: {mode}',
   'commands.approvalNoWorkspace': ' · (workspace yok — /root <yol> ile agent modunu aç)',
+  'commands.permissionsCurrent': '/// komut kademesi: {level} · /permissions off|readonly|ask|auto',
+  'commands.permissionsSet': '/// komut kademesi değiştirildi: {level}',
+  'commands.permissionsInvalid': '✗ geçersiz komut kademesi · off | readonly | ask | auto',
+  'commands.permissionsUnavailable': '✗ bu bağlamda komut kademesi değiştirilemiyor',
+  'commands.permissionsCancelled': '! komut kademesi değiştirilmedi (onay iptal edildi)',
+  'commands.permissionsAutoWarn':
+    '! allowlist onaysız: izin listesindeki komutlar onay kartı olmadan çalışır (liste dışı yine onaylı)',
   'commands.modeCurrent': '/// agent modu: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// agent modu değiştirildi: {mode}',
   'commands.modeInvalid': '✗ geçersiz agent modu · build | plan | ask',

@@ -857,6 +857,9 @@ export const en: Record<TranslationKey, Message> = {
   'commands.help.approval': '  /approval [m]  approval mode (manual|auto-read|auto-edit)',
   'commands.help.approvalModes':
     '                  manual=write needs approval · auto-read=read-only · auto-edit=write without approval',
+  'commands.help.permissions': '  /permissions [off|readonly|ask|auto]  command level (global)',
+  'commands.help.permissionsLevels':
+    '                  off=no commands · readonly=safe inspection · ask=confirmed · auto=allowlist unconfirmed',
   'commands.help.mode': '  /mode [m]      agent mode (build|plan|ask)',
   'commands.help.effort': '  /effort        choose model effort (menu)',
   'commands.help.build': '  /build         switch to build mode',
@@ -894,6 +897,7 @@ export const en: Record<TranslationKey, Message> = {
   'commands.desc.skill': 'list registered skills',
   'commands.desc.skillRefresh': 'reload skills from the home directory',
   'commands.desc.approval': 'approval mode',
+  'commands.desc.permissions': 'command level (off/readonly/ask/auto)',
   'commands.desc.mode': 'agent mode (build/plan/ask)',
   'commands.desc.effort': 'choose model effort',
   'commands.desc.build': 'switch to build mode',
@@ -1011,6 +1015,13 @@ export const en: Record<TranslationKey, Message> = {
     '! read-only mode: the agent cannot write files or run commands (research only)',
   'commands.approvalSet': '/// approval mode: {mode}',
   'commands.approvalNoWorkspace': ' · (no workspace — open agent mode with /root <path>)',
+  'commands.permissionsCurrent': '/// command level: {level} · /permissions off|readonly|ask|auto',
+  'commands.permissionsSet': '/// command level changed: {level}',
+  'commands.permissionsInvalid': '✗ invalid command level · off | readonly | ask | auto',
+  'commands.permissionsUnavailable': '✗ command level cannot be changed in this context',
+  'commands.permissionsCancelled': '! command level unchanged (confirmation cancelled)',
+  'commands.permissionsAutoWarn':
+    '! allowlist unconfirmed: commands on the allowlist run without an approval card (off-list ones still ask)',
   'commands.modeCurrent': '/// agent mode: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// agent mode set to: {mode}',
   'commands.modeInvalid': '✗ invalid agent mode · build | plan | ask',

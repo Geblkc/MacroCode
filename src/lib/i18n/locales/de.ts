@@ -883,6 +883,9 @@ export const de: Record<TranslationKey, Message> = {
   'commands.help.approval': '  /approval [m]  Genehmigungsmodus (manual|auto-read|auto-edit)',
   'commands.help.approvalModes':
     '                  manual=Schreiben braucht Freigabe · auto-read=nur lesen · auto-edit=Schreiben ohne Freigabe',
+  'commands.help.permissions': '  /permissions [off|readonly|ask|auto]  Befehlsstufe (global)',
+  'commands.help.permissionsLevels':
+    '                  off=keine Befehle · readonly=sichere Prüfung · ask=mit Freigabe · auto=Allowlist ohne Freigabe',
   'commands.help.mode': '  /mode [m]      Agent-Modus (build|plan|ask)',
   'commands.help.effort': '  /effort        Modell-Aufwand wählen (Menü)',
   'commands.help.build': '  /build         in den Build-Modus wechseln',
@@ -920,6 +923,7 @@ export const de: Record<TranslationKey, Message> = {
   'commands.desc.skill': 'registrierte Skills auflisten',
   'commands.desc.skillRefresh': 'Skills aus dem Home-Verzeichnis laden',
   'commands.desc.approval': 'Genehmigungsmodus',
+  'commands.desc.permissions': 'Befehlsstufe (off/readonly/ask/auto)',
   'commands.desc.mode': 'Agent-Modus (build/plan/ask)',
   'commands.desc.effort': 'Modell-Aufwand wählen',
   'commands.desc.build': 'in den Build-Modus wechseln',
@@ -1040,6 +1044,13 @@ export const de: Record<TranslationKey, Message> = {
     '! nur-lesen-Modus: der Agent kann keine Dateien schreiben und keine Befehle ausführen (nur lesen und recherchieren)',
   'commands.approvalSet': '/// Genehmigungsmodus: {mode}',
   'commands.approvalNoWorkspace': ' · (kein Arbeitsbereich — Agentenmodus mit /root <pfad> öffnen)',
+  'commands.permissionsCurrent': '/// Befehlsstufe: {level} · /permissions off|readonly|ask|auto',
+  'commands.permissionsSet': '/// Befehlsstufe geändert: {level}',
+  'commands.permissionsInvalid': '✗ ungültige Befehlsstufe · off | readonly | ask | auto',
+  'commands.permissionsUnavailable': '✗ Befehlsstufe kann hier nicht geändert werden',
+  'commands.permissionsCancelled': '! Befehlsstufe unverändert (Bestätigung abgebrochen)',
+  'commands.permissionsAutoWarn':
+    '! Allowlist ohne Freigabe: Befehle der Allowlist laufen ohne Freigabekarte (andere fragen weiterhin)',
   'commands.modeCurrent': '/// Agent-Modus: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// Agent-Modus geändert: {mode}',
   'commands.modeInvalid': '✗ ungültiger Agent-Modus · build | plan | ask',

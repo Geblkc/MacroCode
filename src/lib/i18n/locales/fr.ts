@@ -877,6 +877,10 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.help.approval': '  /approval [m]  mode d’approbation (manual|auto-read|auto-edit)',
   'commands.help.approvalModes':
     '                  manual=écriture approuvée · auto-read=lecture seule · auto-edit=écriture sans approbation',
+  'commands.help.permissions':
+    '  /permissions [off|readonly|ask|auto]  niveau de commande (global)',
+  'commands.help.permissionsLevels':
+    '                  off=aucune commande · readonly=inspection sûre · ask=avec confirmation · auto=allowlist sans confirmation',
   'commands.help.mode': '  /mode [m]      mode de l’agent (build|plan|ask)',
   'commands.help.effort': '  /effort        choisir l’effort du modèle (menu)',
   'commands.help.build': '  /build         passer en mode build',
@@ -914,6 +918,7 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.desc.skill': 'lister les skills enregistrées',
   'commands.desc.skillRefresh': 'charger les skills depuis le dossier personnel',
   'commands.desc.approval': 'mode d’approbation',
+  'commands.desc.permissions': 'niveau de commande (off/readonly/ask/auto)',
   'commands.desc.mode': 'mode de l’agent (build/plan/ask)',
   'commands.desc.effort': 'choisir l’effort du modèle',
   'commands.desc.build': 'passer en mode build',
@@ -1037,6 +1042,15 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.approvalSet': '/// mode d’approbation : {mode}',
   'commands.approvalNoWorkspace':
     ' · (aucun espace de travail — ouvrez le mode agent avec /root <chemin>)',
+  'commands.permissionsCurrent':
+    '/// niveau de commande : {level} · /permissions off|readonly|ask|auto',
+  'commands.permissionsSet': '/// niveau de commande changé : {level}',
+  'commands.permissionsInvalid': '✗ niveau de commande invalide · off | readonly | ask | auto',
+  'commands.permissionsUnavailable':
+    '✗ impossible de changer le niveau de commande dans ce contexte',
+  'commands.permissionsCancelled': '! niveau de commande inchangé (confirmation annulée)',
+  'commands.permissionsAutoWarn':
+    '! allowlist sans confirmation : les commandes de l’allowlist s’exécutent sans carte d’approbation (les autres demandent toujours)',
   'commands.modeCurrent': '/// mode de l’agent : {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// mode de l’agent changé en : {mode}',
   'commands.modeInvalid': '✗ mode d’agent invalide · build | plan | ask',

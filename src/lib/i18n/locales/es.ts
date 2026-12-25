@@ -881,6 +881,9 @@ export const es: Record<TranslationKey, Message> = {
   'commands.help.skill refresh':
     '  /skill refresh  cargar skills de la carpeta personal (~/.macrocode/skills)',
   'commands.help.approval': '  /approval [m]  modo de aprobación (manual|auto-read|auto-edit)',
+  'commands.help.permissions': '  /permissions [off|readonly|ask|auto]  nivel de comandos (global)',
+  'commands.help.permissionsLevels':
+    '                  off=sin comandos · readonly=inspección segura · ask=con aprobación · auto=allowlist sin aprobación',
   'commands.help.approvalModes':
     '                  manual=la escritura requiere aprobación · auto-read=solo lectura · auto-edit=escritura sin aprobación',
   'commands.help.mode': '  /mode [m]      modo del agente (build|plan|ask)',
@@ -921,6 +924,7 @@ export const es: Record<TranslationKey, Message> = {
   'commands.desc.skill': 'listar las skills registradas',
   'commands.desc.skillRefresh': 'cargar skills de la carpeta personal',
   'commands.desc.approval': 'modo de aprobación',
+  'commands.desc.permissions': 'nivel de comandos (off/readonly/ask/auto)',
   'commands.desc.mode': 'modo del agente (build/plan/ask)',
   'commands.desc.effort': 'elegir el esfuerzo del modelo',
   'commands.desc.build': 'cambiar al modo build',
@@ -1043,6 +1047,14 @@ export const es: Record<TranslationKey, Message> = {
   'commands.approvalSet': '/// modo de aprobación: {mode}',
   'commands.approvalNoWorkspace':
     ' · (sin espacio de trabajo: abre el modo agente con /root <ruta>)',
+  'commands.permissionsCurrent':
+    '/// nivel de comandos: {level} · /permissions off|readonly|ask|auto',
+  'commands.permissionsSet': '/// nivel de comandos cambiado: {level}',
+  'commands.permissionsInvalid': '✗ nivel de comandos no válido · off | readonly | ask | auto',
+  'commands.permissionsUnavailable': '✗ el nivel de comandos no se puede cambiar en este contexto',
+  'commands.permissionsCancelled': '! nivel de comandos sin cambios (confirmación cancelada)',
+  'commands.permissionsAutoWarn':
+    '! allowlist sin aprobación: los comandos de la lista permitida se ejecutan sin tarjeta de aprobación (los demás siguen preguntando)',
   'commands.modeCurrent': '/// modo del agente: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// modo del agente cambiado a: {mode}',
   'commands.modeInvalid': '✗ modo de agente no válido · build | plan | ask',
