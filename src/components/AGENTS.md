@@ -2,6 +2,8 @@ Yeniden kullanılabilir React bileşenleri: terminal, giriş çubuğu, başlık 
 
 Alt klasörler belirli alanlara ayrılmıştır (`git/`, `dock/`, `context/`, `acp/`, `SettingsModal/`). Yeni bileşen tek sorumluluk taşımalı; sabit metinler i18n anahtarı olmalı, stiller `src/styles/` içinde tanımlanmalıdır.
 
+Komut kademesi arayüzü: `CommandPolicySelector.tsx` composer'da mod rozetinin solunda 4 kademeli komut seçicidir (gevşetmede `ConfirmDialog`). `ApprovalCard.tsx` `lockedReason` verildiğinde kilitli durumu gösterir (Onayla `disabled`) — gerekçe `engine/commandPolicy.ts` → `commandPolicyLockReason` ile `Terminal.tsx` tarafından hesaplanır.
+
 Kapsam (scope) kuralı: `Sidebar` yalnız **açık projenin aktif oturumlarını**
 listeler (`lib/sidebarRows.ts → activeSessionsOfProject`). Kapsam dışı
 sohbetler silinmez; Oturum geçmişi panelinden (kapsam filtresi ·
