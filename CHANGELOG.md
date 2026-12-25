@@ -2,19 +2,38 @@
 
 All notable changes to MacroCode are documented here.
 
-## [Unreleased]
+## [1.4.5] — 2026-12-25
+
+Full notes: [`docs/releases/v1.4.5.md`](docs/releases/v1.4.5.md).
 
 ### Added
 - Command policy levels (`/permissions off|readonly|ask|auto`): gate shell
   command execution globally from the composer badge, the Settings → Advanced
   mirror or a slash command. Tightening is always instant; loosening asks for
   confirmation. Pending approvals that no longer satisfy the level are locked in
-  the UI and re-verified by the agent, on restore and by the Rust exec gate.
+  the UI and re-verified by the agent, on restore, by the ACP bridge and by the
+  Rust exec gate.
+- Global provider enable/disable in Settings: disabled providers are hidden
+  from model selection and guarded at runtime across streaming, agent
+  coordination, summarization and Git AI helpers.
+- Titlebar fullscreen/maximize controls and the F11 shortcut.
 
 ### Changed
 - Shell permission is now a separate axis from the write-approval mode;
   `auto-allowlist` only auto-approves allowlisted commands, hard blocks and
   unlisted-command confirmations never loosen at any level.
+- Sidebar redesigned with dedicated session rows, row menus and unified
+  workspace navigation.
+- Team runs now enforce task file scope in the write gate, cap concurrent
+  workers per provider, bound verifier rounds and report worker usage.
+- Settings modal edits use a testable draft snapshot so fields such as
+  disabled providers and command policy are no longer reset on save.
+- ACP terminal and execute permissions respect the command policy.
+- Repository-wide Prettier/rustfmt formatting and a clippy allowance on
+  `prepare_exec`.
+
+### Fixed
+- Settings save no longer overwrites persisted fields missing from the draft.
 
 ## [1.4.3] — 2026-12-22
 
