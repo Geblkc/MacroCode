@@ -2,6 +2,20 @@
 
 All notable changes to MacroCode are documented here.
 
+## [Unreleased]
+
+### Added
+- Command policy levels (`/permissions off|readonly|ask|auto`): gate shell
+  command execution globally from the composer badge, the Settings → Advanced
+  mirror or a slash command. Tightening is always instant; loosening asks for
+  confirmation. Pending approvals that no longer satisfy the level are locked in
+  the UI and re-verified by the agent, on restore and by the Rust exec gate.
+
+### Changed
+- Shell permission is now a separate axis from the write-approval mode;
+  `auto-allowlist` only auto-approves allowlisted commands, hard blocks and
+  unlisted-command confirmations never loosen at any level.
+
 ## [1.4.3] — 2026-12-22
 
 Full notes: [`docs/releases/v1.4.3.md`](docs/releases/v1.4.3.md).
