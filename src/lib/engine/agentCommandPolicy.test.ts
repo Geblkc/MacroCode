@@ -7,7 +7,7 @@ vi.mock('../db', async (importOriginal) => {
   return { ...actual, appendAudit: (...args: unknown[]) => auditMock(...args) };
 });
 
-import { createAgentRun, type AgentDeps } from './agent';
+import { createAgentRun, type AgentDeps, type AgentRunState } from './agent';
 import type { AgentEvent, CommandPolicy } from './types';
 
 /** İlk turda tek tool çağrısı, sonraki turda düz metin dönen stream. */
@@ -171,6 +171,68 @@ describe('kod kademesi — run döngüsü kapısı', () => {
     expect(result && result.k === 'tool_result' && result.output).toContain(
       'code=command_policy_readonly',
     );
+  });
+
+  it('restore: `off` kademesinde kayıtlı exec onayı çalışmaz (kart kuyrukta kalır)', async () => {
+    const state: AgentRunState = {
+      msgs: [{ role: 'user', content: 'ls at' }],
+      steps: 1,
+      finalText: '',
+      usage: null,
+      agentMode: 'build',
+      pending: [{ call: { id: 'c1', name: 'exec', args: { cmd: 'ls' } } }],
+    };
+    const runToolImpl = vi.fn(async () => 'ok');
+    const events: AgentEvent[] = [];
+    const run = createAgentRun(
+      [],
+      baseDeps({
+        commandPolicy: 'off',
+        runToolImpl,
+        onEvent: (e) => events.push(e),
+        streamImpl: async ({ onChunk }) => {
+          onChunk({ text: 'bitti', done: false } as never);
+          onChunk({ text: '', done: true } as never);
+        },
+      }),
+      state,
+    );
+    const r = await run.resolve([{ id: 'c1', approved: true }]);
+    expect(r.kind).toBe('done');
+    // Kademe reddi onay anında YENİDEN doğrulanır: exec hiç çalışmaz.
+    expect(runToolImpl).not.toHaveBeenCalled();
+    const result = events.filter((e) => e.k === 'tool_result').at(-1);
+    expect(result && result.k === 'tool_result' && result.output).toContain(
+      'code=command_policy_off',
+    );
+  });
+
+  it('restore: kademe `readonly`e çekilirse kayıtlı exec_readonly (guvenli) geçer, exec geçmez', async () => {
+    const safeState: AgentRunState = {
+      msgs: [{ role: 'user', content: 'ls at' }],
+      steps: 1,
+      finalText: '',
+      usage: null,
+      agentMode: 'build',
+      pending: [{ call: { id: 'c2', name: 'exec_readonly', args: { cmd: 'ls' } } }],
+    };
+    const runToolImpl = vi.fn(async () => 'ok');
+    const run = createAgentRun(
+      [],
+      baseDeps({
+        commandPolicy: 'readonly',
+        runToolImpl,
+        streamImpl: async ({ onChunk }) => {
+          onChunk({ text: 'bitti', done: false } as never);
+          onChunk({ text: '', done: true } as never);
+        },
+      }),
+      safeState,
+    );
+    const r = await run.resolve([{ id: 'c2', approved: true }]);
+    expect(r.kind).toBe('done');
+    // Güvenli inceleme `readonly`de serbesttir → araç çalıştırılır.
+    expect(runToolImpl).toHaveBeenCalledTimes(1);
   });
 
   it('`off` kademesinde onay kartı doğmaz (doğrudan reddedilir)', async () => {
