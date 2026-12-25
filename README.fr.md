@@ -79,6 +79,7 @@ Tapez `/` pour voir les suggestions de commandes, ou `/help` pour la liste compl
 | Changer de fournisseur / modèle | `/provider <nom>`, `/model` |
 | Ouvrir un dossier de projet / lister ses fichiers | `/root`, `/files` |
 | Changer de mode de code | `/mode`, `/build`, `/plan`, `/ask` |
+| Limiter les commandes shell | `/permissions [off\|readonly\|ask\|auto]` |
 | Enregistrer un point de restauration / revenir en arrière | `/snapshot`, `/snapshots`, `/restore <id>` |
 | Annuler / appliquer une modification en attente | `/undo`, `/apply` |
 | Statut Git, diff, commit… | `/git` |

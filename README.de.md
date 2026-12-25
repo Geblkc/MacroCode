@@ -79,6 +79,7 @@ Tippe `/`, um Befehlsvorschläge zu sehen, oder `/help` für die vollständige L
 | Anbieter / Modell wechseln | `/provider <Name>`, `/model` |
 | Projektordner öffnen / Dateien auflisten | `/root`, `/files` |
 | Coding-Modus wechseln | `/mode`, `/build`, `/plan`, `/ask` |
+| Shell-Befehle einschränken | `/permissions [off\|readonly\|ask\|auto]` |
 | Wiederherstellungspunkt speichern / zurückkehren | `/snapshot`, `/snapshots`, `/restore <id>` |
 | Ausstehende Änderung rückgängig machen / anwenden | `/undo`, `/apply` |
 | Git-Status, Diff, Commit … | `/git` |

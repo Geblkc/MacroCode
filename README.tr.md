@@ -75,6 +75,7 @@ Komut önerilerini görmek için `/` yaz, tüm listeyi görmek için `/help` yaz
 | Sağlayıcı / model değiştir | `/provider <ad>`, `/model` |
 | Proje klasörü aç / dosyaları listele | `/root`, `/files` |
 | Kodlama modunu değiştir | `/mode`, `/build`, `/plan`, `/ask` |
+| Kabuk komutlarını sınırla | `/permissions [off\|readonly\|ask\|auto]` |
 | Geri yükleme noktası kaydet / geri dön | `/snapshot`, `/snapshots`, `/restore <id>` |
 | Bekleyen değişikliği geri al / uygula | `/undo`, `/apply` |
 | Git durumu, diff, commit… | `/git` |

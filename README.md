@@ -78,6 +78,7 @@ Type `/` to see command suggestions, or `/help` for the full list.
 | Change provider / model | `/provider <name>`, `/model` |
 | Open a project folder / list its files | `/root`, `/files` |
 | Switch coding mode | `/mode`, `/build`, `/plan`, `/ask` |
+| Limit shell commands | `/permissions [off\|readonly\|ask\|auto]` |
 | Save a restore point / go back | `/snapshot`, `/snapshots`, `/restore <id>` |
 | Undo / apply a pending change | `/undo`, `/apply` |
 | Git status, diff, commit… | `/git` |
