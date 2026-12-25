@@ -601,7 +601,7 @@ export function readAgentModeForSession(sessionId: string): AgentMode {
  * restart ya da yeni oturum gerekmez. Store her zaman erişilebilir olduğu
  * için modül seviyesinde tanımlanır (worker/lead/restore aynı okuyucuyu kullanır).
  */
-function liveCommandPolicy(): CommandPolicy {
+export function liveCommandPolicy(): CommandPolicy {
   return normalizeCommandPolicy(useSettingsStore.getState().commandPolicy);
 }
 

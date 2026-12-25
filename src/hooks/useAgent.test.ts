@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  liveCommandPolicy,
   makeRunEventHandler,
   readAgentModeForSession,
   TOOL_LINE_FLUSH_MS,
   type AgentToolLine,
 } from './useAgent';
 import { useSessionStore } from '../store/session';
+import { useSettingsStore } from '../store/settings';
 import type { AgentActivityPatch } from '../store/agentActivity';
 import { buildAgentHistory, toProviderMessages } from '../lib/engine/agent';
 
@@ -215,6 +217,36 @@ describe('Faz 3 — canlı araç çıktısı birleştirme', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// ── Komut kademesi: canlı okuyucu (store taze hali) ─────────────────────────
+
+describe('komut kademesi — canlı okuyucu', () => {
+  afterEach(() => {
+    useSettingsStore.setState({ commandPolicy: 'ask' });
+  });
+
+  it('store o an hangi kademedeyse onu döndürür (önbellek yok)', () => {
+    useSettingsStore.setState({ commandPolicy: 'off' });
+    expect(liveCommandPolicy()).toBe('off');
+    // Aynı tur içinde kullanıcı gevşetirse sonraki okuma ANINDA yeni değeri verir.
+    useSettingsStore.setState({ commandPolicy: 'auto-allowlist' });
+    expect(liveCommandPolicy()).toBe('auto-allowlist');
+  });
+
+  it('bozuk/eksik kayıt güvenli varsayılana (`ask`) düşer', () => {
+    useSettingsStore.setState({ commandPolicy: 'bozuk' as never });
+    expect(liveCommandPolicy()).toBe('ask');
+    useSettingsStore.setState({ commandPolicy: undefined as never });
+    expect(liveCommandPolicy()).toBe('ask');
+  });
+
+  it('setCommandPolicy → okuyucu aynı değeri görür (tek kaynak)', () => {
+    useSettingsStore.getState().setCommandPolicy('readonly');
+    expect(liveCommandPolicy()).toBe('readonly');
+    useSettingsStore.getState().setCommandPolicy('ask');
+    expect(liveCommandPolicy()).toBe('ask');
   });
 });
 
