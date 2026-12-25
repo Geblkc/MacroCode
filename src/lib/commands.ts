@@ -9,6 +9,12 @@ import {
 } from './providers';
 import { sessionCost, formatCost } from './pricing';
 import { canChangeAgentMode, isValidAgentMode, normalizeAgentMode } from './engine/agentModes';
+import {
+  commandPolicyDescKey,
+  commandPolicyLabelKey,
+  parseCommandPolicyArg,
+} from './engine/commandPolicy';
+import type { CommandPolicy } from './engine/types';
 import { normalizeScope } from './workspaceScope';
 import {
   buildProfileFromAdd,
@@ -77,6 +83,13 @@ export interface CommandContext {
   setTeam?: (team: import('../types').TeamSpec | null) => void;
   /** C1 — model kimliğinden sağlayıcı çözer (bilinmiyorsa `null`). */
   providerForModel?: (modelId: string) => Provider | null;
+  /**
+   * Global komut kademesi (`/permissions`). Verilmezse kademe bilinmiyor
+   * sayılır: komut gösteremez ama yazabilir (setter varsa).
+   */
+  commandPolicy?: () => import('./engine/types').CommandPolicy;
+  /** Komut kademesini değiştirir (global ayar — tüm oturumlar). */
+  setCommandPolicy?: (policy: import('./engine/types').CommandPolicy) => void;
 }
 
 export interface CommandResult {
@@ -177,6 +190,12 @@ export const COMMAND_SPECS: CommandSpec[] = [
   // olarak görünür, seçilince aynı metin gönderilir (App.tsx dalları).
   { name: 'skill refresh', group: 'agent', descKey: 'commands.desc.skillRefresh' },
   { name: 'approval', group: 'agent', args: '[m]', descKey: 'commands.desc.approval' },
+  {
+    name: 'permissions',
+    group: 'agent',
+    args: '[off|readonly|ask|auto]',
+    descKey: 'commands.desc.permissions',
+  },
   { name: 'mode', group: 'agent', args: '[m]', descKey: 'commands.desc.mode' },
   { name: 'effort', group: 'agent', descKey: 'commands.desc.effort' },
   { name: 'build', group: 'agent', descKey: 'commands.desc.build' },
@@ -226,6 +245,9 @@ function helpLines(): CommandLine[] {
       lines.push({ type: 'sys', content: t(helpKey, c.descParams) });
       if (c.name === 'approval') {
         lines.push({ type: 'sys', content: t('commands.help.approvalModes') });
+      }
+      if (c.name === 'permissions') {
+        lines.push({ type: 'sys', content: t('commands.help.permissionsLevels') });
       }
       if (c.name === 'compact') {
         lines.push({ type: 'sys', content: t('commands.help.compactForce') });
@@ -537,6 +559,11 @@ export function agentModeLabel(mode: AgentMode): string {
   return t(mode === 'build' ? 'mode.build' : mode === 'plan' ? 'mode.plan' : 'mode.ask');
 }
 
+/** Komut kademesinin kullanıcıya gösterilen adı (UI rozetiyle aynı anahtar). */
+export function commandPolicyLabel(policy: CommandPolicy): string {
+  return t(commandPolicyLabelKey(policy));
+}
+
 export function handleSlashCommand(raw: string, ctx: CommandContext): CommandResult {
   if (!raw.startsWith('/')) return { handled: false, lines: [] };
   const space = raw.indexOf(' ');
@@ -738,6 +765,61 @@ export function handleSlashCommand(raw: string, ctx: CommandContext): CommandRes
           { type: 'sys', content: t('commands.modeSet', { mode: agentModeLabel(parsed.mode) }) },
         ],
       };
+    }
+
+    // Komut çalıştırma kademesi (global ayar). `commandPolicy.ts` saf
+    // yorumlayıcıyı taşır; store erişimi `CommandContext`'ten gelir.
+    case '/permissions': {
+      const parsed = parseCommandPolicyArg(arg);
+      if (parsed.kind === 'invalid') {
+        return {
+          handled: true,
+          lines: [{ type: 'err', content: t('commands.permissionsInvalid') }],
+        };
+      }
+      if (parsed.kind === 'show') {
+        const current = ctx.commandPolicy?.();
+        if (!current) {
+          return {
+            handled: true,
+            lines: [{ type: 'err', content: t('commands.permissionsUnavailable') }],
+          };
+        }
+        return {
+          handled: true,
+          lines: [
+            {
+              type: 'sys',
+              content: t('commands.permissionsCurrent', {
+                level: commandPolicyLabel(current),
+              }),
+            },
+            { type: 'sys', content: t(commandPolicyDescKey(current)) },
+          ],
+        };
+      }
+      if (!ctx.setCommandPolicy) {
+        // Sessizce yutmak yerine "burada değiştirilemez" de.
+        return {
+          handled: true,
+          lines: [{ type: 'err', content: t('commands.permissionsUnavailable') }],
+        };
+      }
+      ctx.setCommandPolicy(parsed.policy);
+      const lines: CommandLine[] = [
+        {
+          type: 'sys',
+          content: t('commands.permissionsSet', { level: commandPolicyLabel(parsed.policy) }),
+        },
+      ];
+      // Genişletme güvenlik açısından önemlidir: kullanıcı ne kabul ettiğini görsün.
+      if (parsed.policy === 'auto-allowlist') {
+        lines.push({ type: 'warn', content: t('commands.permissionsAutoWarn') });
+      }
+      if (parsed.policy === 'off') {
+        lines.push({ type: 'sys', content: t(commandPolicyDescKey(parsed.policy)) });
+      }
+      return { handled: true, lines };
     }
 
     // C1 — takım yönetimi. Komut katmanı saf kalır: takım okuma/yazma

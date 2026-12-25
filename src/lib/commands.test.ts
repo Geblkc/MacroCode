@@ -16,6 +16,8 @@ import {
 import { t } from './i18n/core';
 import type { TranslationKey } from './i18n/locales/tr';
 import type { Session } from '../types';
+import { parseCommandPolicyArg } from './engine/commandPolicy';
+import type { CommandPolicy } from './engine/types';
 
 function sampleSession(over: Partial<Session> = {}): Session {
   return {
@@ -456,8 +458,8 @@ describe('Slash önerileri (COMMAND_SPECS tek kaynağı)', () => {
 
   it('/help tablodan üretilir; satır sayısı ve zorunlu alanlar korunur', () => {
     const r = handleSlashCommand('/help', fakeCtx(sampleSession()));
-    // başlık + grup başlıkları + approvalModes + git alt komut + compact force satırı
-    expect(r.lines.length).toBe(COMMAND_SPECS.length + COMMAND_GROUPS.length + 4);
+    // başlık + grup başlıkları + approvalModes + permissionsLevels + git alt komut + compact force
+    expect(r.lines.length).toBe(COMMAND_SPECS.length + COMMAND_GROUPS.length + 5);
     expect(r.lines.some((l) => l.content.includes('manual='))).toBe(true);
     expect(r.lines.some((l) => l.content.includes('anthropic/openai'))).toBe(true);
   });
@@ -535,6 +537,80 @@ describe('Bölüm 7 — /mode komutları', () => {
       expect(label.length).toBeGreaterThan(0);
       expect(label).not.toBe(`mode.${mode}`);
     }
+  });
+});
+
+describe('Komut kademesi — /permissions komutu', () => {
+  function permCtx(current: CommandPolicy = 'ask') {
+    let policy = current;
+    const setCommandPolicy = vi.fn((next: CommandPolicy) => {
+      policy = next;
+    });
+    const ctx: CommandContext = {
+      ...fakeCtx(sampleSession()),
+      commandPolicy: () => policy,
+      setCommandPolicy,
+    };
+    return { ctx, setCommandPolicy };
+  }
+
+  it('parseCommandPolicyArg: kısa adlar ve eşanlamlılar', () => {
+    expect(parseCommandPolicyArg('')).toEqual({ kind: 'show' });
+    expect(parseCommandPolicyArg('  ')).toEqual({ kind: 'show' });
+    expect(parseCommandPolicyArg('off')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('OFF')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('none')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('readonly')).toEqual({ kind: 'set', policy: 'readonly' });
+    expect(parseCommandPolicyArg('read-only')).toEqual({ kind: 'set', policy: 'readonly' });
+    expect(parseCommandPolicyArg('ask')).toEqual({ kind: 'set', policy: 'ask' });
+    expect(parseCommandPolicyArg('default')).toEqual({ kind: 'set', policy: 'ask' });
+    expect(parseCommandPolicyArg('auto')).toEqual({ kind: 'set', policy: 'auto-allowlist' });
+    expect(parseCommandPolicyArg('auto-allowlist')).toEqual({
+      kind: 'set',
+      policy: 'auto-allowlist',
+    });
+    expect(parseCommandPolicyArg('uydurma')).toEqual({ kind: 'invalid' });
+  });
+
+  it('/permissions argümansız mevcut kademeyi gösterir, değiştirmez', () => {
+    const { ctx, setCommandPolicy } = permCtx('readonly');
+    const r = handleSlashCommand('/permissions', ctx);
+    expect(r.handled).toBe(true);
+    expect(r.lines[0].type).toBe('sys');
+    expect(r.lines[0].content).toContain('salt-okunur');
+    expect(setCommandPolicy).not.toHaveBeenCalled();
+  });
+
+  it('/permissions <kademe> setter çağırır', () => {
+    const { ctx, setCommandPolicy } = permCtx('ask');
+    const r = handleSlashCommand('/permissions off', ctx);
+    expect(setCommandPolicy).toHaveBeenCalledWith('off');
+    expect(r.lines[0].content).toContain('komut kademesi');
+  });
+
+  it('/permissions auto genişletme uyarısı verir', () => {
+    const { ctx } = permCtx('ask');
+    const r = handleSlashCommand('/permissions auto', ctx);
+    expect(r.lines.some((l) => l.type === 'warn')).toBe(true);
+  });
+
+  it('/permissions <geçersiz> hata verir ve kademeyi değiştirmez', () => {
+    const { ctx, setCommandPolicy } = permCtx('ask');
+    const r = handleSlashCommand('/permissions turbo', ctx);
+    expect(r.lines[0].type).toBe('err');
+    expect(setCommandPolicy).not.toHaveBeenCalled();
+  });
+
+  it('bağlam setter vermiyorsa sessizce yutmaz, hata döner', () => {
+    const ctx: CommandContext = { ...fakeCtx(sampleSession()) };
+    const r = handleSlashCommand('/permissions off', ctx);
+    expect(r.lines[0].type).toBe('err');
+  });
+
+  it('bağlam kademe okuması vermiyorsa argümansız çağrı hata döner', () => {
+    const ctx: CommandContext = { ...fakeCtx(sampleSession()), setCommandPolicy: vi.fn() };
+    const r = handleSlashCommand('/permissions', ctx);
+    expect(r.lines[0].type).toBe('err');
   });
 });
 
