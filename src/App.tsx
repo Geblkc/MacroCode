@@ -72,6 +72,11 @@ import {
   parseSessionBackup,
   type CommandContext,
 } from './lib/commands';
+import {
+  commandPolicyLabelKey,
+  isCommandPolicyLoosening,
+  parseCommandPolicyArg,
+} from './lib/engine/commandPolicy';
 import { runGitCommand } from './lib/git/commands';
 import { describeInterrupted, findInterruptedDelegations } from './lib/teamRecovery';
 import { findOrphanTeamWorktrees } from './lib/engine/teamWorktree';
@@ -1499,6 +1504,29 @@ export default function App() {
         if (images.length > 0) {
           pushExtra(sessionId, { type: 'warn', content: t('commands.imagesIgnored') });
         }
+        // `/permissions` — gevşetme (yetki genişletme) onay ister: composer'daki
+        // `CommandPolicySelector` ile aynı kapı (`isCommandPolicyLoosening`).
+        if (low === '/permissions' || low.startsWith('/permissions ')) {
+          const parsed = parseCommandPolicyArg(trimmed.slice('/permissions'.length));
+          const current = useSettingsStore.getState().commandPolicy;
+          if (
+            parsed.kind === 'set' &&
+            isCommandPolicyLoosening(current, parsed.policy) &&
+            !(await askConfirm({
+              title: t('commandPolicy.loosen.title'),
+              message: t('commandPolicy.loosen.message', {
+                from: t(commandPolicyLabelKey(current)),
+                to: t(commandPolicyLabelKey(parsed.policy)),
+              }),
+              confirmLabel: t('commandPolicy.loosen.confirm'),
+              cancelLabel: t('common.cancel'),
+              initialFocus: 'cancel',
+            }))
+          ) {
+            pushExtra(sessionId, { type: 'sys', content: t('commands.permissionsCancelled') });
+            return;
+          }
+        }
         // Git komutları: generic handleSlashCommand'dan önce (async + onay).
         if (trimmed === '/git' || trimmed.startsWith('/git ')) {
           const handled = await runGitCommand(trimmed, {
@@ -1565,6 +1593,13 @@ export default function App() {
             'build',
           setAgentMode: (m: AgentMode) => useSessionStore.getState().setAgentMode(sessionId, m),
           pendingApprovals: () => pendingBySession[sessionId]?.length ?? 0,
+          // `/permissions` — global komut kademesi (tüm oturumlar için tek ayar).
+          commandPolicy: () => useSettingsStore.getState().commandPolicy,
+          setCommandPolicy: (p) => {
+            useSettingsStore.getState().setCommandPolicy(p);
+            // Kullanıcı ne kabul ettiğini görsün: aynı kademe composer
+            // rozetinde de anında yansır (store aboneliği).
+          },
           customModels: () => useSettingsStore.getState().customModels,
           prices: () => useSettingsStore.getState().prices,
           providerHasKey: (p: Provider) => hasProviderKey(p, useSettingsStore.getState().apiKeys),
