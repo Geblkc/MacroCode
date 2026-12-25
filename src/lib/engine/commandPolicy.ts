@@ -236,6 +236,35 @@ export function commandPolicyLockReason(policy: CommandPolicy, callName: unknown
   return t('policy.commandPolicyReadonly');
 }
 
+/**
+ * `/permissions` argümanının yorumu — saf fonksiyon (App/store bağımlılığı yok).
+ *
+ * - argümansız → `{ kind: 'show' }` (mevcut kademeyi yaz)
+ * - `off|readonly|ask|auto|auto-allowlist` → `{ kind: 'set', policy }`
+ * - bilinmeyen → `{ kind: 'invalid' }`
+ *
+ * `normalizeCommandPolicy` bilinmeyen değeri güvenli varsayılana (`ask`)
+ * çevirdiği için burada **açık** eşleme kullanılır: kullanıcı yazım hatası
+ * yaptığında sessizce kademe değişmez, hata görür.
+ */
+export function parseCommandPolicyArg(
+  arg: string,
+): { kind: 'show' } | { kind: 'set'; policy: CommandPolicy } | { kind: 'invalid' } {
+  const value = arg.trim().toLowerCase();
+  if (!value) return { kind: 'show' };
+  if (value === 'auto' || value === 'auto-allowlist') {
+    return { kind: 'set', policy: 'auto-allowlist' };
+  }
+  if (value === 'read-only' || value === 'readonly') {
+    return { kind: 'set', policy: 'readonly' };
+  }
+  if (value === 'off' || value === 'none' || value === 'disabled') {
+    return { kind: 'set', policy: 'off' };
+  }
+  if (value === 'ask' || value === 'default') return { kind: 'set', policy: 'ask' };
+  return { kind: 'invalid' };
+}
+
 /** Kademe etiketi için i18n anahtarı (UI/komut aynı anahtarı kullanır). */
 export function commandPolicyLabelKey(
   policy: CommandPolicy,

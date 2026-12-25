@@ -13,8 +13,11 @@ import {
   isCommandTool,
   isValidCommandPolicy,
   normalizeCommandPolicy,
+  parseCommandPolicyArg,
 } from './commandPolicy';
 import { decideTool } from './policy';
+import { makeT, setLocale } from '../i18n/core';
+import { LOCALES } from '../i18n/types';
 
 describe('normalizeCommandPolicy — kalıcı kayıt doğrulaması', () => {
   it('geçerli kademeler aynen döner', () => {
@@ -219,6 +222,72 @@ describe('commandPolicyRank / isCommandPolicyLoosening — UI gevşetme onayı',
 
   it('aynı kademeye geçiş gevşetme değil', () => {
     for (const p of COMMAND_POLICIES) expect(isCommandPolicyLoosening(p, p)).toBe(false);
+  });
+});
+
+describe('parseCommandPolicyArg — /permissions argümanı', () => {
+  it('boş argüman mevcut kademeyi gösterir', () => {
+    expect(parseCommandPolicyArg('')).toEqual({ kind: 'show' });
+    expect(parseCommandPolicyArg('   ')).toEqual({ kind: 'show' });
+  });
+
+  it('dört kademenin kısa adı ve uzun adı geçerli', () => {
+    expect(parseCommandPolicyArg('off')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('readonly')).toEqual({ kind: 'set', policy: 'readonly' });
+    expect(parseCommandPolicyArg('ask')).toEqual({ kind: 'set', policy: 'ask' });
+    expect(parseCommandPolicyArg('auto')).toEqual({ kind: 'set', policy: 'auto-allowlist' });
+    expect(parseCommandPolicyArg('auto-allowlist')).toEqual({
+      kind: 'set',
+      policy: 'auto-allowlist',
+    });
+  });
+
+  it('eşanlamlılar ve büyük harf/boşluk toleransı', () => {
+    expect(parseCommandPolicyArg('  OFF  ')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('none')).toEqual({ kind: 'set', policy: 'off' });
+    expect(parseCommandPolicyArg('read-only')).toEqual({ kind: 'set', policy: 'readonly' });
+    expect(parseCommandPolicyArg('default')).toEqual({ kind: 'set', policy: 'ask' });
+    expect(parseCommandPolicyArg('AUTO')).toEqual({ kind: 'set', policy: 'auto-allowlist' });
+  });
+
+  it('bilinmeyen giriş invalid döner (normalize EDİLMEZ → kademe sessizce değişmez)', () => {
+    expect(parseCommandPolicyArg('turbo')).toEqual({ kind: 'invalid' });
+    expect(parseCommandPolicyArg('manual')).toEqual({ kind: 'invalid' });
+    expect(parseCommandPolicyArg('1')).toEqual({ kind: 'invalid' });
+  });
+
+  it('her geçerli kademe gidiş-dönüş sessizce normalize edilebilir', () => {
+    for (const p of COMMAND_POLICIES) {
+      const parsed = parseCommandPolicyArg(p);
+      expect(parsed).toEqual({ kind: 'set', policy: p });
+      if (parsed.kind === 'set') expect(normalizeCommandPolicy(parsed.policy)).toBe(p);
+    }
+  });
+});
+
+describe('kademe etiketleri 5 dilde çevrilir', () => {
+  it('label ve desc anahtarları hiçbir dilde ham anahtar olarak dönmez', () => {
+    for (const locale of LOCALES) {
+      const tr = makeT(locale);
+      for (const p of COMMAND_POLICIES) {
+        for (const key of [commandPolicyLabelKey(p), commandPolicyDescKey(p)]) {
+          const text = tr(key);
+          expect(text, `${locale}:${key}`).not.toBe(key);
+          expect(text.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('kilit gerekçesi `off` durumunda dilden bağımsız boş değildir', () => {
+    for (const locale of LOCALES) {
+      setLocale(locale);
+      try {
+        expect(commandPolicyLockReason('off', 'exec')?.trim().length ?? 0).toBeGreaterThan(0);
+      } finally {
+        setLocale('tr');
+      }
+    }
   });
 });
 
