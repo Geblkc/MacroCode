@@ -1251,6 +1251,10 @@ fn resolve_jailed_cwd(root: &str, cwd: &str) -> Result<(PathBuf, PathBuf), Strin
 
 /// P0.2 — güvenlik kapılarının tek ortak yolu (hem `exec_cmd` hem
 /// `exec_cmd_stream` spawn'dan ÖNCE buradan geçer).
+// Kapı bayrakları (allow_unlisted / read_only / commands_enabled) tek tek
+// parametredir — çağıranlar `exec_cmd` ve `exec_cmd_stream`'in kendi imzalarıyla
+// aynı düzende geçer. Aile zaten `#[allow(clippy::too_many_arguments)]` taşır.
+#[allow(clippy::too_many_arguments)]
 fn prepare_exec(
     cmd: &str,
     args: &[String],
