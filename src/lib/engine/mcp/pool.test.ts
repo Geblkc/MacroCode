@@ -276,3 +276,262 @@ describe('Faz A — MCP tool şeması token bütçesi', () => {
     await closeMcpPool();
   });
 });
+
+describe('Faz 3 — MCP havuzu kök başına', () => {
+  it('iki kök ayrı bağlantı açar; A kökünün araçları B kökünde görünmez', async () => {
+    const spawned: string[] = [];
+    const make = (): McpTransport => {
+      spawned.push('x');
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make,
+    });
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/b',
+      transportFactory: make,
+    });
+
+    const toolsA = await mcpToolsForAgent('/p/a');
+    expect(toolsA.length).toBe(1);
+    expect(spawned.length).toBe(1);
+
+    // B kökü kendi bağlantısını açar (anahtar kök içeriyor).
+    const toolsB = await mcpToolsForAgent('/p/b');
+    expect(toolsB.length).toBe(1);
+    expect(spawned.length).toBe(2);
+
+    // Tekrar A kökü → cache'li, yeni bağlantı yok.
+    await mcpToolsForAgent('/p/a');
+    expect(spawned.length).toBe(2);
+
+    // Bütçe anlık görüntüsü kök başına ayrı: A'nın 1 aracı B'ye sayılmaz.
+    expect(mcpBudgetSnapshot('/p/a').toolCount).toBe(1);
+    expect(mcpBudgetSnapshot('/p/b').toolCount).toBe(1);
+    await closeMcpPool();
+  });
+
+  it('bir kökün bağlantısını kapatmak diğerini etkilemez', async () => {
+    const closed: string[] = [];
+    const make = (tag: string) => (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed.push(tag);
+        },
+      };
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make('a'),
+    });
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/b',
+      transportFactory: make('b'),
+    });
+    await mcpToolsForAgent('/p/a');
+    await mcpToolsForAgent('/p/b');
+
+    // Yalnız B kökünün sunucusu devre dışı: A'nın bağlantısı açık kalmalı.
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's', enabled: false })],
+      secrets: {},
+      root: '/p/b',
+      transportFactory: make('b'),
+    });
+    await mcpToolsForAgent('/p/b');
+    expect(closed).toEqual(['b']);
+    expect(peekMcpToolTokens('/p/a')).toBeGreaterThan(0);
+    expect(peekMcpToolTokens('/p/b')).toBe(0);
+    await closeMcpPool();
+  });
+
+  it('pruneMcpPool sunucuyu tüm köklerden düşürür (ayarlardan kalktı)', async () => {
+    let closed = 0;
+    const make = (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed += 1;
+        },
+      };
+    };
+    for (const root of ['/p/a', '/p/b']) {
+      configureMcp({
+        servers: [server({ id: 'mcp_s', name: 's' })],
+        secrets: {},
+        root,
+        transportFactory: make,
+      });
+      await mcpToolsForAgent(root);
+    }
+    expect(closed).toBe(0);
+    await pruneMcpPool([]);
+    expect(closed).toBe(2);
+    await closeMcpPool();
+  });
+
+  it('runMcpTool köküyle çağrılır: yanlış kökte sunucu yok/kapalı', async () => {
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: () => scriptedTransport([{ name: 'oku' }]),
+    });
+    // B kökü yapılandırılmadı → sunucu yok.
+    await expect(runMcpTool({ id: 'c', name: 'mcp:mcp_s:oku', args: {} }, '/p/b')).rejects.toThrow(
+      /yok\/kapalı/,
+    );
+    // A kökünde çağrı listeyi kullanır (aracı çalıştırma scripted transport'ta
+    // hata verir; en azından "yok/kapalı" demediğini doğruluyoruz).
+    await expect(
+      runMcpTool({ id: 'c', name: 'mcp:mcp_s:oku', args: {} }, '/p/a'),
+    ).rejects.not.toThrow(/yok\/kapalı/);
+    await closeMcpPool();
+  });
+
+  it('kök verilmezse son yapılandırılan köke düşer (eski imza korunur)', async () => {
+    let spawned = 0;
+    const make = (): McpTransport => {
+      spawned += 1;
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      transportFactory: make,
+      root: '/p/a',
+    });
+    await mcpToolsForAgent();
+    expect(spawned).toBe(1);
+    // Parametresiz anlık görüntü son köke bakar.
+    expect(mcpBudgetSnapshot().toolCount).toBe(1);
+    await closeMcpPool();
+  });
+
+  it('kök eşleşmesi sonek değil tam kök: /x/p/a ile /p/a karışmaz', async () => {
+    let closed = 0;
+    const make = (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed += 1;
+        },
+      };
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/x/p/a',
+      transportFactory: make,
+    });
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('/x/p/a');
+    await mcpToolsForAgent('/p/a');
+    expect(closed).toBe(0);
+    // `/p/a` kökünde sunucu devre dışı → yalnız onun bağlantısı kapanır;
+    // `/x/p/a` (sonek olarak `/p/a` ile bitiyor!) etkilenmemeli.
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's', enabled: false })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('/p/a');
+    expect(closed).toBe(1);
+    expect(peekMcpToolTokens('/x/p/a')).toBeGreaterThan(0);
+    expect(peekMcpToolTokens('/p/a')).toBe(0);
+    await closeMcpPool();
+  });
+
+  it('klasörsüz (root="") kova ayrı anahtardır ve bulunabilir', async () => {
+    let spawned = 0;
+    const make = (): McpTransport => {
+      spawned += 1;
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '',
+      transportFactory: make,
+    });
+    // `''` → UNSCOPED anahtarı; parametresiz ve açık `''` çağrısı aynı bağlamı bulur.
+    expect((await mcpToolsForAgent('')).length).toBe(1);
+    expect((await mcpToolsForAgent()).length).toBe(1);
+    expect(spawned).toBe(1);
+    // Farklı kök bu kovayı etkilemez.
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('/p/a');
+    expect(spawned).toBe(2);
+    expect(peekMcpToolTokens('')).toBeGreaterThan(0);
+    expect(peekMcpToolTokens('/p/a')).toBeGreaterThan(0);
+    await closeMcpPool();
+  });
+
+  it('Windows sürücü yolu harf büyüklüğünde aynı kovaya düşer', async () => {
+    let spawned = 0;
+    const make = (): McpTransport => {
+      spawned += 1;
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: 'C:/Proje/Alfa',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('c:/proje/alfa');
+    expect(spawned).toBe(1);
+    await mcpToolsForAgent('C:\\Proje\\Alfa');
+    expect(spawned).toBe(1);
+    await closeMcpPool();
+  });
+
+  it('aynı kök için değişen secret seti yeni bağlantı açar', async () => {
+    let spawned = 0;
+    const make = (): McpTransport => {
+      spawned += 1;
+      return scriptedTransport([{ name: 'oku' }]);
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: { mcp_s: { TOKEN: 'a' } },
+      root: '/p/a',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('/p/a');
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      // Farklı anahtar seti: fingerprint anahtar listesine bakar (değere değil).
+      secrets: { mcp_s: { TOKEN: 'a', EK: 'b' } },
+      root: '/p/a',
+      transportFactory: make,
+    });
+    await mcpToolsForAgent('/p/a');
+    expect(spawned).toBe(2);
+    await closeMcpPool();
+  });
+});

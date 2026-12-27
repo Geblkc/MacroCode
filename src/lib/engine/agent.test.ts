@@ -2,10 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 // L5 — audit asimetrisi: mod yasağının da `appendAudit('denied')` ürettiğini
 // doğrulamak için DB katmanı mock'lanır (gerçek SQLite Tauri'de çalışır).
-const { auditMock } = vi.hoisted(() => ({ auditMock: vi.fn(async (..._args: unknown[]) => true) }));
+const { auditMock, runMcpToolMock } = vi.hoisted(() => ({
+  auditMock: vi.fn(async (..._args: unknown[]) => true),
+  runMcpToolMock: vi.fn(async (..._args: unknown[]) => 'mcp-sonucu'),
+}));
 vi.mock('../db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../db')>();
   return { ...actual, appendAudit: (...args: unknown[]) => auditMock(...args) };
+});
+// Faz 3: MCP çağrısının hangi kökle yapıldığını doğrulamak için yakalanır.
+vi.mock('./mcp/pool', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./mcp/pool')>();
+  return { ...actual, runMcpTool: (...args: unknown[]) => runMcpToolMock(...args) };
 });
 
 import {
@@ -699,6 +707,79 @@ describe('Faz F — agent loop', () => {
     const res = events.find((e) => e.k === 'tool_result' && e.id === 'm1');
     expect(res?.k === 'tool_result' && res.ok).toBe(false);
     expect(res?.k === 'tool_result' && res.output).toContain('kullanamaz');
+  });
+
+  it('Faz 3: MCP çağrısı mcpRoot ile yapılır (worktree koşusu ana kökün havuzunu kullanır)', async () => {
+    runMcpToolMock.mockClear();
+    const events: AgentEvent[] = [];
+    let n = 0;
+    const run = createAgentRun([{ role: 'user', content: 'başla' }], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      // Worker worktree'si: dosya araçları burada çalışır.
+      workspaceRoot: '/p/ana/.worktrees/x',
+      // MCP havuzu ise kullanıcının yapılandırdığı ana kökten okunur.
+      mcpRoot: '/p/ana',
+      agentMode: 'build',
+      onEvent: (e) => events.push(e),
+      streamImpl: async ({ onChunk }) => {
+        n++;
+        if (n === 1) {
+          onChunk({
+            text: '',
+            done: false,
+            toolCalls: [{ id: 'm9', name: 'mcp:filesystem:read', args: {} }],
+          });
+          onChunk({ text: '', done: true });
+        } else {
+          onChunk({ text: 'bitti', done: false });
+          onChunk({ text: '', done: true });
+        }
+      },
+    });
+
+    const first = await run.step();
+    // MCP araçları her zaman onay kartına düşer (policy.ts).
+    expect(first.kind).toBe('needs-approval');
+    await run.resolve([{ id: 'm9', approved: true }]);
+    await run.step();
+    expect(runMcpToolMock).toHaveBeenCalledTimes(1);
+    // İkinci argüman havuz köküdür: worktree değil ana kök.
+    expect(runMcpToolMock.mock.calls[0][1]).toBe('/p/ana');
+  });
+
+  it('Faz 3: mcpRoot verilmezse MCP çağrısı workspaceRoot ile yapılır', async () => {
+    runMcpToolMock.mockClear();
+    let n = 0;
+    const run = createAgentRun([{ role: 'user', content: 'başla' }], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      workspaceRoot: '/p/yalniz',
+      agentMode: 'build',
+      onEvent: () => {},
+      streamImpl: async ({ onChunk }) => {
+        n++;
+        if (n === 1) {
+          onChunk({
+            text: '',
+            done: false,
+            toolCalls: [{ id: 'm10', name: 'mcp:filesystem:read', args: {} }],
+          });
+          onChunk({ text: '', done: true });
+        } else {
+          onChunk({ text: 'bitti', done: false });
+          onChunk({ text: '', done: true });
+        }
+      },
+    });
+
+    const first = await run.step();
+    expect(first.kind).toBe('needs-approval');
+    await run.resolve([{ id: 'm10', approved: true }]);
+    await run.step();
+    expect(runMcpToolMock.mock.calls[0][1]).toBe('/p/yalniz');
   });
 
   it('L5: mod yasağı audit kaydına denied olarak düşer', async () => {

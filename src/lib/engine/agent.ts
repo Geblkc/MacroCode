@@ -101,6 +101,12 @@ export interface AgentDeps {
   model: string;
   systemPrompt?: string;
   workspaceRoot: string;
+  /**
+   * Faz 3 (çok-köklü çalışma) — MCP havuzunda bu koşunun bağlamını seçen kök.
+   * Verilmezse `workspaceRoot` kullanılır. Worker'lar worktree'de yazsa bile
+   * MCP bağlamı ana kökten (kullanıcının yapılandırdığı workspace) okunur.
+   */
+  mcpRoot?: string;
   approvalMode?: ApprovalMode;
   /** Adım üst sınırı. `0` (varsayılan) = sınırsız; pozitif değer = güvenlik sönümü. */
   maxSteps?: number;
@@ -355,6 +361,8 @@ async function defaultRunTool(
     todoSeed?: TodoState;
     /** Komut kademesi: `toolExec` uygulama kapısında yeniden denetlenir. */
     commandPolicy?: CommandPolicy;
+    /** Faz 3: MCP havuzunda koşunun bağlamını seçen kök (varsayılan `root`). */
+    mcpRoot?: string;
   },
 ): Promise<string> {
   if (
@@ -404,7 +412,9 @@ async function defaultRunTool(
     return `/// plan:\n${steps.map((s, i) => `${i + 1}. ${s.trim()}  [todo: ${ids[i]}]`).join('\n')}`;
   }
   if (typeof call.name === 'string' && call.name.startsWith('mcp:')) {
-    return runMcpTool(call);
+    // Faz 3: MCP havuzu kök başına anahtarlanır — yanlış kökün sunucu
+    // bağlamına (cwd/env) düşmemek için çağrı kendi köküyle yapılır.
+    return runMcpTool(call, opts?.mcpRoot ?? root);
   }
   if (call.name === 'exec' || call.name === 'exec_readonly') {
     return toolExec(root, call, mode, {
@@ -586,6 +596,7 @@ async function executeTool(
       extraAllow: deps.extraAllow,
       maxTimeoutMs: deps.execTimeoutMs,
       commandPolicy: resolveCommandPolicy(deps),
+      mcpRoot: deps.mcpRoot ?? deps.workspaceRoot,
       ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
       onStream: (stream, data) => deps.onEvent({ k: 'tool_stream', id: call.id, stream, data }),
     });
@@ -1206,6 +1217,7 @@ export function createAgentRun(
                 ? deps.runToolImpl(call)
                 : defaultRunTool(deps.workspaceRoot, mode, call, msgs, {
                     extraAllow: deps.extraAllow,
+                    mcpRoot: deps.mcpRoot ?? deps.workspaceRoot,
                     ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
                   }));
               const after = listPending();
@@ -1419,6 +1431,7 @@ export function createAgentRun(
                   : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
                       approved: true,
                       extraAllow: deps.extraAllow,
+                      mcpRoot: deps.mcpRoot ?? deps.workspaceRoot,
                       ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
                     }));
                 const created = listPending().find((p) => !before.has(p.id));
@@ -1447,6 +1460,7 @@ export function createAgentRun(
                         extraAllow: deps.extraAllow,
                         maxTimeoutMs: deps.execTimeoutMs,
                         commandPolicy: resolveCommandPolicy(deps),
+                        mcpRoot: deps.mcpRoot ?? deps.workspaceRoot,
                         ...(deps.todoSeed ? { todoSeed: deps.todoSeed } : {}),
                         onStream: (stream, data) =>
                           deps.onEvent({ k: 'tool_stream', id: entry.call.id, stream, data }),
