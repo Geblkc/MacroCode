@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { AgentMode, Message, Provider, Session, SessionCompaction, TeamSpec } from '../types';
 import type { UsageLike } from '../lib/engine/types';
 import { normalizeTeamSpec } from '../lib/engine/team';
+import { normalizeTeamTasks, type TeamTask } from '../lib/engine/teamTasks';
 import { secureRandomId } from '../lib/randomId';
 import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
@@ -82,6 +83,14 @@ export function normalizePersistedSessions(sessions: readonly Session[]): Sessio
         next = { ...next, workspace: scope };
       } else {
         const { workspace: _drop, ...rest } = next as { workspace?: string };
+        next = rest as Session;
+      }
+    }
+    if ('teamTasks' in next) {
+      const tasks = normalizeTeamTasks(next.teamTasks);
+      if (tasks.length > 0) next = { ...next, teamTasks: tasks };
+      else {
+        const { teamTasks: _drop, ...rest } = next;
         next = rest as Session;
       }
     }
@@ -220,6 +229,8 @@ interface SessionStore {
    * Profiller `lib/engine/team.normalizeTeamSpec` ile süzülür.
    */
   setSessionTeam: (sessionId: string, team: TeamSpec | null) => void;
+  /** P1: oturumun paylaşılan takım görev panosunu yaz (`[]` = panoyu temizle). */
+  setTeamTasks: (sessionId: string, tasks: TeamTask[]) => void;
   setMessageUsage: (sessionId: string, messageId: string, usage: UsageLike) => void;
   /** Son isteğin bağlam boyutu (agent'ta `tokens` kümülatif olduğundan ayrı). */
   setMessageLastRequest: (
@@ -679,6 +690,20 @@ export const useSessionStore = create<SessionStore>()(
               return { ...rest, updatedAt: Date.now() };
             }
             return { ...sess, team: clean, updatedAt: Date.now() };
+          }),
+        }));
+      },
+
+      setTeamTasks: (sessionId, tasks) => {
+        const clean = normalizeTeamTasks(tasks);
+        set((s) => ({
+          sessions: s.sessions.map((sess) => {
+            if (sess.id !== sessionId) return sess;
+            if (clean.length === 0) {
+              const { teamTasks: _drop, ...rest } = sess;
+              return { ...rest, updatedAt: Date.now() };
+            }
+            return { ...sess, teamTasks: clean, updatedAt: Date.now() };
           }),
         }));
       },

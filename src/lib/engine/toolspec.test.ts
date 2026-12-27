@@ -115,13 +115,17 @@ describe('Faz A — kanonik tools', () => {
 });
 
 describe('A3 — teamToolsFor / merge_worker şeması', () => {
-  it('shared modda yalnız delegate sunulur', () => {
-    expect(teamToolsFor('shared').map((t) => t.name)).toEqual(['delegate']);
-    expect(teamToolsFor(undefined).map((t) => t.name)).toEqual(['delegate']);
+  it('shared modda delegate + team_task sunulur', () => {
+    expect(teamToolsFor('shared').map((t) => t.name)).toEqual(['delegate', 'team_task']);
+    expect(teamToolsFor(undefined).map((t) => t.name)).toEqual(['delegate', 'team_task']);
   });
 
   it('worktree modunda merge_worker eklenir, branch zorunlu', () => {
-    expect(teamToolsFor('worktree').map((t) => t.name)).toEqual(['delegate', 'merge_worker']);
+    expect(teamToolsFor('worktree').map((t) => t.name)).toEqual([
+      'delegate',
+      'team_task',
+      'merge_worker',
+    ]);
     expect(MERGE_WORKER_TOOL.parameters.required).toEqual(['branch']);
     expect(MERGE_WORKER_TOOL.parameters.properties).toHaveProperty('branch');
     expect(MERGE_WORKER_TOOL.parameters.additionalProperties).toBe(false);

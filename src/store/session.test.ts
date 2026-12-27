@@ -655,6 +655,51 @@ describe('Faz 1 — takım tanımı ve ajan etiketleri', () => {
     expect(cleared.team).toBeUndefined();
   });
 
+  it('setTeamTasks panoyu normalize eder, boş listeyle temizler', () => {
+    const s = useSessionStore.getState().createSession();
+    useSessionStore.getState().setTeamTasks(s.id, [
+      {
+        id: 'T1',
+        title: '  Research  ',
+        status: 'pending',
+        dependsOn: [],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { id: 't1', title: 'duplicate' } as never,
+      {
+        id: 't2',
+        title: 'Write',
+        status: 'pending',
+        dependsOn: ['t1', 'missing'],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    const sess = useSessionStore.getState().sessions.find((x) => x.id === s.id)!;
+    expect(sess.teamTasks?.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(sess.teamTasks?.[1].dependsOn).toEqual(['t1']);
+    // Persist merge yolu da panoyu normalize eder.
+    const persisted = normalizePersistedSessions([
+      {
+        id: 's1',
+        name: 'x',
+        createdAt: 1,
+        updatedAt: 1,
+        messages: [],
+        provider: 'anthropic',
+        model: 'claude',
+        systemPrompt: '',
+        teamTasks: [{ id: 'bad id', title: '' } as never, { id: 'ok', title: 'OK' } as never],
+      },
+    ]);
+    expect(persisted[0].teamTasks?.map((t) => t.id)).toEqual(['ok']);
+    useSessionStore.getState().setTeamTasks(s.id, []);
+    expect(
+      useSessionStore.getState().sessions.find((x) => x.id === s.id)?.teamTasks,
+    ).toBeUndefined();
+  });
+
   it('addToolMessages ajan etiketlerini taşır', () => {
     const s = useSessionStore.getState().createSession();
     useSessionStore.getState().addToolMessages(s.id, [

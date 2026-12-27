@@ -14,6 +14,7 @@ import {
   commandPolicyLabelKey,
   parseCommandPolicyArg,
 } from './engine/commandPolicy';
+import { normalizeTeamTasks } from './engine/teamTasks';
 import type { CommandPolicy } from './engine/types';
 import { normalizeScope } from './workspaceScope';
 import {
@@ -494,6 +495,7 @@ function normalizeSession(raw: unknown): Session {
   const workspaceScope = normalizeScope(v.workspace as string | undefined);
   // Arşiv durumu yedekle birlikte taşınır; eski yedeklerde alan yoksa undefined.
   const deletedAt = typeof v.deletedAt === 'number' ? v.deletedAt : undefined;
+  const teamTasks = normalizeTeamTasks(v.teamTasks);
   return {
     id: v.id,
     name: typeof v.name === 'string' && v.name ? v.name : t('errors.importSessionName'),
@@ -504,6 +506,7 @@ function normalizeSession(raw: unknown): Session {
     model: migrated.model,
     systemPrompt: typeof v.systemPrompt === 'string' ? v.systemPrompt : '',
     ...(agentMode ? { agentMode } : {}),
+    ...(teamTasks.length > 0 ? { teamTasks } : {}),
     ...(compaction ? { compaction } : {}),
     ...(workspaceScope ? { workspace: workspaceScope } : {}),
     ...(deletedAt !== undefined ? { deletedAt } : {}),

@@ -1796,6 +1796,13 @@ export const tr = {
   'team.newAgent': 'Yeni ajan',
   'team.roleVerifierShort': 'doğrulayıcı',
   'team.writableShort': 'yazabilir',
+  'team.tasks': 'Paylaşılan görevler',
+  'team.tasksClear': 'Görevleri temizle',
+  'team.task.pending': 'bekliyor',
+  'team.task.in_progress': 'devam ediyor',
+  'team.task.done': 'tamamlandı',
+  'team.task.failed': 'başarısız',
+  'team.task.deps': 'bağımlılık: {deps}',
   'team.recentRuns': 'Son koşular',
   'team.empty':
     'Henüz takım ajanı yok · farklı sağlayıcı/modellerle paralel araştırma için ajan ekle',

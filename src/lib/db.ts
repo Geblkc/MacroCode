@@ -2,6 +2,7 @@ import type { Session, UsageEvent } from '../types';
 import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
 import { normalizeScope } from './workspaceScope';
+import { normalizeTeamTasks } from './engine/teamTasks';
 import { isTauri } from './tauri';
 import { logError, logInfo, redact } from './logger';
 import { errorMessage, isDatabaseBusyError } from './dbErrors';
@@ -225,6 +226,12 @@ export function parseSession(data: string): Session | null {
       const scope = normalizeScope(s.workspace as unknown as string);
       if (scope) s.workspace = scope;
       else delete s.workspace;
+    }
+    // P1: paylaşılan takım görev panosu normalize edilir; boş/bozuk kayıt silinir.
+    if ('teamTasks' in s) {
+      const tasks = normalizeTeamTasks(s.teamTasks);
+      if (tasks.length > 0) s.teamTasks = tasks;
+      else delete s.teamTasks;
     }
     // P0-3: SQLite'ta kalmış eski model ID'lerini sessizce güncelle.
     if (typeof s.model === 'string' && s.model) {

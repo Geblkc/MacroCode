@@ -408,3 +408,57 @@
 .team-pane-foot .btn {
   min-height: 26px;
 }
+
+/* ── P1: paylaşılan görev panosu ── */
+
+.team-pane-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.team-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+}
+
+.team-task-id {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-task-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-task-status {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.team-task-status.done {
+  color: var(--ok);
+}
+
+.team-task-status.failed {
+  color: var(--danger);
+}
+
+.team-task-status.in_progress {
+  color: var(--accent);
+}

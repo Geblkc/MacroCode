@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '../../../lib/i18n';
 import type { TranslationKey } from '../../../lib/i18n';
 import type { AgentProfile, TeamIsolation, TeamSpec } from '../../../types';
+import { normalizeTeamTasks, type TeamTask } from '../../../lib/engine/teamTasks';
 import {
   getModel,
   hiddenProviders,
@@ -127,7 +128,15 @@ export default function TeamPane({ onOpenSettings }: Props) {
     (s) => s.sessions.find((x) => x.id === s.activeSessionId) ?? null,
   );
   const setSessionTeam = useSessionStore((s) => s.setSessionTeam);
+  const setTeamTasks = useSessionStore((s) => s.setTeamTasks);
   const team = session?.team;
+  const tasks = normalizeTeamTasks(session?.teamTasks);
+  const TASK_STATUS_KEY: Record<TeamTask['status'], TranslationKey> = {
+    pending: 'team.task.pending',
+    in_progress: 'team.task.in_progress',
+    done: 'team.task.done',
+    failed: 'team.task.failed',
+  };
 
   const runs = useTeamActivityStore((s) => s.runs);
   const writeLock = useWriteLockForRoot(root);
@@ -628,6 +637,47 @@ export default function TeamPane({ onOpenSettings }: Props) {
                 </button>
               </div>
             ))}
+          </div>
+        ) : null}
+
+        {/* ── P1: paylaşılan görev panosu (görevler + bağımlılıklar) ── */}
+        {tasks.length > 0 && activeSessionId ? (
+          <div className="team-pane-tasks">
+            <div className="team-pane-section-head">
+              <span className="team-pane-section-title">{t('team.tasks')}</span>
+              <span className="team-pane-section-meta">{tasks.length}</span>
+              <span className="team-bar-spacer" />
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setTeamTasks(activeSessionId, [])}
+              >
+                <Icon name="trash" size="sm" />
+                {t('team.tasksClear')}
+              </button>
+            </div>
+            <div className="team-pane-list">
+              {tasks.map((task, i) => (
+                <div key={task.id} className={`team-task ${task.status}`}>
+                  <span className="team-task-id">#{i + 1}</span>
+                  <span className="team-task-title" title={task.id}>
+                    {task.title}
+                  </span>
+                  {task.agentId ? <span className="team-muted">@{task.agentId}</span> : null}
+                  <span className={`team-task-status ${task.status}`}>
+                    {t(TASK_STATUS_KEY[task.status])}
+                  </span>
+                  {task.dependsOn.length > 0 ? (
+                    <span className="team-muted">
+                      {t('team.task.deps', { deps: task.dependsOn.join(', ') })}
+                    </span>
+                  ) : null}
+                  {task.files && task.files.length > 0 ? (
+                    <span className="team-muted">{task.files.join(', ')}</span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
 

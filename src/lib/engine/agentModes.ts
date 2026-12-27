@@ -87,7 +87,7 @@ export const PLANNING_TOOL_NAMES = ['plan', 'todo'] as const;
  * Takım delegasyon aracı: worker'lar salt-okunur olduğu için plan/ask
  * modlarında da güvenle sunulabilir (yazma yetkisi vermez).
  */
-export const TEAM_TOOL_NAMES = ['delegate'] as const;
+export const TEAM_TOOL_NAMES = ['delegate', 'team_task'] as const;
 
 /**
  * Salt-okunur komut aracı: plan/ask modlarında okuma amaçlı kabuk komutları.

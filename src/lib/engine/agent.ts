@@ -44,6 +44,7 @@ import type { TodoState } from './tools/todo';
 import { runMcpTool } from './mcp/pool';
 import { runSubagent } from './subagent';
 import { executeDelegation, executeMergeWorker, type TeamDeps } from './team';
+import { executeTeamTask, type TeamTaskContext } from './teamTasks';
 import { acquireWriteLock, fileWriteScope, writeLockScope } from './writeLock';
 import { toolExec } from './tools/shell';
 import { prepareToolOutput, type ToolOutputStore } from './toolOutput';
@@ -124,6 +125,8 @@ export interface AgentDeps {
    * boştur (özyineleme yok). Doluysa modele `delegate` aracı sunulur.
    */
   team?: TeamDeps;
+  /** P1: paylaşılan takım görev panosu bağlamı (lead-only). */
+  teamTasks?: TeamTaskContext;
   /** Takım etiketi: mesajları hangi ajanın ürettiğini izlemek için. */
   agentId?: string;
   agentName?: string;
@@ -561,6 +564,12 @@ async function executeTool(
         args: call.args,
       },
     );
+  }
+  if (call.name === 'team_task') {
+    if (!deps.team || !deps.teamTasks) {
+      return 'team_task: no team task board is available for this session';
+    }
+    return executeTeamTask(deps.teamTasks, call.args);
   }
   if (call.name === 'subagent') {
     return runSubagentTool(deps, call, msgs);

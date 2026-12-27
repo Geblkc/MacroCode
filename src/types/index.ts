@@ -1,3 +1,5 @@
+import type { TeamTask } from '../lib/engine/teamTasks';
+
 export type Provider =
   | 'anthropic'
   | 'openai'
@@ -236,6 +238,8 @@ export type Session = {
   agentMode?: AgentMode;
   /** Faz 1: oturumun takım tanımı (farklı sağlayıcı/modellerle salt-okunur worker'lar). */
   team?: TeamSpec;
+  /** P1: koordinatörün paylaşılan görev panosu (görevler + bağımlılıklar). */
+  teamTasks?: TeamTask[];
   /** Faz 12 B.6: kalıcı compaction özeti (yoksa otomatik compaction yok). */
   compaction?: SessionCompaction;
   /**

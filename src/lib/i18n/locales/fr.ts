@@ -1851,6 +1851,13 @@ export const fr: Record<TranslationKey, Message> = {
   'team.newAgent': 'Nouvel agent',
   'team.roleVerifierShort': 'vérificateur',
   'team.writableShort': 'écriture',
+  'team.tasks': 'Tâches partagées',
+  'team.tasksClear': 'Effacer les tâches',
+  'team.task.pending': 'en attente',
+  'team.task.in_progress': 'en cours',
+  'team.task.done': 'terminée',
+  'team.task.failed': 'échouée',
+  'team.task.deps': 'dépend de : {deps}',
   'team.recentRuns': 'Exécutions récentes',
   'team.empty':
     'Aucun coéquipier · ajoutez des agents pour enquêter en parallèle avec différents fournisseurs/modèles',

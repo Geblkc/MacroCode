@@ -574,8 +574,8 @@ export function decideTool(
     // Önizleme her zaman serbest; uygulama onayı agent.ts'te sorulur.
     return { allowed: true, autoApproved: mode === 'auto-edit' };
   }
-  if (name === 'todo' || name === 'plan') {
-    // Yerel sunum araçları: dosya sistemine dokunmaz, her zaman serbest.
+  if (name === 'todo' || name === 'plan' || name === 'team_task') {
+    // Yerel sunum/planlama araçları: dosya sistemine dokunmaz, her zaman serbest.
     return { allowed: true, autoApproved: true };
   }
   if (name === 'subagent') {

@@ -1842,6 +1842,13 @@ export const de: Record<TranslationKey, Message> = {
   'team.newAgent': 'Neuer Agent',
   'team.roleVerifierShort': 'Prüfer',
   'team.writableShort': 'schreibend',
+  'team.tasks': 'Gemeinsame Aufgaben',
+  'team.tasksClear': 'Aufgaben löschen',
+  'team.task.pending': 'ausstehend',
+  'team.task.in_progress': 'in Arbeit',
+  'team.task.done': 'erledigt',
+  'team.task.failed': 'fehlgeschlagen',
+  'team.task.deps': 'Abhängigkeiten: {deps}',
   'team.recentRuns': 'Letzte Läufe',
   'team.empty':
     'Noch keine Teammitglieder · Agenten für parallele Recherche mit verschiedenen Anbietern/Modellen hinzufügen',

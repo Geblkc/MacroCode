@@ -384,9 +384,58 @@ export const MERGE_WORKER_TOOL: ToolDefinition = {
   },
 };
 
-/** Takım araç seti: izolasyona göre `merge_worker` eklenir (lead-only). */
+/**
+ * P1 — paylaşılan takım görev panosu aracı (lead-only).
+ *
+ * Koordinatör işi görevlere böler, bağımlılık zinciri kurar ve `delegate`
+ * çağrılarından önce `start`/`done` ile ilerlemeyi izler. Pano
+ * `Session.teamTasks` içinde kalıcıdır; `dependsOn` tamamlanmadan görev
+ * başlatılamaz/bitirilemez (motor `lib/engine/teamTasks.ts` bunu zorlar).
+ */
+export const TEAM_TASK_TOOL: ToolDefinition = {
+  name: 'team_task',
+  description:
+    'Maintain the shared team task board. Actions: list, add (title, optional id/agent/dependsOn/files), ' +
+    'start, done, fail (id + optional result). A task cannot start or finish until all of its dependsOn ' +
+    'tasks are done. Break multi-step work into dependent tasks before delegating, then mark them as you go.',
+  parameters: {
+    type: 'object',
+    properties: {
+      action: {
+        type: 'string',
+        enum: ['list', 'add', 'start', 'done', 'fail'],
+        description: 'Board action.',
+      },
+      id: {
+        type: 'string',
+        description: 'Task id (required for start/done/fail; optional for add).',
+      },
+      title: { type: 'string', description: 'Task title (required for add).' },
+      agent: {
+        type: 'string',
+        description: 'Configured teammate id responsible for the task (optional, for add).',
+      },
+      dependsOn: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Task ids that must be done before this task can start (for add).',
+      },
+      files: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Workspace-relative files the task touches (optional, for add).',
+      },
+      result: { type: 'string', description: 'Short outcome note (optional, for done/fail).' },
+    },
+    required: ['action'],
+    additionalProperties: false,
+  },
+};
+
+/** Takım araç seti: görev panosu her modda, `merge_worker` yalnız worktree'de (lead-only). */
 export function teamToolsFor(isolation?: string): ToolDefinition[] {
-  return isolation === 'worktree' ? [...TEAM_TOOLS, MERGE_WORKER_TOOL] : TEAM_TOOLS;
+  const base = [...TEAM_TOOLS, TEAM_TASK_TOOL];
+  return isolation === 'worktree' ? [...base, MERGE_WORKER_TOOL] : base;
 }
 
 export function getTool(name: string): ToolDefinition | undefined {
