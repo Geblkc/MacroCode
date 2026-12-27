@@ -1867,6 +1867,16 @@ export const de: Record<TranslationKey, Message> = {
   'team.acpWorkerHint':
     'Externer ACP-Agent ({id}) — schreibgeschützter Worker, Dateien über die ACP-Host-Jail',
   'team.addAcp': '+ ACP-Agent',
+  'team.repoTeams': 'Repo-Teamdefinitionen (.macrocode/teams)',
+  'team.repoApply': 'Übernehmen',
+  'team.repoApplied': 'Team „{name}“ geladen — prüfen und speichern',
+  'team.repoApplyFailed': 'Repo-Teamdefinition konnte nicht übernommen werden',
+  'team.repoMissing': 'Unbekannter Agent: {agents}',
+  'team.repoErrors': {
+    one: '{count} ungültige Repo-Definitionsdatei',
+    other: '{count} ungültige Repo-Definitionsdateien',
+  },
+  'team.runningAgentsCount': { one: '{count} Teammitglied', other: '{count} Teammitglieder' },
   'team.tasks': 'Gemeinsame Aufgaben',
   'team.tasksClear': 'Aufgaben löschen',
   'team.task.pending': 'ausstehend',

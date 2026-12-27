@@ -1639,6 +1639,86 @@ fn memory_append_blocking(root: String, text: String) -> Result<String, String> 
     Ok(line)
 }
 
+/// P1 — depo seviyesi takım tanımları: `.macrocode/agents` ve `.macrocode/teams`.
+///
+/// Yalnız bu iki alt dizindeki `.md`/`.json` dosyaları okunur; `.macrocode`
+/// dizini ve her dosya canonicalize edilip workspace jail'inde kalır (symlink
+/// kaçışı reddedilir). Üst sınırlar: 64 dosya, dosya başına 64 KB.
+#[derive(Debug, Serialize)]
+pub struct RepoDefFile {
+    pub path: String,
+    pub content: String,
+}
+
+const REPO_DEF_MAX_FILES: usize = 64;
+const REPO_DEF_MAX_BYTES: u64 = 64 * 1024;
+
+#[tauri::command]
+pub async fn repo_team_defs(root: String) -> Result<Vec<RepoDefFile>, String> {
+    blocking(move || repo_team_defs_blocking(root)).await
+}
+
+fn repo_team_defs_blocking(root: String) -> Result<Vec<RepoDefFile>, String> {
+    let base = canonical_root(&root)?;
+    let macro_dir = match jailed_macrocode_dir(&base) {
+        Ok(dir) => dir,
+        Err(_) => return Ok(Vec::new()),
+    };
+    if !macro_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out: Vec<RepoDefFile> = Vec::new();
+    for sub in ["agents", "teams"] {
+        let dir = macro_dir.join(sub);
+        let dir = match dir.canonicalize() {
+            Ok(d) if d.starts_with(&base) && d.starts_with(&macro_dir) && d.is_dir() => d,
+            _ => continue,
+        };
+        let mut entries: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| {
+                    let ext = p
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.to_ascii_lowercase());
+                    matches!(ext.as_deref(), Some("md") | Some("json"))
+                })
+                .collect(),
+            Err(_) => continue,
+        };
+        entries.sort();
+        for path in entries {
+            if out.len() >= REPO_DEF_MAX_FILES {
+                break;
+            }
+            let canon = match path.canonicalize() {
+                Ok(c) if c.starts_with(&dir) && c.starts_with(&base) => c,
+                _ => continue,
+            };
+            let meta = match std::fs::metadata(&canon) {
+                Ok(m) if m.is_file() && m.len() <= REPO_DEF_MAX_BYTES => m,
+                _ => continue,
+            };
+            let _ = meta;
+            let content = match std::fs::read_to_string(&canon) {
+                Ok(c) => c,
+                Err(_) => continue,
+            };
+            let rel = format!(
+                ".macrocode/{}/{}",
+                sub,
+                canon
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("unknown")
+            );
+            out.push(RepoDefFile { path: rel, content });
+        }
+    }
+    Ok(out)
+}
+
 /// Faz 12 — skill'ler: `~/.macrocode/skills/<isim>/SKILL.md`.
 ///
 /// Skill'ler **global**dir: workspace köküne göre değil, kullanıcının ev

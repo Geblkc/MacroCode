@@ -1820,6 +1820,16 @@ export const tr = {
   'team.acpWorkerHint':
     'Harici ACP ajanı ({id}) — salt-okunur worker, dosyalar ACP host jail’inden geçer',
   'team.addAcp': '+ ACP ajanı',
+  'team.repoTeams': 'Depo takım tanımları (.macrocode/teams)',
+  'team.repoApply': 'Uygula',
+  'team.repoApplied': '"{name}" takımı yüklendi — gözden geçirip kaydet',
+  'team.repoApplyFailed': 'Depo takım tanımı uygulanamadı',
+  'team.repoMissing': 'Bilinmeyen ajan: {agents}',
+  'team.repoErrors': {
+    one: '{count} geçersiz depo tanım dosyası',
+    other: '{count} geçersiz depo tanım dosyası',
+  },
+  'team.runningAgentsCount': { one: '{count} takım arkadaşı', other: '{count} takım arkadaşı' },
   'team.tasks': 'Paylaşılan görevler',
   'team.tasksClear': 'Görevleri temizle',
   'team.task.pending': 'bekliyor',

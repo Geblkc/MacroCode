@@ -1876,6 +1876,16 @@ export const fr: Record<TranslationKey, Message> = {
   'team.acpWorkerHint':
     'Agent ACP externe ({id}) — worker en lecture seule, fichiers via le jail hôte ACP',
   'team.addAcp': '+ agent ACP',
+  'team.repoTeams': 'Définitions d’équipe du dépôt (.macrocode/teams)',
+  'team.repoApply': 'Appliquer',
+  'team.repoApplied': 'Équipe « {name} » chargée — vérifiez et enregistrez',
+  'team.repoApplyFailed': 'Impossible d’appliquer la définition d’équipe du dépôt',
+  'team.repoMissing': 'Agent inconnu : {agents}',
+  'team.repoErrors': {
+    one: '{count} fichier de définition de dépôt invalide',
+    other: '{count} fichiers de définition de dépôt invalides',
+  },
+  'team.runningAgentsCount': { one: '{count} équipier', other: '{count} équipiers' },
   'team.tasks': 'Tâches partagées',
   'team.tasksClear': 'Effacer les tâches',
   'team.task.pending': 'en attente',

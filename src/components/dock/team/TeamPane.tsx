@@ -4,6 +4,13 @@ import type { TranslationKey } from '../../../lib/i18n';
 import type { AgentProfile, TeamIsolation, TeamSpec } from '../../../types';
 import { normalizeTeamTasks, type TeamTask } from '../../../lib/engine/teamTasks';
 import {
+  listRepoTeamDefs,
+  mergeRepoTeam,
+  parseRepoTeamDefs,
+  type ParsedRepoDefs,
+  type RepoTeamDef,
+} from '../../../lib/engine/repoTeamDefs';
+import {
   getModel,
   hiddenProviders,
   isModelEnabled,
@@ -189,6 +196,7 @@ export default function TeamPane({ onOpenSettings }: Props) {
     team?.isolation === 'worktree' ? 'worktree' : 'shared',
   );
   const [orphans, setOrphans] = useState<GitWorktreeEntry[]>([]);
+  const [repoDefs, setRepoDefs] = useState<ParsedRepoDefs>({ agents: [], teams: [], errors: [] });
   const [discardTarget, setDiscardTarget] = useState<GitWorktreeEntry | null>(null);
 
   useEffect(() => {
@@ -220,6 +228,76 @@ export default function TeamPane({ onOpenSettings }: Props) {
   useEffect(() => {
     void loadOrphans();
   }, [loadOrphans]);
+
+  /** P1 — `.macrocode/agents` + `.macrocode/teams` tanımlarını yükle. */
+  useEffect(() => {
+    let cancelled = false;
+    if (!root) {
+      setRepoDefs({ agents: [], teams: [], errors: [] });
+      return;
+    }
+    void listRepoTeamDefs(root).then((files) => {
+      if (cancelled) return;
+      setRepoDefs(
+        files.length > 0 ? parseRepoTeamDefs(files) : { agents: [], teams: [], errors: [] },
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [root]);
+
+  /** Depo takım tanımını mevcut taslağa uygular (kullanıcı "Kaydet" ile onaylar). */
+  const applyRepoTeam = (def: RepoTeamDef) => {
+    const current: AgentProfile[] = drafts.flatMap((d): AgentProfile[] => {
+      if (!d.name.trim() || (!d.model.trim() && !d.acpAgentId)) return [];
+      if (d.acpAgentId) {
+        return [
+          {
+            id: d.id || slugify(d.name),
+            name: d.name.trim().slice(0, 40),
+            provider: 'openai' as const,
+            model: `acp:${d.acpAgentId}`,
+            mode: 'ask' as const,
+            acpAgentId: d.acpAgentId,
+            ...(d.systemPrompt.trim() ? { systemPrompt: d.systemPrompt.trim() } : {}),
+          },
+        ];
+      }
+      const resolved = getModel(d.model.trim(), useSettingsStore.getState().customModels);
+      if (!resolved) return [];
+      const canWrite = d.write && d.role !== 'verifier';
+      const writePaths = canWrite
+        ? d.writePaths
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean)
+        : [];
+      return [
+        {
+          id: d.id || slugify(d.name),
+          name: d.name.trim().slice(0, 40),
+          provider: resolved.provider,
+          model: d.model.trim(),
+          mode: d.mode,
+          ...(d.role === 'verifier' ? { role: 'verifier' as const } : {}),
+          ...(canWrite ? { write: true } : {}),
+          ...(writePaths.length > 0 ? { writePaths } : {}),
+          ...(d.systemPrompt.trim() ? { systemPrompt: d.systemPrompt.trim() } : {}),
+        },
+      ];
+    });
+    const merged = mergeRepoTeam(current, def, MAX_TEAM_PROFILES);
+    if (!merged) {
+      setError(t('team.repoApplyFailed'));
+      return;
+    }
+    setDrafts(toDrafts(merged));
+    setIsolation(merged.isolation === 'worktree' ? 'worktree' : 'shared');
+    setError(null);
+    setExpanded(null);
+    showToast(t('team.repoApplied', { name: def.name }), 'ok');
+  };
 
   const discardOrphan = async () => {
     const entry = discardTarget;
@@ -466,6 +544,43 @@ export default function TeamPane({ onOpenSettings }: Props) {
           </select>
           <span className="team-muted">{t('team.isolationHint')}</span>
         </label>
+
+        {repoDefs.teams.length > 0 || repoDefs.errors.length > 0 ? (
+          <div className="team-pane-repo">
+            <div className="team-pane-section-head">
+              <span className="team-pane-section-title">{t('team.repoTeams')}</span>
+              <span className="team-pane-section-meta">{repoDefs.teams.length}</span>
+            </div>
+            {repoDefs.teams.map((def) => (
+              <div key={`${def.path}:${def.name}`} className="team-repo-team">
+                <span className="team-repo-team-name" title={def.path}>
+                  {def.name}
+                </span>
+                <span className="team-muted">
+                  {t('team.runningAgentsCount', { count: def.profiles.length })}
+                </span>
+                {def.missing.length > 0 ? (
+                  <span className="team-setup-error">
+                    {t('team.repoMissing', { agents: def.missing.join(', ') })}
+                  </span>
+                ) : null}
+                <span className="team-bar-spacer" />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => applyRepoTeam(def)}
+                >
+                  {t('team.repoApply')}
+                </button>
+              </div>
+            ))}
+            {repoDefs.errors.length > 0 ? (
+              <span className="team-setup-error" title={repoDefs.errors.join('\n')}>
+                {t('team.repoErrors', { count: repoDefs.errors.length })}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="team-pane-section-head">
           <span className="team-pane-section-title">{t('team.agents')}</span>

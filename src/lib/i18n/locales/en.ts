@@ -1830,6 +1830,16 @@ export const en: Record<TranslationKey, Message> = {
   'team.acpWorkerHint':
     'External ACP agent ({id}) — read-only worker, files handled through the ACP host jail',
   'team.addAcp': '+ ACP agent',
+  'team.repoTeams': 'Repo team definitions (.macrocode/teams)',
+  'team.repoApply': 'Apply',
+  'team.repoApplied': 'Team "{name}" loaded — review and save',
+  'team.repoApplyFailed': 'Could not apply the repo team definition',
+  'team.repoMissing': 'Unknown agent: {agents}',
+  'team.repoErrors': {
+    one: '{count} invalid repo definition file',
+    other: '{count} invalid repo definition files',
+  },
+  'team.runningAgentsCount': { one: '{count} teammate', other: '{count} teammates' },
   'team.tasks': 'Shared tasks',
   'team.tasksClear': 'Clear tasks',
   'team.task.pending': 'pending',

@@ -1877,6 +1877,16 @@ export const es: Record<TranslationKey, Message> = {
   'team.acpWorkerHint':
     'Agente ACP externo ({id}) — worker de solo lectura, archivos mediante el jail del host ACP',
   'team.addAcp': '+ agente ACP',
+  'team.repoTeams': 'Definiciones de equipo del repo (.macrocode/teams)',
+  'team.repoApply': 'Aplicar',
+  'team.repoApplied': 'Equipo «{name}» cargado — revisa y guarda',
+  'team.repoApplyFailed': 'No se pudo aplicar la definición de equipo del repo',
+  'team.repoMissing': 'Agente desconocido: {agents}',
+  'team.repoErrors': {
+    one: '{count} archivo de definición del repo no válido',
+    other: '{count} archivos de definición del repo no válidos',
+  },
+  'team.runningAgentsCount': { one: '{count} compañero', other: '{count} compañeros' },
   'team.tasks': 'Tareas compartidas',
   'team.tasksClear': 'Borrar tareas',
   'team.task.pending': 'pendiente',

@@ -462,3 +462,24 @@
 .team-task-status.in_progress {
   color: var(--accent);
 }
+/* ── P1: depo takım tanımları ── */
+
+.team-pane-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.team-repo-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+}
+
+.team-repo-team-name {
+  font-weight: 600;
+}

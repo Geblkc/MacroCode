@@ -11,8 +11,8 @@ use commands::{
     glob_files, grep_files, has_any_key, key_hint, key_status, list_dir, list_snapshots, list_tree,
     lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, lsp_status, lsp_stop, mcp_kill,
     mcp_read, mcp_spawn, mcp_write, memory_append, memory_read, migrate_tool_outputs, proxy_abort,
-    proxy_fetch, read_file, read_file_full, read_files_batch, restore_snapshot, set_api_key,
-    skills_list, store_tool_output, stream_anthropic, undo_patch, update_support,
+    proxy_fetch, read_file, read_file_full, read_files_batch, repo_team_defs, restore_snapshot,
+    set_api_key, skills_list, store_tool_output, stream_anthropic, undo_patch, update_support,
     window_is_fullscreen, window_set_fullscreen, write_file, ExecState, LspState, McpState,
     ProxyState,
 };
@@ -121,6 +121,7 @@ pub fn run() {
             read_file,
             read_file_full,
             read_files_batch,
+            repo_team_defs,
             skills_list,
             store_tool_output,
             migrate_tool_outputs,
