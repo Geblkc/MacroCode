@@ -1027,6 +1027,8 @@ export const tr = {
   'commands.permissionsCancelled': '! komut kademesi değiştirilmedi (onay iptal edildi)',
   'commands.permissionsAutoWarn':
     '! allowlist onaysız: izin listesindeki komutlar onay kartı olmadan çalışır (liste dışı yine onaylı)',
+  'commands.permissionsFullWarn':
+    '! tümüne izin ver: allowlist aranmaz, her komut onaysız çalışır — yalnız rm/jail gibi sert kilitler geçerli',
   'commands.modeCurrent': '/// agent modu: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// agent modu değiştirildi: {mode}',
   'commands.modeInvalid': '✗ geçersiz agent modu · build | plan | ask',
@@ -1203,8 +1205,8 @@ export const tr = {
   'policy.commandPolicy.readonly': 'salt-okunur',
   'policy.commandPolicy.ask': 'onaylı',
   'policy.commandPolicy.auto': 'allowlist onaysız',
+  'policy.commandPolicy.full': 'tümüne izin ver',
   'commandPolicy.title': 'Komut kademesi',
-  'commandPolicy.footHint': 'Daraltmak hep serbest · gevşetmek onay ister',
   'policy.commandPolicyDesc.off':
     'Komut çalıştırma tamamen kapalı — agent hiçbir kabuk komutu çalıştıramaz',
   'policy.commandPolicyDesc.readonly':
@@ -1213,6 +1215,8 @@ export const tr = {
     'Varsayılan: komutlar onay kartına düşer (güvenli inceleme komutları hariç)',
   'policy.commandPolicyDesc.auto':
     'Allowlist içi komutlar onaysız koşar; allowlist dışı yine onay ister',
+  'policy.commandPolicyDesc.full':
+    'Tüm komutlar onaysız koşar (allowlist aranmaz) — yalnız rm/jail gibi sert kilitler geçerli kalır',
   'commandPolicy.loosen.title': 'Komut yetkisini gevşet',
   'commandPolicy.loosen.message':
     'Komut kademesi “{from}” → “{to}” olacak. Agent bundan sonra daha fazla komut çalıştırabilir.',

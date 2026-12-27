@@ -134,6 +134,16 @@ describe('P0.2 — exec canlı akış / timeout / iptal', () => {
     });
     expect(invokeMock.mock.calls[1][1]).toMatchObject({ commandsEnabled: true });
 
+    // `full-access`: onay kartı doğmadığı için `approved` gelmez — Rust'ın
+    // allowlist kontrolünü atlaması `allowUnlisted`ın kademeden türetilmesine bağlı.
+    await toolExec('/tmp', call({ cmd: 'sudo', args: ['whoami'] }), 'manual', {
+      commandPolicy: 'full-access',
+    });
+    expect(invokeMock.mock.calls[2][1]).toMatchObject({
+      commandsEnabled: true,
+      allowUnlisted: true,
+    });
+
     // `off` → TS kapısı invoke'a varmadan durur (Rust tarafı ikinci hat).
     invokeMock.mockReset();
     await expect(

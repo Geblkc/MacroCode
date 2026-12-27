@@ -340,8 +340,8 @@ describe('prompt üretimi', () => {
     expect(workerBlockedTools(false, 'off')).toContain('exec_readonly');
   });
 
-  it('komut kademesi: `ask`/`auto-allowlist` → exec_readonly worker şemasında kalır', () => {
-    for (const policy of ['ask', 'auto-allowlist'] as const) {
+  it('komut kademesi: `ask`/`auto-allowlist`/`full-access` → exec_readonly worker şemasında kalır', () => {
+    for (const policy of ['ask', 'auto-allowlist', 'full-access'] as const) {
       expect(workerBlockedTools(true, policy)).not.toContain('exec_readonly');
       expect(workerBlockedTools(false, policy)).not.toContain('exec_readonly');
     }

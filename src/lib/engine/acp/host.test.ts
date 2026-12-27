@@ -291,8 +291,8 @@ describe('ACP host — komut kademesi (commandPolicy)', () => {
     ).rejects.toThrow(/komut kademesi nedeniyle kapalı/);
   });
 
-  it('`ask` / `auto-allowlist` kademeleri terminali kapatmaz', async () => {
-    for (const policy of ['ask', 'auto-allowlist'] as const) {
+  it('`ask` / `auto-allowlist` / `full-access` kademeleri terminali kapatmaz', async () => {
+    for (const policy of ['ask', 'auto-allowlist', 'full-access'] as const) {
       const client = fakeClient();
       createAcpHost({
         root: '/work/proje',

@@ -12,10 +12,12 @@
  *   readonly        → yalnızca güvenli inceleme komutları (`_readOnly` tablosu)
  *   ask             → varsayılan: allowlist içi onaylı, allowlist dışı onay kartıyla
  *   auto-allowlist  → allowlist içi komutlar onaysız; allowlist dışı yine onaylı
+ *   full-access     → onay sorulmaz: allowlist ayrımı yapılmaz, her komut koşar
  *
  * DEĞİŞMEZ: Sert kilitler (rm kuralları, komut-çalıştıran flag'ler, dosya/cwd
  * jail'i) hiçbir kademede gevşemez — bu modül onlara hiç dokunmaz, karar
- * `policy.ts` içinde onlardan SONRA verilir.
+ * `policy.ts` içinde onlardan SONRA verilir. `full-access` de bu kilitleri
+ * AÇAMAZ; yalnızca allowlist/onay kapısını kaldırır.
  */
 import { t } from '../i18n/core';
 import type { CommandPolicy, PolicyDecision, PolicyDecisionCode } from './types';
@@ -26,6 +28,7 @@ export const COMMAND_POLICIES: readonly CommandPolicy[] = [
   'readonly',
   'ask',
   'auto-allowlist',
+  'full-access',
 ];
 
 /**
@@ -155,6 +158,20 @@ export function commandPolicyGate(
     };
   }
 
+  if (policy === 'full-access') {
+    // **Tümüne izin ver**: onay sorulmaz, allowlist ayrımı yapılmaz — allowlist
+    // içi/dışı her komut onaysız koşar. `unlisted` işaretlenmez (allowlist
+    // dışında olmak artık bir uyarı değil, normal durum).
+    //
+    // Her iki komut aracı için de geçerlidir: kullanıcı bu kademeyi açıkça
+    // seçtiyse plan/ask modlarındaki `exec_readonly` de onay sormaz.
+    //
+    // DEĞİŞMEZ: sert kilitler (rm kuralları, komut-çalıştıran flag'ler,
+    // dosya/cwd jail'i) `policy.ts` içinde bu kapıdan ÖNCE elenir — bu kademe
+    // onları AÇAMAZ. Kaldırdığı tek şey allowlist + onay kartı kapısıdır.
+    return { allow: true, autoApproved: true, unlisted: false };
+  }
+
   if (toolName === 'exec_readonly') {
     // `exec_readonly` iki geniş kademede de aynı: güvenli inceleme onaysız,
     // yan etkili allowlist komutu onaylı (kullanıcı onayıyla).
@@ -205,7 +222,8 @@ export function commandPolicyDescKey(
   | 'policy.commandPolicyDesc.off'
   | 'policy.commandPolicyDesc.readonly'
   | 'policy.commandPolicyDesc.ask'
-  | 'policy.commandPolicyDesc.auto' {
+  | 'policy.commandPolicyDesc.auto'
+  | 'policy.commandPolicyDesc.full' {
   switch (policy) {
     case 'off':
       return 'policy.commandPolicyDesc.off';
@@ -213,6 +231,8 @@ export function commandPolicyDescKey(
       return 'policy.commandPolicyDesc.readonly';
     case 'auto-allowlist':
       return 'policy.commandPolicyDesc.auto';
+    case 'full-access':
+      return 'policy.commandPolicyDesc.full';
     case 'ask':
     default:
       return 'policy.commandPolicyDesc.ask';
@@ -240,7 +260,7 @@ export function commandPolicyLockReason(policy: CommandPolicy, callName: unknown
  * `/permissions` argümanının yorumu — saf fonksiyon (App/store bağımlılığı yok).
  *
  * - argümansız → `{ kind: 'show' }` (mevcut kademeyi yaz)
- * - `off|readonly|ask|auto|auto-allowlist` → `{ kind: 'set', policy }`
+ * - `off|readonly|ask|auto|auto-allowlist|full|full-access|all|yolo` → `{ kind: 'set', policy }`
  * - bilinmeyen → `{ kind: 'invalid' }`
  *
  * `normalizeCommandPolicy` bilinmeyen değeri güvenli varsayılana (`ask`)
@@ -252,6 +272,10 @@ export function parseCommandPolicyArg(
 ): { kind: 'show' } | { kind: 'set'; policy: CommandPolicy } | { kind: 'invalid' } {
   const value = arg.trim().toLowerCase();
   if (!value) return { kind: 'show' };
+  // `full` / `all` / `yolo` → **tümüne izin ver** (onay sorulmaz).
+  if (value === 'full' || value === 'full-access' || value === 'all' || value === 'yolo') {
+    return { kind: 'set', policy: 'full-access' };
+  }
   if (value === 'auto' || value === 'auto-allowlist') {
     return { kind: 'set', policy: 'auto-allowlist' };
   }
@@ -272,7 +296,8 @@ export function commandPolicyLabelKey(
   | 'policy.commandPolicy.off'
   | 'policy.commandPolicy.readonly'
   | 'policy.commandPolicy.ask'
-  | 'policy.commandPolicy.auto' {
+  | 'policy.commandPolicy.auto'
+  | 'policy.commandPolicy.full' {
   switch (policy) {
     case 'off':
       return 'policy.commandPolicy.off';
@@ -280,6 +305,8 @@ export function commandPolicyLabelKey(
       return 'policy.commandPolicy.readonly';
     case 'auto-allowlist':
       return 'policy.commandPolicy.auto';
+    case 'full-access':
+      return 'policy.commandPolicy.full';
     case 'ask':
     default:
       return 'policy.commandPolicy.ask';

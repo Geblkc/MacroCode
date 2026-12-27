@@ -233,6 +233,8 @@ describe('komut kademesi — canlı okuyucu', () => {
     // Aynı tur içinde kullanıcı gevşetirse sonraki okuma ANINDA yeni değeri verir.
     useSettingsStore.setState({ commandPolicy: 'auto-allowlist' });
     expect(liveCommandPolicy()).toBe('auto-allowlist');
+    useSettingsStore.setState({ commandPolicy: 'full-access' });
+    expect(liveCommandPolicy()).toBe('full-access');
   });
 
   it('bozuk/eksik kayıt güvenli varsayılana (`ask`) düşer', () => {

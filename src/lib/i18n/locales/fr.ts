@@ -1051,6 +1051,8 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.permissionsCancelled': '! niveau de commande inchangé (confirmation annulée)',
   'commands.permissionsAutoWarn':
     '! allowlist sans confirmation : les commandes de l’allowlist s’exécutent sans carte d’approbation (les autres demandent toujours)',
+  'commands.permissionsFullWarn':
+    '! tout autoriser : l’allowlist est ignorée et chaque commande s’exécute sans confirmation — seuls les verrous durs comme rm/jail subsistent',
   'commands.modeCurrent': '/// mode de l’agent : {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// mode de l’agent changé en : {mode}',
   'commands.modeInvalid': '✗ mode d’agent invalide · build | plan | ask',
@@ -1237,8 +1239,8 @@ export const fr: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'lecture seule',
   'policy.commandPolicy.ask': 'avec confirmation',
   'policy.commandPolicy.auto': 'allowlist sans confirmation',
+  'policy.commandPolicy.full': 'tout autoriser',
   'commandPolicy.title': 'Niveau de commande',
-  'commandPolicy.footHint': 'Restreindre est toujours libre · élargir demande confirmation',
   'policy.commandPolicyDesc.off':
     'L’exécution de commandes est totalement désactivée — l’agent ne peut exécuter aucune commande shell',
   'policy.commandPolicyDesc.readonly':
@@ -1247,6 +1249,8 @@ export const fr: Record<TranslationKey, Message> = {
     'Par défaut : les commandes passent par une carte d’approbation (hors inspection sûre)',
   'policy.commandPolicyDesc.auto':
     'Les commandes de l’allowlist s’exécutent sans confirmation ; le reste demande',
+  'policy.commandPolicyDesc.full':
+    'Toutes les commandes s’exécutent sans confirmation (l’allowlist est ignorée) — seuls les verrous durs comme rm/jail subsistent',
   'commandPolicy.loosen.title': 'Élargir les permissions de commande',
   'commandPolicy.loosen.message':
     'Le niveau de commande passe de « {from} » à « {to} ». L’agent pourra exécuter davantage de commandes.',

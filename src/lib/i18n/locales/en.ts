@@ -1022,6 +1022,8 @@ export const en: Record<TranslationKey, Message> = {
   'commands.permissionsCancelled': '! command level unchanged (confirmation cancelled)',
   'commands.permissionsAutoWarn':
     '! allowlist unconfirmed: commands on the allowlist run without an approval card (off-list ones still ask)',
+  'commands.permissionsFullWarn':
+    '! allow everything: the allowlist is ignored and every command runs without asking — only hard locks like rm/jail still apply',
   'commands.modeCurrent': '/// agent mode: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// agent mode set to: {mode}',
   'commands.modeInvalid': '✗ invalid agent mode · build | plan | ask',
@@ -1205,8 +1207,8 @@ export const en: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'read-only',
   'policy.commandPolicy.ask': 'ask first',
   'policy.commandPolicy.auto': 'allowlist unattended',
+  'policy.commandPolicy.full': 'allow everything',
   'commandPolicy.title': 'Command policy',
-  'commandPolicy.footHint': 'Tightening is always free · loosening asks first',
   'policy.commandPolicyDesc.off':
     'Running commands is fully disabled — the agent cannot run any shell command',
   'policy.commandPolicyDesc.readonly':
@@ -1215,6 +1217,8 @@ export const en: Record<TranslationKey, Message> = {
     'Default: commands land on an approval card (safe inspection commands excepted)',
   'policy.commandPolicyDesc.auto':
     'Allowlisted commands run without asking; anything else still asks',
+  'policy.commandPolicyDesc.full':
+    'Every command runs without asking (the allowlist is ignored) — only hard locks such as rm/jail still apply',
   'commandPolicy.loosen.title': 'Loosen command permissions',
   'commandPolicy.loosen.message':
     'Command policy will change “{from}” → “{to}”. The agent will be able to run more commands.',

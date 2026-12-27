@@ -132,4 +132,17 @@ describe('komut kademesi (commandPolicy) — toolExec uygulama kapısı', () => 
       toolExec('/tmp', call('npm', ['--version']), 'manual', { commandPolicy: 'ask' }),
     ).rejects.toThrow(/onay gerekli/);
   });
+
+  it('`full-access`: allowlist DIŞI komut da onay gerekmeden geçer', async () => {
+    // `sudo` allowlist'te yok — `ask`ta onay kartına düşerdi, `full-access`te geçer.
+    await expect(
+      toolExec('/tmp', call('sudo', ['whoami']), 'manual', { commandPolicy: 'full-access' }),
+    ).rejects.toThrow(/yalnızca Tauri/);
+  });
+
+  it('`full-access` sert kilidi açmaz: rm -rf onayla da çalışmaz', async () => {
+    await expect(
+      toolExec('/tmp', call('rm', ['-rf', '/']), 'manual', { commandPolicy: 'full-access' }),
+    ).rejects.toThrow(/rm yalnızca -i/);
+  });
 });

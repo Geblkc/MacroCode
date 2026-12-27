@@ -344,8 +344,8 @@ describe('ACP — komut kademesi (commandPolicy) izin kapısı', () => {
     }
   });
 
-  it('`ask`/`auto-allowlist`: execute yine otomatik onaylanır', () => {
-    for (const policy of ['ask', 'auto-allowlist'] as const) {
+  it('`ask`/`auto-allowlist`/`full-access`: execute yine otomatik onaylanır', () => {
+    for (const policy of ['ask', 'auto-allowlist', 'full-access'] as const) {
       expect(autoPermissionOutcome('auto-edit', execReq, policy)).toEqual({
         outcome: 'selected',
         optionId: 'a1',
@@ -353,11 +353,12 @@ describe('ACP — komut kademesi (commandPolicy) izin kapısı', () => {
     }
   });
 
-  it('commandPolicyAutoAllowsExec yalnızca iki geniş kademede true', () => {
+  it('commandPolicyAutoAllowsExec yalnızca geniş kademelerde true', () => {
     expect(commandPolicyAutoAllowsExec('off')).toBe(false);
     expect(commandPolicyAutoAllowsExec('readonly')).toBe(false);
     expect(commandPolicyAutoAllowsExec('ask')).toBe(true);
     expect(commandPolicyAutoAllowsExec('auto-allowlist')).toBe(true);
+    expect(commandPolicyAutoAllowsExec('full-access')).toBe(true);
   });
 });
 

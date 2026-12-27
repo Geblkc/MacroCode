@@ -637,8 +637,17 @@ export function decideTool(
     const listed = isExecAllowed(cmd, rawArgs, extraAllow);
     const gate = commandPolicyGate(commandPolicy, 'exec_readonly', { listed, safeInspect });
     if (!gate.allow) return commandPolicyDenial(gate);
-    // Güvenli inceleme komutları: onay yok.
+    // Güvenli inceleme komutları: onay yok (auto-read dahil — keşif modu).
     if (safeInspect) {
+      return { allowed: true, autoApproved: true };
+    }
+    // `full-access` (tümüne izin ver): onay sorulmaz, allowlist ayrımı yapılmaz.
+    // Sert kilitler yukarıda elendi → burada yalnız allowlist/onay kapısı kalkar.
+    // `auto-read` (salt-okunur keşif) yazma eksenidir: kademe onu AÇMAZ.
+    if (commandPolicy === 'full-access') {
+      if (mode === 'auto-read') {
+        return { allowed: false, reason: t('policy.readOnlyExec') };
+      }
       return { allowed: true, autoApproved: true };
     }
     // Allowlist'te olup yan etki yapabilecek komutlar (npm test, git add,
@@ -680,6 +689,11 @@ export function decideTool(
     // `auto-allowlist` yalnız allowlist İÇİ komutu onaysız geçirir.
     const gate = commandPolicyGate(commandPolicy, 'exec', { listed, safeInspect: false });
     if (!gate.allow) return commandPolicyDenial(gate);
+    // `full-access` (tümüne izin ver): allowlist ayrımı yapılmaz, onay sorulmaz.
+    // Sert kilitler yukarıda elendi → burada yalnız allowlist/onay kapısı kalkar.
+    // (Erken dönüş YALNIZ bu kademeye özel: `auto-allowlist`in `autoApproved`i
+    //  allowlist İÇİ komutlar içindir, allowlist dışı yine onay kartına düşer.)
+    if (commandPolicy === 'full-access') return { allowed: true, autoApproved: true };
     if (!listed) {
       // İzin listesinde olmayan komut: doğrudan reddedilmez, **kullanıcıya
       // sorulur**. Onay kartında "izin listesinde değil" uyarısıyla gösterilir;

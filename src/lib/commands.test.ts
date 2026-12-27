@@ -569,6 +569,10 @@ describe('Komut kademesi — /permissions komutu', () => {
       kind: 'set',
       policy: 'auto-allowlist',
     });
+    // Tümüne izin ver: uzun ad ve eşanlamlılar.
+    expect(parseCommandPolicyArg('full')).toEqual({ kind: 'set', policy: 'full-access' });
+    expect(parseCommandPolicyArg('full-access')).toEqual({ kind: 'set', policy: 'full-access' });
+    expect(parseCommandPolicyArg('all')).toEqual({ kind: 'set', policy: 'full-access' });
     expect(parseCommandPolicyArg('uydurma')).toEqual({ kind: 'invalid' });
   });
 
@@ -591,6 +595,13 @@ describe('Komut kademesi — /permissions komutu', () => {
   it('/permissions auto genişletme uyarısı verir', () => {
     const { ctx } = permCtx('ask');
     const r = handleSlashCommand('/permissions auto', ctx);
+    expect(r.lines.some((l) => l.type === 'warn')).toBe(true);
+  });
+
+  it('/permissions full tümüne izin ver uyarısı verir', () => {
+    const { ctx, setCommandPolicy } = permCtx('ask');
+    const r = handleSlashCommand('/permissions full', ctx);
+    expect(setCommandPolicy).toHaveBeenCalledWith('full-access');
     expect(r.lines.some((l) => l.type === 'warn')).toBe(true);
   });
 

@@ -1504,8 +1504,9 @@ export default function App() {
         if (images.length > 0) {
           pushExtra(sessionId, { type: 'warn', content: t('commands.imagesIgnored') });
         }
-        // `/permissions` — gevşetme (yetki genişletme) onay ister: composer'daki
-        // `CommandPolicySelector` ile aynı kapı (`isCommandPolicyLoosening`).
+        // `/permissions` — gevşetme (yetki genişletme) onay ister
+        // (`isCommandPolicyLoosening`). Kademenin görsel kontrolü artık
+        // yalnız Ayarlar → Gelişmiş'tedir.
         if (low === '/permissions' || low.startsWith('/permissions ')) {
           const parsed = parseCommandPolicyArg(trimmed.slice('/permissions'.length));
           const current = useSettingsStore.getState().commandPolicy;

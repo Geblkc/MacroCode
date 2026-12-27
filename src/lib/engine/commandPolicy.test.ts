@@ -72,8 +72,8 @@ describe('isCommandTool / commandPolicyBlocksTool', () => {
     expect(commandPolicyBlocksTool('readonly', 'exec_readonly')).toBe(false);
   });
 
-  it('ask / auto-allowlist hiçbir aracı yasaklamaz', () => {
-    for (const p of ['ask', 'auto-allowlist'] as const) {
+  it('ask / auto-allowlist / full-access hiçbir aracı yasaklamaz', () => {
+    for (const p of ['ask', 'auto-allowlist', 'full-access'] as const) {
       expect(commandPolicyBlocksTool(p, 'exec')).toBe(false);
       expect(commandPolicyBlocksTool(p, 'exec_readonly')).toBe(false);
     }
@@ -165,6 +165,26 @@ describe('commandPolicyGate — 4×araç matrisi', () => {
     });
   });
 
+  it('full-access → exec her komutta onaysiz (allowlist aranmaz, unlisted isaretlenmez)', () => {
+    for (const input of [listed, unlisted, safe]) {
+      expect(commandPolicyGate('full-access', 'exec', input)).toEqual({
+        allow: true,
+        autoApproved: true,
+        unlisted: false,
+      });
+    }
+  });
+
+  it('full-access → exec_readonly de onaysiz (tümüne izin ver her iki komut araci)', () => {
+    for (const input of [listed, unlisted, safe]) {
+      expect(commandPolicyGate('full-access', 'exec_readonly', input)).toEqual({
+        allow: true,
+        autoApproved: true,
+        unlisted: false,
+      });
+    }
+  });
+
   it('komut aracı olmayan ad kademeden etkilenmez', () => {
     for (const p of COMMAND_POLICIES) {
       expect(commandPolicyGate(p, 'read_file', { listed: false, safeInspect: false })).toEqual({
@@ -201,10 +221,11 @@ describe('commandPolicyDescKey — her kademenin açıklaması var', () => {
 
 describe('commandPolicyRank / isCommandPolicyLoosening — UI gevşetme onayı', () => {
   it('sıra dar → geniş', () => {
-    expect(COMMAND_POLICIES.map(commandPolicyRank)).toEqual([0, 1, 2, 3]);
+    expect(COMMAND_POLICIES.map(commandPolicyRank)).toEqual([0, 1, 2, 3, 4]);
     expect(commandPolicyRank('off')).toBeLessThan(commandPolicyRank('readonly'));
     expect(commandPolicyRank('readonly')).toBeLessThan(commandPolicyRank('ask'));
     expect(commandPolicyRank('ask')).toBeLessThan(commandPolicyRank('auto-allowlist'));
+    expect(commandPolicyRank('auto-allowlist')).toBeLessThan(commandPolicyRank('full-access'));
   });
 
   it('genişe geçiş gevşetmedir', () => {
@@ -212,6 +233,11 @@ describe('commandPolicyRank / isCommandPolicyLoosening — UI gevşetme onayı',
     expect(isCommandPolicyLoosening('off', 'ask')).toBe(true);
     expect(isCommandPolicyLoosening('readonly', 'auto-allowlist')).toBe(true);
     expect(isCommandPolicyLoosening('ask', 'auto-allowlist')).toBe(true);
+    // `full-access` en geniş kademe: her kademeden ona geçiş gevşetmedir.
+    for (const p of COMMAND_POLICIES) {
+      if (p === 'full-access') continue;
+      expect(isCommandPolicyLoosening(p, 'full-access')).toBe(true);
+    }
   });
 
   it('dara geçiş gevşetme DEĞİLDİR (onay istenmez)', () => {
@@ -231,7 +257,7 @@ describe('parseCommandPolicyArg — /permissions argümanı', () => {
     expect(parseCommandPolicyArg('   ')).toEqual({ kind: 'show' });
   });
 
-  it('dört kademenin kısa adı ve uzun adı geçerli', () => {
+  it('beş kademenin kısa adı ve uzun adı geçerli', () => {
     expect(parseCommandPolicyArg('off')).toEqual({ kind: 'set', policy: 'off' });
     expect(parseCommandPolicyArg('readonly')).toEqual({ kind: 'set', policy: 'readonly' });
     expect(parseCommandPolicyArg('ask')).toEqual({ kind: 'set', policy: 'ask' });
@@ -240,6 +266,8 @@ describe('parseCommandPolicyArg — /permissions argümanı', () => {
       kind: 'set',
       policy: 'auto-allowlist',
     });
+    expect(parseCommandPolicyArg('full')).toEqual({ kind: 'set', policy: 'full-access' });
+    expect(parseCommandPolicyArg('full-access')).toEqual({ kind: 'set', policy: 'full-access' });
   });
 
   it('eşanlamlılar ve büyük harf/boşluk toleransı', () => {
@@ -248,6 +276,10 @@ describe('parseCommandPolicyArg — /permissions argümanı', () => {
     expect(parseCommandPolicyArg('read-only')).toEqual({ kind: 'set', policy: 'readonly' });
     expect(parseCommandPolicyArg('default')).toEqual({ kind: 'set', policy: 'ask' });
     expect(parseCommandPolicyArg('AUTO')).toEqual({ kind: 'set', policy: 'auto-allowlist' });
+    // `full-access` eşanlamlıları: "tümüne izin ver".
+    expect(parseCommandPolicyArg('ALL')).toEqual({ kind: 'set', policy: 'full-access' });
+    expect(parseCommandPolicyArg('yolo')).toEqual({ kind: 'set', policy: 'full-access' });
+    expect(parseCommandPolicyArg('FULL-ACCESS')).toEqual({ kind: 'set', policy: 'full-access' });
   });
 
   it('bilinmeyen giriş invalid döner (normalize EDİLMEZ → kademe sessizce değişmez)', () => {
@@ -303,8 +335,8 @@ describe('commandPolicyLockReason — onay kartındaki kilit gerekçesi', () => 
     expect(commandPolicyLockReason('readonly', 'exec_readonly')).toBeNull();
   });
 
-  it('ask / auto-allowlist hiçbir kartı kilitlemez', () => {
-    for (const p of ['ask', 'auto-allowlist'] as const) {
+  it('ask / auto-allowlist / full-access hiçbir kartı kilitlemez', () => {
+    for (const p of ['ask', 'auto-allowlist', 'full-access'] as const) {
       expect(commandPolicyLockReason(p, 'exec')).toBeNull();
       expect(commandPolicyLockReason(p, 'exec_readonly')).toBeNull();
     }
@@ -379,5 +411,49 @@ describe('decideTool — kademe entegrasyonu (varsayılan degismedi)', () => {
   it('kademe allowlist disi komutu auto-allowlist de bile otomatik onaylamaz', () => {
     const d = decideTool('exec', { cmd: 'sudo', args: [] }, 'manual', {}, 'auto-allowlist');
     expect(d).toEqual({ allowed: true, autoApproved: false, unlisted: true });
+  });
+
+  it('full-access allowlist ici ve disi exec i onaysiz gecirir', () => {
+    // Allowlist içi (ls) ve allowlist dışı (sudo) artık aynı: onay sorulmaz.
+    expect(decideTool('exec', { cmd: 'ls', args: [] }, 'manual', {}, 'full-access')).toEqual({
+      allowed: true,
+      autoApproved: true,
+    });
+    expect(decideTool('exec', { cmd: 'sudo', args: [] }, 'manual', {}, 'full-access')).toEqual({
+      allowed: true,
+      autoApproved: true,
+    });
+  });
+
+  it('full-access sert kilitleri ACMAZ: rm -rf / reddedilir', () => {
+    const d = decideTool('exec', { cmd: 'rm', args: ['-rf', '/'] }, 'manual', {}, 'full-access');
+    expect(d.allowed).toBe(false);
+  });
+
+  it('full-access komut-calistiran flagleri ACMAZ: find -exec reddedilir', () => {
+    const d = decideTool(
+      'exec',
+      { cmd: 'find', args: ['.', '-exec', 'rm', '{}', ';'] },
+      'manual',
+      {},
+      'full-access',
+    );
+    expect(d.allowed).toBe(false);
+  });
+
+  it('full-access jail i ACMAZ: ../ kacisli dosya argumani reddedilir', () => {
+    const d = decideTool(
+      'exec',
+      { cmd: 'cat', args: ['../etc/passwd'] },
+      'manual',
+      {},
+      'full-access',
+    );
+    expect(d.allowed).toBe(false);
+  });
+
+  it('full-access auto-read (salt-okunur) modda komut calistirmaz', () => {
+    const d = decideTool('exec', { cmd: 'ls', args: [] }, 'auto-read', {}, 'full-access');
+    expect(d.allowed).toBe(false);
   });
 });

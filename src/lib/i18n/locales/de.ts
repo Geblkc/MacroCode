@@ -1051,6 +1051,8 @@ export const de: Record<TranslationKey, Message> = {
   'commands.permissionsCancelled': '! Befehlsstufe unverändert (Bestätigung abgebrochen)',
   'commands.permissionsAutoWarn':
     '! Allowlist ohne Freigabe: Befehle der Allowlist laufen ohne Freigabekarte (andere fragen weiterhin)',
+  'commands.permissionsFullWarn':
+    '! alles erlauben: Die Allowlist wird ignoriert, jeder Befehl läuft ohne Rückfrage — nur harte Sperren wie rm/Jail bleiben',
   'commands.modeCurrent': '/// Agent-Modus: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// Agent-Modus geändert: {mode}',
   'commands.modeInvalid': '✗ ungültiger Agent-Modus · build | plan | ask',
@@ -1234,8 +1236,8 @@ export const de: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'nur lesen',
   'policy.commandPolicy.ask': 'mit Rückfrage',
   'policy.commandPolicy.auto': 'Allowlist ohne Rückfrage',
+  'policy.commandPolicy.full': 'alles erlauben',
   'commandPolicy.title': 'Befehlsstufe',
-  'commandPolicy.footHint': 'Verschärfen ist immer frei · Lockerung fragt nach',
   'policy.commandPolicyDesc.off':
     'Das Ausführen von Befehlen ist komplett gesperrt — der Agent kann keinen Shell-Befehl ausführen',
   'policy.commandPolicyDesc.readonly':
@@ -1244,6 +1246,8 @@ export const de: Record<TranslationKey, Message> = {
     'Standard: Befehle landen auf einer Freigabekarte (sichere Inspektionsbefehle ausgenommen)',
   'policy.commandPolicyDesc.auto':
     'Befehle der Allowlist laufen ohne Rückfrage; alles andere fragt weiter nach',
+  'policy.commandPolicyDesc.full':
+    'Alle Befehle laufen ohne Rückfrage (die Allowlist wird ignoriert) — nur harte Sperren wie rm/Jail bleiben',
   'commandPolicy.loosen.title': 'Befehlsrechte lockern',
   'commandPolicy.loosen.message':
     'Befehlsstufe wechselt „{from}“ → „{to}“. Der Agent kann danach mehr Befehle ausführen.',

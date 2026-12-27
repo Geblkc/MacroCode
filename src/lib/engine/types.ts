@@ -97,18 +97,20 @@ export type ApprovalMode = 'manual' | 'auto-read' | 'auto-edit';
 /**
  * Komut çalıştırma kademesi (global kullanıcı ayarı).
  *
- * `ApprovalMode`'dan (yazma onayı) BAĞIMSIZ, yalnızca **daraltan** bir eksendir:
- * kabuk komutu çalıştırma (`exec` / `exec_readonly`) yetkisini kademelendirir.
+ * `ApprovalMode`'dan (yazma onayı) BAĞIMSIZ bir eksendir: kabuk komutu
+ * çalıştırma (`exec` / `exec_readonly`) yetkisini kademelendirir.
  *
  * - `off`             → komut çalıştırma tamamen kapalı (kill-switch).
  * - `readonly`        → yalnızca güvenli inceleme komutları (`_readOnly`), `exec` yok.
  * - `ask`             → varsayılan: allowlist içi onaylı, allowlist dışı onay kartıyla.
  * - `auto-allowlist`  → allowlist içi komutlar onaysız koşar; allowlist dışı yine onaylı.
+ * - `full-access`     → **onay sorulmaz**: allowlist içi/dışı ayrımı yapılmaz, her
+ *                        komut onaysız koşar. Yalnız sert kilitler (rm kuralları,
+ *                        komut-çalıştıran flag'ler, dosya/cwd jail'i) geçerli kalır.
  *
- * Sert kilitler (rm kuralları, komut-çalıştıran flag'ler, dosya/cwd jail'i)
- * hiçbir kademede gevşemez — kademe yalnızca yetkiyi azaltabilir.
+ * Sert kilitler hiçbir kademede gevşemez — `full-access` de onları açamaz.
  */
-export type CommandPolicy = 'off' | 'readonly' | 'ask' | 'auto-allowlist';
+export type CommandPolicy = 'off' | 'readonly' | 'ask' | 'auto-allowlist' | 'full-access';
 
 /** Politika reddinin makine-okunur kodu (audit + model hata metni). */
 export type PolicyDecisionCode = 'command_policy_off' | 'command_policy_readonly';

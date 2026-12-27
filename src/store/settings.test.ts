@@ -456,6 +456,8 @@ describe('settings — komut kademesi (commandPolicy)', () => {
     expect(useSettingsStore.getState().commandPolicy).toBe('readonly');
     useSettingsStore.getState().setCommandPolicy('auto-allowlist');
     expect(useSettingsStore.getState().commandPolicy).toBe('auto-allowlist');
+    useSettingsStore.getState().setCommandPolicy('full-access');
+    expect(useSettingsStore.getState().commandPolicy).toBe('full-access');
     useSettingsStore.getState().setCommandPolicy('ask');
     expect(useSettingsStore.getState().commandPolicy).toBe('ask');
   });

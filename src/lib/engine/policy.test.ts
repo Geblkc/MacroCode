@@ -554,6 +554,26 @@ describe('Faz C — policy', () => {
     );
   });
 
+  it('exec_readonly: `full-access` kademesi allowlist dışı komutu da onaysız geçirir', () => {
+    const d = decideTool(
+      'exec_readonly',
+      { cmd: 'curl', args: ['x'] },
+      'manual',
+      {},
+      'full-access',
+    );
+    expect(d).toEqual({ allowed: true, autoApproved: true });
+    // Sert kilitler kademeden bağımsız: kaçış bayrağı `full-access`te de reddedilir.
+    const bad = decideTool(
+      'exec_readonly',
+      { cmd: 'find', args: ['.', '-delete'] },
+      'manual',
+      {},
+      'full-access',
+    );
+    expect(bad.allowed).toBe(false);
+  });
+
   it('exec_readonly: allowlist dışı ve kaçış bayrakları reddedilir', () => {
     // Allowlist dışı komut.
     const unknown = decideTool('exec_readonly', { cmd: 'curl', args: ['x'] }, 'manual');

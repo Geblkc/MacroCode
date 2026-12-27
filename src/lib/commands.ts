@@ -816,6 +816,10 @@ export function handleSlashCommand(raw: string, ctx: CommandContext): CommandRes
       if (parsed.policy === 'auto-allowlist') {
         lines.push({ type: 'warn', content: t('commands.permissionsAutoWarn') });
       }
+      // `full-access` en geniş kademe: allowlist tümüyle devre dışı.
+      if (parsed.policy === 'full-access') {
+        lines.push({ type: 'warn', content: t('commands.permissionsFullWarn') });
+      }
       if (parsed.policy === 'off') {
         lines.push({ type: 'sys', content: t(commandPolicyDescKey(parsed.policy)) });
       }

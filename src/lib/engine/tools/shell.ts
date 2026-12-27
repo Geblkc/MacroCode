@@ -209,7 +209,12 @@ export async function toolExec(
   // çalışır. Rust tarafı bu bayrakla allowlist kontrolünü atlar (yalnızca
   // o çağrı için; rm/predicate/jail kontrolleri yine de çalışır).
   // `exec_readonly` allowlist dışı komutları hiç kabul etmez.
-  const allowUnlisted = !opts?.readOnly && !!d.unlisted && !!opts?.approved;
+  //
+  // `full-access` (tümüne izin ver): allowlist hiç aranmaz ve onay kartı da
+  // doğmadığı için `approved` gelmez → bayrak kademeden türetilir. Her iki
+  // komut aracı için geçerlidir (plan/ask modundaki `exec_readonly` dahil).
+  const fullAccess = commandPolicy === 'full-access';
+  const allowUnlisted = fullAccess || (!opts?.readOnly && !!d.unlisted && !!opts?.approved);
   const cmd = strArg(call.args, 'cmd', '');
   const rawArgs = Array.isArray(call.args.args)
     ? (call.args.args as unknown[]).filter((a): a is string => typeof a === 'string')
@@ -236,8 +241,10 @@ export async function toolExec(
       extraAllow,
       allowUnlisted,
       // Onaysız salt-okunur yol: Rust yalnızca `_readOnly` tablosundaki
-      // komutları kabul eder (TS policy atlatılsa bile).
-      readOnly: !!opts?.readOnly && !opts?.approved,
+      // komutları kabul eder (TS policy atlatılsa bile). `full-access`
+      // kullanıcının açık "tümüne izin ver" kararıdır → tablo zorlanmaz
+      // (rm/predicate/jail sert kilitleri Rust'ta yine çalışır).
+      readOnly: !!opts?.readOnly && !opts?.approved && !fullAccess,
       // Komut kademesi kill-switch'i: `off` → Rust allowlist'ten ÖNCE
       // reddeder (TS policy atlatılsa bile komut çalışmaz).
       commandsEnabled: commandPolicy !== 'off',

@@ -166,9 +166,6 @@ export default function CommandPolicySelector({ disabled }: Props) {
               )}
             </button>
           ))}
-          <div className="mode-dropdown-foot" aria-hidden="true">
-            {t('commandPolicy.footHint')}
-          </div>
         </div>
       )}
 

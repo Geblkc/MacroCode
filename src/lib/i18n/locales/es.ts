@@ -1055,6 +1055,8 @@ export const es: Record<TranslationKey, Message> = {
   'commands.permissionsCancelled': '! nivel de comandos sin cambios (confirmación cancelada)',
   'commands.permissionsAutoWarn':
     '! allowlist sin aprobación: los comandos de la lista permitida se ejecutan sin tarjeta de aprobación (los demás siguen preguntando)',
+  'commands.permissionsFullWarn':
+    '! permitir todo: se ignora la allowlist y cada comando se ejecuta sin confirmación — solo quedan bloqueos duros como rm/jail',
   'commands.modeCurrent': '/// modo del agente: {mode} · /mode build|plan|ask',
   'commands.modeSet': '/// modo del agente cambiado a: {mode}',
   'commands.modeInvalid': '✗ modo de agente no válido · build | plan | ask',
@@ -1237,8 +1239,8 @@ export const es: Record<TranslationKey, Message> = {
   'policy.commandPolicy.readonly': 'solo lectura',
   'policy.commandPolicy.ask': 'con confirmación',
   'policy.commandPolicy.auto': 'allowlist sin confirmación',
+  'policy.commandPolicy.full': 'permitir todo',
   'commandPolicy.title': 'Nivel de comandos',
-  'commandPolicy.footHint': 'Restringir siempre es libre · ampliar pide confirmación',
   'policy.commandPolicyDesc.off':
     'Ejecutar comandos está totalmente desactivado — el agente no puede ejecutar ninguna orden de shell',
   'policy.commandPolicyDesc.readonly':
@@ -1247,6 +1249,8 @@ export const es: Record<TranslationKey, Message> = {
     'Predeterminado: los comandos pasan por una tarjeta de aprobación (salvo inspección segura)',
   'policy.commandPolicyDesc.auto':
     'Los comandos de la allowlist se ejecutan sin confirmación; el resto sigue preguntando',
+  'policy.commandPolicyDesc.full':
+    'Todos los comandos se ejecutan sin confirmación (se ignora la allowlist) — solo quedan bloqueos duros como rm/jail',
   'commandPolicy.loosen.title': 'Ampliar los permisos de comando',
   'commandPolicy.loosen.message':
     'El nivel de comandos cambiará de «{from}» a «{to}». El agente podrá ejecutar más comandos.',
