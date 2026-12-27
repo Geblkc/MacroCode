@@ -203,6 +203,10 @@ interface SettingsStore {
   mcpTimeoutMs: number;
   /** Agent adım üst sınırı. `0` = sınırsız (varsayılan); 1–200 = güvenlik sönümü. */
   agentMaxSteps: number;
+  /** P1: takım koşusu toplam token tavanı. `0` = sınırsız. */
+  teamBudgetTokens: number;
+  /** P1: takım koşusu toplam tahmini USD tavanı. `0` = sınırsız. */
+  teamBudgetUsd: number;
   /** Faz 6: denetim kaydı tutulsun mu (default true). */
   auditEnabled: boolean;
   /** Görünüm: yüksek kontrast paleti (token override). */
@@ -302,6 +306,10 @@ interface SettingsStore {
   setMcpTimeoutMs: (ms: number) => void;
   /** Agent adım sınırı (0 = sınırsız, 1–200 aralığına kırpılır). */
   setAgentMaxSteps: (n: number) => void;
+  /** P1: takım token tavanı (0 = sınırsız, üst sınır 1 milyar). */
+  setTeamBudgetTokens: (n: number) => void;
+  /** P1: takım USD tavanı (0 = sınırsız, üst sınır 10.000). */
+  setTeamBudgetUsd: (n: number) => void;
   setAuditEnabled: (v: boolean) => void;
   setContrast: (v: ContrastMode) => void;
   setUiFont: (v: UiFontMode) => void;
@@ -401,6 +409,8 @@ export const useSettingsStore = create<SettingsStore>()(
       execTimeoutMs: 300_000,
       mcpTimeoutMs: 120_000,
       agentMaxSteps: 0,
+      teamBudgetTokens: 0,
+      teamBudgetUsd: 0,
       auditEnabled: true,
       // Görünüm varsayılanları: normal kontrast + Inter arayüz fontu AÇIK.
       // (Kullanıcı Ayarlar → Görünüm'den yüksek kontrasta geçebilir; persist
@@ -730,6 +740,16 @@ export const useSettingsStore = create<SettingsStore>()(
       setAgentMaxSteps: (n) =>
         set({ agentMaxSteps: Math.max(0, Math.min(200, Math.round(n || 0))) }),
 
+      setTeamBudgetTokens: (n) =>
+        set({
+          teamBudgetTokens: Math.max(0, Math.min(1_000_000_000, Math.round(n || 0))),
+        }),
+
+      setTeamBudgetUsd: (n) =>
+        set({
+          teamBudgetUsd: Math.max(0, Math.min(10_000, Math.round((n || 0) * 10_000) / 10_000)),
+        }),
+
       setAuditEnabled: (v) => set({ auditEnabled: v }),
 
       setContrast: (v) => set({ contrast: v }),
@@ -945,6 +965,8 @@ export const useSettingsStore = create<SettingsStore>()(
               execTimeoutMs: s.execTimeoutMs,
               mcpTimeoutMs: s.mcpTimeoutMs,
               agentMaxSteps: s.agentMaxSteps,
+              teamBudgetTokens: s.teamBudgetTokens,
+              teamBudgetUsd: s.teamBudgetUsd,
               auditEnabled: s.auditEnabled,
               contrast: s.contrast,
               uiFont: s.uiFont,

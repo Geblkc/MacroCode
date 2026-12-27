@@ -19,6 +19,7 @@ import type { AgentEvent } from './types';
 import { CORE_TOOLS } from './toolspec';
 import { t } from '../i18n/core';
 import { NetworkStreamError, ProviderError } from '../providers/common';
+import { createTeamBudgetTracker } from './teamBudget';
 
 /** Eski `runAgent` yerine: kullanıcı mesajı geçmişe eklenip tek tur çalıştırılır. */
 async function runAgentCompat(
@@ -142,6 +143,39 @@ describe('Faz F — agent loop', () => {
     expect(toolCounts).toEqual([CORE_TOOLS.length, CORE_TOOLS.length, 0]);
     expect(events.some((e) => e.k === 'notice')).toBe(true);
     expect(events.filter((e) => e.k === 'done')).toHaveLength(1);
+  });
+
+  it('takım bütçe tavanı aşılınca araç çalıştırmadan durur ve notice üretir', async () => {
+    const events: AgentEvent[] = [];
+    const budget = createTeamBudgetTracker({ maxTokens: 100 });
+    let streams = 0;
+    let toolsRun = 0;
+    const r = await runAgentCompat('incele', [], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      workspaceRoot: '/tmp',
+      budget,
+      onEvent: (e) => events.push(e),
+      streamImpl: async ({ onChunk }) => {
+        streams++;
+        onChunk({
+          text: '',
+          done: false,
+          toolCalls: [{ id: 'c1', name: 'read_file', args: { path: 'a.ts' } }],
+        });
+        onChunk({ text: '', done: true, usage: { input: 150, output: 10 } });
+      },
+      runToolImpl: async () => {
+        toolsRun++;
+        return 'içerik';
+      },
+    });
+    expect(streams).toBe(1);
+    expect(toolsRun).toBe(0);
+    expect(r.steps).toBe(1);
+    expect(budget.snapshot()).toMatchObject({ tokens: 160, exceeded: 'tokens' });
+    expect(events.some((e) => e.k === 'notice' && e.text.includes('160/100'))).toBe(true);
   });
 
   it('varsayılan adım sınırı yok: 8 adımı aşan araç zinciri kesilmez', async () => {

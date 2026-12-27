@@ -834,6 +834,8 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setExecTimeoutMs(draft.execTimeoutMs);
     s.setMcpTimeoutMs(draft.mcpTimeoutMs);
     s.setAgentMaxSteps(draft.agentMaxSteps);
+    s.setTeamBudgetTokens(draft.teamBudgetTokens);
+    s.setTeamBudgetUsd(draft.teamBudgetUsd);
     s.setAuditEnabled(draft.auditEnabled);
     s.setContrast(draft.contrast);
     s.setUiFont(draft.uiFont);

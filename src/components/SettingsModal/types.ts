@@ -127,6 +127,8 @@ export interface Draft {
   mcpTimeoutMs: number;
   /** Agent adım sınırı: 0 = sınırsız, 1–200 = güvenlik sönümü. */
   agentMaxSteps: number;
+  teamBudgetTokens: number;
+  teamBudgetUsd: number;
   auditEnabled: boolean;
   /** Görünüm: yüksek kontrast paleti. */
   contrast: 'normal' | 'high';

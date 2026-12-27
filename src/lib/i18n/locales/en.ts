@@ -686,6 +686,12 @@ export const en: Record<TranslationKey, Message> = {
   'settings.chat.execTimeout': 'Command timeout upper bound (seconds)',
   'settings.chat.execTimeoutNote':
     'Global upper bound for long build/test commands (1–600 s). Default: 300 s.',
+  'settings.chat.teamBudgetTokens': 'Team token budget',
+  'settings.chat.teamBudgetTokensNote':
+    'Maximum total tokens (coordinator + teammates) per team run. 0 = unlimited. When reached, the run stops before the next turn.',
+  'settings.chat.teamBudgetUsd': 'Team cost budget (USD)',
+  'settings.chat.teamBudgetUsdNote':
+    'Maximum estimated spend per team run. 0 = unlimited. Requires model prices; unknown prices count as $0.',
   'settings.chat.agentMaxSteps': 'Agent step limit (0 = unlimited)',
   'settings.chat.agentMaxStepsNote':
     '0 = unlimited (default): large files are not cut off mid-write. A value between 1–200 adds an optional safety cap.',
@@ -1306,6 +1312,8 @@ export const en: Record<TranslationKey, Message> = {
     '✗ {provider}/{model} does not support agent mode · try /provider {providers} or switch to a tool-capable model',
   'agent.errNoApiKey': '✗ API key missing · add one with /key',
   'agent.errEmptyReply': '✗ the agent returned nothing · try rephrasing',
+  'agent.budgetLimitNotice':
+    '/// team budget limit reached ({limit}) — stopping; raise the limit in Settings → Advanced to continue',
   'agent.stepLimitNotice': {
     one: '/// step limit reached ({count} step) · asking for the final answer',
     other: '/// step limit reached ({count} steps) · asking for the final answer',

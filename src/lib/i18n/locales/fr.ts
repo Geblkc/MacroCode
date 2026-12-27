@@ -703,6 +703,12 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.chat.execTimeout': 'Limite supérieure du délai des commandes (secondes)',
   'settings.chat.execTimeoutNote':
     'Limite globale pour les longues commandes de build/test (1–600 s). Par défaut : 300 s.',
+  'settings.chat.teamBudgetTokens': 'Budget de jetons d’équipe',
+  'settings.chat.teamBudgetTokensNote':
+    'Nombre maximal total de jetons (coordinateur + équipiers) par exécution d’équipe. 0 = illimité. À l’atteinte de la limite, l’exécution s’arrête avant le tour suivant.',
+  'settings.chat.teamBudgetUsd': 'Budget de coût d’équipe (USD)',
+  'settings.chat.teamBudgetUsdNote':
+    'Dépense estimée maximale par exécution d’équipe. 0 = illimité. Nécessite les prix des modèles ; les prix inconnus comptent comme 0 $.',
   'settings.chat.agentMaxSteps': 'Limite d’étapes de l’agent (0 = illimité)',
   'settings.chat.agentMaxStepsNote':
     '0 = illimité (par défaut) : les gros fichiers ne sont pas interrompus en cours d’écriture. Une valeur entre 1 et 200 ajoute une limite de sécurité facultative.',
@@ -1341,6 +1347,8 @@ export const fr: Record<TranslationKey, Message> = {
     '✗ {provider}/{model} ne gère pas le mode agent · essayez /provider {providers} ou passez à un modèle compatible tools',
   'agent.errNoApiKey': '✗ clé API manquante · ajoutez-en une avec /key',
   'agent.errEmptyReply': '✗ l’agent n’a rien renvoyé · reformulez',
+  'agent.budgetLimitNotice':
+    '/// limite de budget de l’équipe atteinte ({limit}) — arrêt ; augmentez la limite dans Paramètres → Avancé pour continuer',
   'agent.stepLimitNotice': {
     one: '/// limite d’étapes atteinte ({count} étape) · réponse finale demandée',
     other: '/// limite d’étapes atteinte ({count} étapes) · réponse finale demandée',

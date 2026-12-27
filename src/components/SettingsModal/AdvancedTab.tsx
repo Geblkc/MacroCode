@@ -107,6 +107,45 @@ export default function AdvancedTab({ draft, patch }: Props) {
           <span className="field-note">{t('settings.chat.agentMaxStepsNote')}</span>
         </div>
 
+        <div className="field" id="setting-teamBudgetTokens">
+          <label className="field-label">{t('settings.chat.teamBudgetTokens')}</label>
+          <input
+            className="input"
+            type="number"
+            min={0}
+            max={1_000_000_000}
+            step={1000}
+            value={draft.teamBudgetTokens}
+            onChange={(e) =>
+              patch({
+                teamBudgetTokens: Math.max(
+                  0,
+                  Math.min(1_000_000_000, Math.round(Number(e.target.value) || 0)),
+                ),
+              })
+            }
+          />
+          <span className="field-note">{t('settings.chat.teamBudgetTokensNote')}</span>
+        </div>
+
+        <div className="field" id="setting-teamBudgetUsd">
+          <label className="field-label">{t('settings.chat.teamBudgetUsd')}</label>
+          <input
+            className="input"
+            type="number"
+            min={0}
+            max={10_000}
+            step={0.01}
+            value={draft.teamBudgetUsd}
+            onChange={(e) =>
+              patch({
+                teamBudgetUsd: Math.max(0, Math.min(10_000, Number(e.target.value) || 0)),
+              })
+            }
+          />
+          <span className="field-note">{t('settings.chat.teamBudgetUsdNote')}</span>
+        </div>
+
         <div className="checkrow" id="setting-audit">
           <Switch
             checked={draft.auditEnabled}

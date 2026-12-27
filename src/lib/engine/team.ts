@@ -24,6 +24,7 @@
  * - `auto-read` → **kapalı**. Bu mod açıkça "salt-okunur keşif" modudur, yazma
  *   araçları orada zaten hiçbir ajanda çalışmaz (`policy.ts` B.7).
  */
+import { teamBudgetExceededText, type TeamBudgetTracker } from './teamBudget';
 import type { AgentProfile, AgentMode, Provider, TeamIsolation, TeamSpec } from '../../types';
 import type { AgentEvent, ApprovalMode } from './types';
 import type { AgentHistoryItem } from './agent';
@@ -122,6 +123,8 @@ export interface TeamDeps {
    * lead koşusunda taze bir `{ used: 0 }` geçirir.
    */
   verifierRounds?: { used: number };
+  /** P1: takım bütçe tavanı sayacı; aşıldıysa yeni worker koşturulmaz. */
+  budget?: TeamBudgetTracker;
 }
 
 /** A3 — worktree modunda eşzamanlı izole worker üst sınırı (disk/IO koruması). */
@@ -749,6 +752,10 @@ export async function runDelegation(
       }
       if (signal?.aborted) {
         return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
+      }
+      const budgetNow = deps.budget?.snapshot();
+      if (budgetNow?.exceeded) {
+        return { task, profile, ok: false, text: teamBudgetExceededText(budgetNow), steps: 0 };
       }
       const gated = isolated && profile.write === true;
       let worktreeHeld = false;

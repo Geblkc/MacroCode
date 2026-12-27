@@ -53,6 +53,8 @@ describe('draftFromStore — store → taslak kopyalaması', () => {
         execTimeoutMs: 45_000,
         mcpTimeoutMs: 30_000,
         agentMaxSteps: 7,
+        teamBudgetTokens: 50000,
+        teamBudgetUsd: 2.5,
         auditEnabled: false,
         contrast: 'high',
         uiFont: 'mono',

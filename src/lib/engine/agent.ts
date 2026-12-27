@@ -3,6 +3,7 @@
  * UI'dan bağımsız: provider stream + tool koşucular enjekte edilebilir (test için).
  */
 import { getProvider } from '../providers';
+import { costForTokens } from '../pricing';
 import { appendAudit } from '../db';
 import type { ChatItem, StreamChunk } from '../providers/common';
 import {
@@ -13,7 +14,7 @@ import {
   withRetry,
 } from '../providers/common';
 import type { RetryInfo, TokenUsage } from '../providers/common';
-import type { AgentMode, Message, Model, ModelParams, Provider } from '../../types';
+import type { AgentMode, Message, Model, ModelParams, ModelPrice, Provider } from '../../types';
 import { CORE_TOOLS, strArg, teamToolsFor } from './toolspec';
 import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from './agentModes';
 import type {
@@ -45,6 +46,7 @@ import { runMcpTool } from './mcp/pool';
 import { runSubagent } from './subagent';
 import { executeDelegation, executeMergeWorker, type TeamDeps } from './team';
 import { executeTeamTask, type TeamTaskContext } from './teamTasks';
+import { usageTokens, type TeamBudgetTracker } from './teamBudget';
 import { acquireWriteLock, fileWriteScope, writeLockScope } from './writeLock';
 import { toolExec } from './tools/shell';
 import { prepareToolOutput, type ToolOutputStore } from './toolOutput';
@@ -127,6 +129,10 @@ export interface AgentDeps {
   team?: TeamDeps;
   /** P1: paylaşılan takım görev panosu bağlamı (lead-only). */
   teamTasks?: TeamTaskContext;
+  /** P1: takım bütçe tavanı sayacı (lead + worker'lar paylaşır). */
+  budget?: TeamBudgetTracker;
+  /** Bütçe maliyet hesabı için bu modelin fiyatı (yoksa maliyet 0 sayılır). */
+  price?: ModelPrice;
   /** Takım etiketi: mesajları hangi ajanın ürettiğini izlemek için. */
   agentId?: string;
   agentName?: string;
@@ -770,6 +776,10 @@ async function streamOneTurn(
   );
   // Faz 7 A4: turun usage'ı toplama eklenir (her tur ayrı bir istektir).
   state.usage = sumUsage(state.usage, turnUsage);
+  // P1: takım bütçesi lead + worker'lar arasında paylaşılan sayaçtan geçer.
+  if (turnUsage && deps.budget) {
+    deps.budget.add(usageTokens(turnUsage), costForTokens(turnUsage, deps.price));
+  }
   // Bağlam göstergesi için **son adımın** kullanımı ayrıca bildirilir;
   // `done` olayı ise tur boyunca kümülatif toplamı taşır (maliyet).
   if (turnUsage) deps.onEvent({ k: 'usage', usage: turnUsage });
@@ -1053,11 +1063,26 @@ export function createAgentRun(
     // `maxSteps === 0` sınırsız mod: model araçsız bir final cevap üretene
     // (veya kullanıcı iptal edene) kadar döner. Pozitif sınırda döngü burada
     // kırılır ve aşağıdaki kapanış turu devreye girer.
+    let budgetBlocked = false;
     for (;;) {
       if (aborted || deps.signal?.aborted) break;
+      if (deps.budget?.snapshot().exceeded) {
+        budgetBlocked = true;
+        break;
+      }
       if (maxSteps > 0 && steps >= maxSteps) break;
       const turn = await streamOneTurn(msgs, runDeps, state);
       steps += 1;
+      const budgetHit = deps.budget?.snapshot();
+      if (budgetHit?.exceeded) {
+        const limit =
+          budgetHit.exceeded === 'tokens'
+            ? `${budgetHit.tokens}/${budgetHit.maxTokens ?? '?'} tokens`
+            : `$${budgetHit.costUsd.toFixed(4)}/$${(budgetHit.maxCostUsd ?? 0).toFixed(2)}`;
+        deps.onEvent({ k: 'notice', text: t('agent.budgetLimitNotice', { limit }) });
+        budgetBlocked = true;
+        break;
+      }
       const { stepText, toolCalls, thinking } = turn;
       lastTurnHadTools = toolCalls.length > 0;
       if (thinking.length > 0) {
@@ -1262,6 +1287,7 @@ export function createAgentRun(
       maxSteps > 0 &&
       lastTurnHadTools &&
       steps >= maxSteps &&
+      !budgetBlocked &&
       !aborted &&
       !deps.signal?.aborted
     ) {

@@ -55,6 +55,8 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     execTimeoutMs: 300_000,
     mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,
+    teamBudgetTokens: 0,
+    teamBudgetUsd: 0,
     auditEnabled: true,
     contrast: 'high',
     uiFont: 'inter',

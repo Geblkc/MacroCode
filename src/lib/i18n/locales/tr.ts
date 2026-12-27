@@ -693,6 +693,12 @@ export const tr = {
   'settings.chat.execTimeout': 'Komut zaman aşımı üst sınırı (saniye)',
   'settings.chat.execTimeoutNote':
     'Uzun build/test komutları için genel üst sınır (1–600 sn). Varsayılan: 300 sn.',
+  'settings.chat.teamBudgetTokens': 'Takım token bütçesi',
+  'settings.chat.teamBudgetTokensNote':
+    'Takım koşusu başına toplam token üst sınırı (koordinatör + worker’lar). 0 = sınırsız. Sınıra ulaşılınca sonraki tur başlamadan koşu durur.',
+  'settings.chat.teamBudgetUsd': 'Takım maliyet bütçesi (USD)',
+  'settings.chat.teamBudgetUsdNote':
+    'Takım koşusu başına tahmini harcama üst sınırı. 0 = sınırsız. Model fiyatları gerekir; bilinmeyen fiyat 0$ sayılır.',
   'settings.chat.agentMaxSteps': 'Agent adım sınırı (0 = sınırsız)',
   'settings.chat.agentMaxStepsNote':
     '0 = sınırsız (varsayılan): büyük dosyalar yazılırken iş yarıda kesilmez. 1–200 arası bir değer isteğe bağlı güvenlik sönümü ekler.',
@@ -1303,6 +1309,8 @@ export const tr = {
     '✗ {provider}/{model} agent modunu desteklemiyor · /provider {providers} dene veya tools destekli modele geç',
   'agent.errNoApiKey': '✗ api anahtarı eksik · /key ile ekleyebilirsin',
   'agent.errEmptyReply': '✗ agent boş döndü · farklı ifade dene',
+  'agent.budgetLimitNotice':
+    '/// takım bütçe sınırına ulaşıldı ({limit}) — duruldu; devam etmek için Ayarlar → Gelişmiş bölümünden sınırı artırın',
   'agent.stepLimitNotice': {
     one: '/// adım sınırına ulaşıldı ({count} adım) · son cevap isteniyor',
     other: '/// adım sınırına ulaşıldı ({count} adım) · son cevap isteniyor',

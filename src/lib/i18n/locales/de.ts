@@ -704,6 +704,12 @@ export const de: Record<TranslationKey, Message> = {
   'settings.chat.execTimeout': 'Obergrenze für Befehls-Timeout (Sekunden)',
   'settings.chat.execTimeoutNote':
     'Globale Obergrenze für lange Build-/Test-Befehle (1–600 s). Standard: 300 s.',
+  'settings.chat.teamBudgetTokens': 'Team-Token-Budget',
+  'settings.chat.teamBudgetTokensNote':
+    'Maximale Gesamttokens (Koordinator + Teammitglieder) pro Team-Lauf. 0 = unbegrenzt. Bei Erreichen stoppt der Lauf vor der nächsten Runde.',
+  'settings.chat.teamBudgetUsd': 'Team-Kostenbudget (USD)',
+  'settings.chat.teamBudgetUsdNote':
+    'Maximale geschätzte Ausgaben pro Team-Lauf. 0 = unbegrenzt. Benötigt Modellpreise; unbekannte Preise zählen als 0 $.',
   'settings.chat.agentMaxSteps': 'Agent-Schrittlimit (0 = unbegrenzt)',
   'settings.chat.agentMaxStepsNote':
     '0 = unbegrenzt (Standard): große Dateien werden nicht mitten im Schreiben abgebrochen. Ein Wert zwischen 1–200 fügt eine optionale Sicherheitsgrenze hinzu.',
@@ -1338,6 +1344,8 @@ export const de: Record<TranslationKey, Message> = {
     '✗ {provider}/{model} unterstützt keinen Agent-Modus · /provider {providers} versuchen oder auf ein Tool-fähiges Modell wechseln',
   'agent.errNoApiKey': '✗ API-Schlüssel fehlt · mit /key hinzufügen',
   'agent.errEmptyReply': '✗ der Agent gab nichts zurück · formuliere es anders',
+  'agent.budgetLimitNotice':
+    '/// Team-Budgetlimit erreicht ({limit}) — angehalten; zum Fortfahren das Limit in Einstellungen → Erweitert erhöhen',
   'agent.stepLimitNotice': {
     one: '/// Schrittlimit erreicht ({count} Schritt) · finale Antwort wird angefordert',
     other: '/// Schrittlimit erreicht ({count} Schritte) · finale Antwort wird angefordert',

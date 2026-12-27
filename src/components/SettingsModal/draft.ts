@@ -46,6 +46,8 @@ export function blankDraft(): Draft {
     execTimeoutMs: 300_000,
     mcpTimeoutMs: 120_000,
     agentMaxSteps: 0,
+    teamBudgetTokens: 0,
+    teamBudgetUsd: 0,
     auditEnabled: true,
     // Store varsayılanlarıyla aynı: normal kontrast + Inter arayüz fontu açık.
     contrast: 'normal',
@@ -88,6 +90,8 @@ export function draftFromStore(s: SettingsState): Draft {
   next.execTimeoutMs = s.execTimeoutMs;
   next.mcpTimeoutMs = s.mcpTimeoutMs;
   next.agentMaxSteps = s.agentMaxSteps;
+  next.teamBudgetTokens = s.teamBudgetTokens ?? 0;
+  next.teamBudgetUsd = s.teamBudgetUsd ?? 0;
   next.auditEnabled = s.auditEnabled;
   next.contrast = s.contrast;
   next.uiFont = s.uiFont;
