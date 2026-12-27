@@ -89,6 +89,7 @@ const PHASE_KEY: Record<TeamRunPhase, TranslationKey> = {
   thinking: 'team.phase.thinking',
   writing: 'team.phase.writing',
   tool: 'team.phase.tool',
+  awaiting_approval: 'team.phase.awaiting_approval',
   finalizing: 'team.phase.finalizing',
 };
 

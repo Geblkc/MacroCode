@@ -23,7 +23,10 @@ import { useTeamActivityStore } from '../store/teamActivity';
 import { useSettingsStore } from '../store/settings';
 import { deriveApprovalMode, useWorkspaceStore } from '../store/workspace';
 import { labelOfRoot } from '../lib/workspace';
-import { scopeOfSession, sessionScopeBlockReason } from '../lib/workspaceScope';
+import { runRootForSession } from '../lib/workspaceScope';
+import { normalizeTeamSpec, teamRosterPrompt } from '../lib/engine/team';
+import { normalizeTeamTasks, teamTasksPrompt, type TeamTaskContext } from '../lib/engine/teamTasks';
+import { createTeamBudgetTracker, normalizeTeamBudgetLimits } from '../lib/engine/teamBudget';
 import { apiKeyFor, providerDisabledMessage, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
@@ -41,37 +44,17 @@ import { mcpBudgetNotice } from '../lib/mcpToolNotice';
 import { makeSummarizeFn, summarizerConfig } from '../lib/summarize';
 import { useT } from '../lib/i18n';
 import { t } from '../lib/i18n/core';
-import type { AgentMode, AgentProfile, Provider, ToolEvent } from '../types';
+import type { AgentMode, Provider, ToolEvent } from '../types';
 import { isBlankAssistantMessage } from '../lib/message';
 import { getModePrompt, normalizeAgentMode, resolveRestoreMode } from '../lib/engine/agentModes';
-import {
-  buildWorkerSystemPrompt,
-  normalizeTeamSpec,
-  workerApprovalNotice,
-  teamRosterPrompt,
-  workerBlockedTools,
-  workerApprovalMode,
-  workerEffectiveMode,
-  workerWriteAllowed,
-  TEAM_WORKER_TIMEOUT_MS,
-  type TeamWorkerRequest,
-  type TeamWorkerResult,
-  type TeamMergeOutcome,
-} from '../lib/engine/team';
-import {
-  joinRootRel,
-  teamBranchName,
-  teamWorktreePathForBranch,
-  teamWorktreeRelPath,
-} from '../lib/engine/teamWorktree';
-import { gitApi } from '../lib/git/api';
 import { cancelWriteLocksForSession, resetWriteLocks } from '../lib/engine/writeLock';
-import { isPathInWriteScope } from '../lib/engine/writeScope';
 import {
-  buildSubagentContext,
-  capSubagentResult,
-  subagentContextBudget,
-} from '../lib/engine/subagentContext';
+  createWorkerApprovalGate,
+  isWorkerRunApproval,
+  splitWorkerDecisions,
+} from '../lib/engine/workerApprovals';
+import { delegationJournalStore } from '../lib/engine/delegationJournal';
+import { makeTeamRunner } from './teamWorkerRunner';
 import { previewArgs, toolTarget } from '../lib/engine/toolPreview';
 import { normalizeOutput, stripAnsi } from '../lib/toolOutputDisplay';
 import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
@@ -101,12 +84,31 @@ interface ActiveAgentRun {
 const activeRuns = new Map<string, ActiveAgentRun>();
 
 /**
+ * D1 — açılışta delegasyon günlüğünden sürülen oturumlar. Boot'taki dürüst
+ * "yarım kalan delegasyon" uyarısı bu oturumlar için gösterilmez; günlük
+ * otomatik sürer ve çağrı tamamlanınca tool-result eklenir.
+ */
+const delegationResumeSessions = new Set<string>();
+
+export function isDelegationRecoveryActive(sessionId: string): boolean {
+  return delegationResumeSessions.has(sessionId);
+}
+
+/**
  * Faz 1 — takım worker'larının iptal denetleyicileri (runId → controller).
  *
  * Worker'lar üst run'ın içinde ama kendi `assistantId`/`runId`'leriyle yaşar;
  * kullanıcı tek bir worker'ı Takım pane'inden durdurabilsin diye ayrı tutulur.
  */
 const teamAbortControllers = new Map<string, AbortController>();
+
+/**
+ * B1 — run-scoped worker onay kapısı. Worker'ın onay bekleyen çağrıları burada
+ * kayıtlıdır; kullanıcı kararı `resolvePending` içinde önce buraya yönlendirilir
+ * (lead run'ına değil). Oturumdan bağımsız modül ömrü vardır; geçmiş id'ler
+ * stale kart tıklamasında lead'e sızmayı engeller.
+ */
+const workerApprovalGate = createWorkerApprovalGate();
 
 /** Tek bir worker'ı iptal eder (Takım pane'i). */
 export function abortTeamRun(runId: string): void {
@@ -237,6 +239,12 @@ export function makeRunEventHandler(opts: {
   agentId?: string;
   agentName?: string;
   runId?: string;
+  /**
+   * Koşunun kökü (istatistik `project` etiketi için). Çok-köklü çalışmada
+   * açık kök değil, **oturumun kendi kökü** yazılır — usage kaydı turun
+   * gerçekte çalıştığı projeyi taşısın.
+   */
+  workspaceRoot?: string;
 }): RunEventHandler {
   const { sessionId, assistantId, provider, model, callNames, emit, activity } = opts;
   const agentTag = {
@@ -402,9 +410,11 @@ export function makeRunEventHandler(opts: {
         try {
           const settings = useSettingsStore.getState();
           const price = settings.prices[model];
+          // Çok-köklü çalışma: turun kökü açık workspace değil, oturumun
+          // köküdür → istatistik satırı gerçek projeyi taşır.
           const ws = useWorkspaceStore.getState();
-          const project =
-            ws.label || (ws.root ? ws.root.split(/[\\/]/).filter(Boolean).pop() : undefined);
+          const runRoot = opts.workspaceRoot || ws.root;
+          const project = runRoot ? labelOfRoot(runRoot) : undefined;
           pendingUsage.push({
             id: createId(),
             ts: Date.now(),
@@ -564,7 +574,7 @@ export function makeRunEventHandler(opts: {
  * mesajları temizlenir (onay akışı sonrası kalıntılar için).
  * `true` dönerse hiç görünür içerik üretilmemiş demektir.
  */
-function cleanBlankAssistantMessages(sessionId: string, onlyIds?: string[]): boolean {
+export function cleanBlankAssistantMessages(sessionId: string, onlyIds?: string[]): boolean {
   const store = useSessionStore.getState;
   const msgs = store().sessions.find((s) => s.id === sessionId)?.messages ?? [];
   let allBlank = true;
@@ -663,7 +673,12 @@ export function useAgent() {
       text: string,
       onToolLine?: (line: AgentToolLine) => void,
       images?: string[],
-      onPending?: (pending: ToolCall[]) => void,
+      /**
+       * `agentId` verilmezse lead'in bekleyen listesi olarak **değiştirilir**.
+       * Verilirse (worker onayı) kartlar o ajan etiketiyle mevcut bekleyenlere
+       * **eklenir** — aynı oturumda başka worker'ların kartları silinmesin.
+       */
+      onPending?: (pending: ToolCall[], agentId?: string) => void,
       /** Retry başlarken bilgi, tur bitince `null`. */
       onRetry?: (info: RetryInfo | null) => void,
     ): Promise<string | null> => {
@@ -686,13 +701,12 @@ export function useAgent() {
       const settings = useSettingsStore.getState();
       const ws = useWorkspaceStore.getState();
 
-      if (!ws.root) {
+      // Çok-köklü çalışma: koşu **oturumun kendi kapsamında** çalışır; açık
+      // klasör (aktif görünüm) değişse bile tur kendi kökünde sürer. Klasörsüz
+      // (eski) oturumlar açık kökle çalışmaya devam eder.
+      const runRoot = runRootForSession(session, ws.root);
+      if (!runRoot) {
         return t('agent.noWorkspace');
-      }
-      // Kapsam kapısı: başka klasöre ait bir sohbet açık klasörde çalıştırılmaz
-      // (araçlar yanlış kökte çalışırdı). Klasörsüz eski sohbetler serbest.
-      if (sessionScopeBlockReason(session, ws.root)) {
-        return t('agent.scopeMismatch', { path: scopeOfSession(session) });
       }
       if (settings.activeEndpointId) {
         return t('agent.errCustomEndpoint');
@@ -772,6 +786,7 @@ export function useAgent() {
         activity: { runId, update: updateActivity },
         agentId: 'lead',
         runId,
+        workspaceRoot: runRoot,
       });
       registerRunHandler(sessionId, handler);
       /**
@@ -787,7 +802,7 @@ export function useAgent() {
         configureMcp({
           servers: settings.mcpServers,
           secrets: settings.mcpSecrets,
-          root: ws.root,
+          root: runRoot,
           timeoutMs: settings.mcpTimeoutMs,
         });
         /**
@@ -801,14 +816,14 @@ export function useAgent() {
          */
         const mcpPromise = (async (): Promise<ToolDefinition[]> => {
           try {
-            const tools = await mcpToolsForAgent();
+            const tools = await mcpToolsForAgent(runRoot);
             if (settings.mcpServers.some((s) => s.enabled) && tools.length === 0) {
               emit({ type: 'warn', content: t('agent.mcpUnreachable') });
             } else if (tools.length > 0) {
               // Faz A: tool şemaları bağlamın görünmez parçası — kaç token
               // yediğini ölçüp eşik aşılırsa kullanıcıya söyle (kesme yok).
               try {
-                const budget = mcpBudgetSnapshot();
+                const budget = mcpBudgetSnapshot(runRoot);
                 const notice = mcpBudgetNotice(budget, windowFor(model, settings.customModels));
                 if (notice && shouldNotifyMcpBudget(sessionId, notice)) {
                   emit({ type: 'warn', content: notice });
@@ -826,7 +841,7 @@ export function useAgent() {
           // Faz 9 P9.1–P9.3: repo bağlamı (harita + AGENTS.md/README + kalıcı hafıza).
           // Önbellekli: aynı workspace'te her turda yeniden hazırlanmaz.
           try {
-            const repoCtx = await buildRepoContext(ws.root, {
+            const repoCtx = await buildRepoContext(runRoot, {
               model,
               customModels: settings.customModels,
             });
@@ -941,356 +956,39 @@ export function useAgent() {
         const teamProfiles = teamSpec?.profiles ?? [];
         const baseWorkerPrompt = session.systemPrompt || settings.systemPrompt || '';
         const workerMaxSteps = settings.agentMaxSteps > 0 ? Math.min(settings.agentMaxSteps, 6) : 6;
+        /**
+         * Koşu kökünün onay modu (türetilmiş). `ws.approvalMode` **canlı açık
+         * kapsamın** modudur — başka kökte koşan tur için yanlış onay modu
+         * uygulanırdı; `approvalModeByScope` + `runRoot` tek doğruluk kaynağı.
+         */
+        const runApprovalMode = deriveApprovalMode(ws.approvalModeByScope ?? {}, runRoot);
 
-        const runTeamWorker = async (req: TeamWorkerRequest): Promise<TeamWorkerResult> => {
-          const profile: AgentProfile = req.profile;
-          const workerRunId = createId();
-          const assistantId = createId();
-          const teamStore = useTeamActivityStore.getState;
-          const ctrl = new AbortController();
-          const abortFromParent = () => ctrl.abort();
-          if (req.signal) {
-            if (req.signal.aborted) ctrl.abort();
-            else req.signal.addEventListener('abort', abortFromParent, { once: true });
-          }
-          teamAbortControllers.set(workerRunId, ctrl);
-          // Duvar saati zaman aşımı: takılan sağlayıcı tüm delegasyonu
-          // bekletmesin. İptal, kullanıcı iptalinden ayrı raporlanır.
-          let timedOut = false;
-          const timeoutTimer = setTimeout(() => {
-            timedOut = true;
-            ctrl.abort();
-          }, TEAM_WORKER_TIMEOUT_MS);
-          teamStore().begin({
-            runId: workerRunId,
-            sessionId,
-            agentId: profile.id,
-            agentName: profile.name,
-            provider: profile.provider,
-            model: profile.model,
-            assistantId,
-          });
-          const workerKey = apiKeyFor(profile.provider, settings.apiKeys);
-          const fail = (message: string): TeamWorkerResult => {
-            clearTimeout(timeoutTimer);
-            teamStore().end(workerRunId, 'error', message);
-            teamAbortControllers.delete(workerRunId);
-            if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
-            return { text: '', steps: 0, error: message };
-          };
-          if (settings.disabledProviders.includes(profile.provider)) {
-            return fail(
-              providerDisabledMessage(profile.provider, settings.disabledProviders) ??
-                t('agent.errNoApiKey'),
-            );
-          }
-          if (providerNeedsKey(profile.provider) && !workerKey.trim()) {
-            return fail(t('agent.errNoApiKey'));
-          }
-          if (!supportsTools(profile.provider, profile.model, settings.customModels)) {
-            return fail(
-              t('agent.errNoTools', {
-                provider: profile.provider,
-                model: profile.model,
-                providers: PROVIDER_IDS.join('|'),
-              }),
-            );
-          }
-          // Faz 2: yazma yetkisi onay moduna göre belirlenir. `auto-read`
-          // salt-okunur keşif modudur → worker sessizce salt-okunura düşer
-          // (hata değil). `manual` modda koordinatörün `delegate` çağrısı onay
-          // kartına düşer ve kullanıcının onayı worker'ın yazma izni sayılır;
-          // `auto-edit` ise onaysız yazar. bkz. `team.workerWriteAllowed`.
-          const writable = workerWriteAllowed(profile, ws.approvalMode);
-          const workerMode = workerEffectiveMode(profile, ws.approvalMode);
-          // A3 — worktree izolasyonu: yazan worker kendi kopyasında koşar.
-          // Açılış hatası koşuyu düşürür (sessizce paylaşılan köke düşülmez —
-          // kullanıcı izolasyon beklerken yazmalar ana köke karışırdı).
-          const isolated = teamSpec?.isolation === 'worktree' && writable;
-          let workerRoot = ws.root;
-          let wtBranch: string | undefined;
-          let wtPath: string | undefined;
-          let wtCommitted = false;
-          let wtKeep = false;
-          if (isolated) {
-            wtBranch = teamBranchName(workerRunId, profile.id);
-            wtPath = joinRootRel(ws.root, teamWorktreeRelPath(workerRunId, profile.id));
-            try {
-              await gitApi.teamWorktreeAdd(ws.root, wtPath, wtBranch);
-            } catch (e) {
-              const detail =
-                (e as { message?: unknown } | null)?.message != null
-                  ? String((e as { message?: unknown }).message)
-                  : e instanceof Error
-                    ? e.message
-                    : String(e);
-              return fail(`${t('team.worktreeCreateFailed')}: ${detail}`);
-            }
-            workerRoot = wtPath;
-            teamStore().update(workerRunId, { branch: wtBranch, worktreePath: wtPath });
-          }
-          // Worker'ın kendi assistant mesajı (metin buraya akar).
-          store().addMessage(sessionId, {
-            id: assistantId,
-            role: 'assistant',
-            content: '',
-            timestamp: Date.now(),
-            model: profile.model,
-            provider: profile.provider,
-            agentId: profile.id,
-            agentName: profile.name,
-            runId: workerRunId,
-          });
-          const workerCallNames = new Map<string, string>();
-          const workerEmit = (line: AgentToolLine) => {
-            // Worker araç satırları ana zaman çizelgesine ajan etiketiyle düşer.
-            onToolLine?.({ ...line, content: `[${profile.name}] ${line.content}` });
-          };
-          const workerHandler = makeRunEventHandler({
-            sessionId,
-            assistantId,
-            provider: profile.provider,
-            model: profile.model,
-            callNames: workerCallNames,
-            emit: workerEmit,
-            agentId: profile.id,
-            agentName: profile.name,
-            runId: workerRunId,
-          });
-          const updateWorker = (patch: {
-            phase?: 'preparing' | 'thinking' | 'writing' | 'tool' | 'finalizing';
-            tool?: { id: string; name: string; target?: string } | null;
-            steps?: number;
-            assistantId?: string;
-          }) => teamStore().update(workerRunId, patch);
-          try {
-            // Worker kendi bütçesine göre kırpılmış geçmişle başlar.
-            const budget = subagentContextBudget(profile.model, settings.customModels);
-            const ctx = buildSubagentContext(req.history, budget);
-            const workerSystemPrompt = [
-              buildWorkerSystemPrompt(profile, baseWorkerPrompt, req.files, writable, wtBranch),
-              projectBlock,
-              `[workspace:${isolated && wtPath ? wtPath : ws.label || ws.root}]`,
-            ]
-              .filter(Boolean)
-              .join('\n')
-              .trim();
-            const workerRun = createAgentRun(
-              [...ctx.history, { role: 'user', content: req.task }],
-              {
-                provider: profile.provider,
-                apiKey: workerKey,
-                model: profile.model,
-                agentName: profile.name,
-                runId: workerRunId,
-                agentMode: workerMode,
-                toolsMode: workerMode,
-                // Faz 1: okuma worker'ı yazamaz/çalıştıramaz, alt-agent açamaz.
-                // Faz 2: yazabilen worker yazma araçlarını alır; özyineleme
-                // (`subagent`/`delegate`), planlama ve MCP yine kapalı.
-                disallowTools: workerBlockedTools(writable, liveCommandPolicy()),
-                // Faz 2: kilit beklerken kuyruk adilli olsun (lead karışmasın).
-                agentId: profile.id,
-                sessionId,
-                // A2: etkin yazma kapsamı. Görev `files` bildirdiyse araç kapısı
-                // bu listeyle sınırlanır (onay kartındaki kapsam gerçek sınırdır);
-                // yoksa profilin kendi `writePaths` sınırı geçerlidir.
-                ...(req.writePaths?.length
-                  ? { writePaths: req.writePaths }
-                  : profile.writePaths?.length
-                    ? { writePaths: profile.writePaths }
-                    : {}),
-                maxSteps: workerMaxSteps,
-                systemPrompt: workerSystemPrompt || undefined,
-                workspaceRoot: workerRoot,
-                approvalMode: workerApprovalMode(profile, ws.approvalMode),
-                signal: ctrl.signal,
-                params: settings.modelParams[profile.model],
-                registry: resolveModels(settings.customModels),
-                extraAllow: parseCustomAllowList(settings.customAllowList),
-                // Komut kademesi canlı okunur: kullanıcı koşan worker'da da
-                // kademeyi daraltınca bir sonraki komut çağrısı engellenir.
-                getCommandPolicy: liveCommandPolicy,
-                execTimeoutMs: settings.execTimeoutMs,
-                ...(settings.auditEnabled ? { auditSessionId: sessionId } : {}),
-                onEvent: (e) => {
-                  workerHandler(e);
-                  // Handler araç sonuçları arasına girince yeni hedef açabilir;
-                  // Terminal'in akış göstergesi doğru mesajı işaret etsin.
-                  if (workerHandler.targetId() !== assistantId) {
-                    updateWorker({ assistantId: workerHandler.targetId() });
-                  }
-                  if (e.k === 'turn_start') updateWorker({ phase: 'thinking' });
-                  else if (e.k === 'text') updateWorker({ phase: 'writing' });
-                  else if (e.k === 'tool_call') {
-                    updateWorker({
-                      phase: 'tool',
-                      tool: {
-                        id: String(e.call.id),
-                        name: String(e.call.name),
-                        target: toolTarget(
-                          String(e.call.name),
-                          e.call.args as Record<string, unknown>,
-                        ),
-                      },
-                    });
-                  } else if (e.k === 'tool_result') {
-                    updateWorker({ phase: 'finalizing', tool: null });
-                  } else if (e.k === 'done') {
-                    updateWorker({ phase: 'finalizing' });
-                  }
-                },
-                onAttemptStart: () => workerHandler.snapshot(),
-                onAttemptRollback: (snap) => workerHandler.rollback(snap as RunAttemptSnapshot),
-              },
-            );
-            const result = await workerRun.step();
-            // Zaman aşımı yalnız worker koşusunu kapsar; sonraki worktree
-            // commit/merge adımları kendi hata yollarına sahiptir.
-            clearTimeout(timeoutTimer);
-            workerHandler.flush();
-            if (result.kind === 'needs-approval') {
-              // B1 (daraltma): worker onay isteyemez. `exec` worker araç
-              // setinden çıkarıldığı için bu yol artık yalnız `create_snapshot`
-              // gibi artık araçlarda tetiklenir. Mesaj eyleme dönük: hangi
-              // ajan, hangi araç ve koordinatörün ne yapması gerektiği yazılır.
-              const names = result.pending.map((c) => String(c.name));
-              const message = workerApprovalNotice(profile.name, names);
-              teamStore().end(workerRunId, 'error', message);
-              return { text: '', steps: 0, error: message };
-            }
-            // A3 — başarılı koşuda değişiklikler dalda commit'lenir; merge
-            // koordinatörün `merge_worker` adımına kalır (kullanıcı onaylı).
-            let worktreeInfo: TeamWorkerResult['worktree'];
-            if (isolated && wtBranch && wtPath) {
-              try {
-                const st = await gitApi.status(wtPath);
-                const paths = st.files.map((f) => f.path);
-                if (paths.length === 0) {
-                  worktreeInfo = { branch: wtBranch, path: wtPath, committed: false };
-                } else {
-                  const commitMsg = `macrocode: ${profile.id} ${req.task.slice(0, 80)}`;
-                  const commit = await gitApi.teamCommit(wtPath, commitMsg, paths);
-                  wtCommitted = true;
-                  let preview: Awaited<ReturnType<typeof gitApi.teamMergePreview>> | undefined;
-                  try {
-                    preview = await gitApi.teamMergePreview(ws.root, wtBranch);
-                  } catch {
-                    preview = undefined;
-                  }
-                  // Kapsam denetimi: araç kapısına rağmen kapsam dışına çıkan
-                  // dosya varsa (ör. eski/kayıp kapsam) rapor uyarısına eklenir.
-                  const outOfScope = req.files
-                    ? paths.filter((p) => !isPathInWriteScope(req.files!, p))
-                    : [];
-                  worktreeInfo = {
-                    branch: wtBranch,
-                    path: wtPath,
-                    committed: true,
-                    commitSha: commit.sha,
-                    fileCount: preview?.fileCount,
-                    insertions: preview?.insertions,
-                    deletions: preview?.deletions,
-                    ...(outOfScope.length > 0 ? { outOfScope } : {}),
-                  };
-                }
-              } catch (e) {
-                // Commit edilemedi: worktree korunur (yetim olarak panelde
-                // görünür, kullanıcı atabilir) — iş sessizce kaybolmaz.
-                wtKeep = true;
-                const detail =
-                  (e as { message?: unknown } | null)?.message != null
-                    ? String((e as { message?: unknown }).message)
-                    : e instanceof Error
-                      ? e.message
-                      : String(e);
-                const message = `${t('team.worktreeCommitFailed')}: ${detail}`;
-                teamStore().end(workerRunId, 'error', message);
-                return {
-                  text: '',
-                  steps: result.steps,
-                  error: `${message} (branch: ${wtBranch})`,
-                  worktree: { branch: wtBranch, path: wtPath, committed: false },
-                };
-              }
-            }
-            cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
-            const capped = capSubagentResult(result.text);
-            updateWorker({ steps: result.steps });
-            teamStore().end(workerRunId, 'done');
-            return {
-              text: capped.text,
-              steps: result.steps,
-              ...(result.usage ? { usage: result.usage } : {}),
-              ...(worktreeInfo ? { worktree: worktreeInfo } : {}),
-            };
-          } catch (err) {
-            workerHandler.flush();
-            cleanBlankAssistantMessages(sessionId, [assistantId, workerHandler.targetId()]);
-            if (ctrl.signal.aborted) {
-              if (timedOut) {
-                const message = `worker timed out after ${Math.round(TEAM_WORKER_TIMEOUT_MS / 1000)}s`;
-                teamStore().end(workerRunId, 'error', message);
-                return { text: '', steps: 0, error: message };
-              }
-              teamStore().end(workerRunId, 'aborted');
-              return { text: '', steps: 0, error: 'cancelled' };
-            }
-            logError('agent.team.worker.error', {
-              agent: profile.id,
-              provider: profile.provider,
-              model: profile.model,
-              error: err instanceof Error ? err.message : String(err),
-            });
-            const message = formatProviderError(err) ?? t('team.workerError');
-            teamStore().end(workerRunId, 'error', message);
-            return { text: '', steps: 0, error: message };
-          } finally {
-            clearTimeout(timeoutTimer);
-            workerHandler.flush();
-            // A3 — commit'lenmemiş worktree temizlenir (iptal/hata/değişiklik
-            // yok). Commit hatasında (`wtKeep`) worktree yetim olarak kalır.
-            if (wtBranch && wtPath && !wtCommitted && !wtKeep) {
-              try {
-                await gitApi.teamWorktreeRemove(ws.root, wtPath, wtBranch, true, true);
-              } catch {
-                // Best-effort: yetim worktree panelde bildirilir.
-              }
-            }
-            teamAbortControllers.delete(workerRunId);
-            if (req.signal) req.signal.removeEventListener('abort', abortFromParent);
-          }
-        };
-
-        // A3 — merge köprüsü: yol dal adından türetilir (model yol veremez).
-        const mergeTeamWorker = async (
-          branch: string,
-          signal?: AbortSignal,
-        ): Promise<TeamMergeOutcome> => {
-          if (signal?.aborted) return { status: 'error', message: 'cancelled' };
-          const wtPath = teamWorktreePathForBranch(ws.root, branch);
-          if (!wtPath) return { status: 'error', message: 'invalid team branch' };
-          try {
-            const r = await gitApi.teamMerge(ws.root, branch, wtPath);
-            return {
-              status: r.status,
-              message: r.message,
-              commitSha: r.commitSha,
-              conflictedFiles: r.conflictedFiles,
-              fileCount: r.fileCount,
-              insertions: r.insertions,
-              deletions: r.deletions,
-            };
-          } catch (e) {
-            const detail =
-              (e as { message?: unknown } | null)?.message != null
-                ? String((e as { message?: unknown }).message)
-                : e instanceof Error
-                  ? e.message
-                  : String(e);
-            return { status: 'error', message: detail };
-          }
-        };
+        const budgetLimits = normalizeTeamBudgetLimits({
+          maxTokens: settings.teamBudgetTokens,
+          maxCostUsd: settings.teamBudgetUsd,
+        });
+        const teamBudget =
+          budgetLimits.maxTokens !== undefined || budgetLimits.maxCostUsd !== undefined
+            ? createTeamBudgetTracker(budgetLimits)
+            : undefined;
+        const teamRunner = makeTeamRunner({
+          sessionId,
+          runRoot,
+          runApprovalMode,
+          teamSpec,
+          settings,
+          baseWorkerPrompt,
+          projectBlock,
+          workerMaxSteps,
+          onToolLine,
+          onPending,
+          teamAbortControllers,
+          workerApprovalGate,
+          ...(teamBudget ? { teamBudget } : {}),
+          makeRunEventHandler,
+          cleanBlankAssistantMessages,
+        });
+        const { runTeamWorker, mergeTeamWorker } = teamRunner;
         // Verifier tur sayacı lead run'ı boyunca paylaşılır (yeni turda sıfırlanır).
         const verifierRounds = { used: 0 };
         const teamDeps =
@@ -1301,9 +999,19 @@ export function useAgent() {
                 isolation: teamSpec?.isolation,
                 mergeWorker: teamSpec?.isolation === 'worktree' ? mergeTeamWorker : undefined,
                 verifierRounds,
+                // D1: delegasyon görevleri/sonuçları kalıcı günlükte.
+                journal: delegationJournalStore,
+                ...(teamBudget ? { budget: teamBudget } : {}),
               }
             : undefined;
         const roster = teamRosterPrompt(teamProfiles, teamSpec?.isolation ?? 'shared');
+        const teamTaskCtx: TeamTaskContext = {
+          load: () =>
+            useSessionStore.getState().sessions.find((x) => x.id === sessionId)?.teamTasks ?? [],
+          save: (tasks) => useSessionStore.getState().setTeamTasks(sessionId, tasks),
+          agentIds: teamProfiles.map((p) => p.id),
+        };
+        const taskBlock = teamTasksPrompt(normalizeTeamTasks(session.teamTasks));
         const run = createAgentRun(historyWithUser, {
           provider: providerName,
           apiKey,
@@ -1322,21 +1030,24 @@ export function useAgent() {
               skillsPrompt(skillTokens(text)),
               // Faz 1: takım listesi + delegasyon talimatı.
               roster,
+              // P1: paylaşılan görev panosu (görevler + bağımlılıklar).
+              taskBlock,
               // Faz 9: proje haritası + anahtar dosyalar + kalıcı notlar.
               projectBlock,
-              `[workspace:${ws.label || ws.root}]${todoBlock}`,
+              `[workspace:${labelOfRoot(runRoot)}]${todoBlock}`,
             ]
               .filter(Boolean)
               .join('\n')
               .trim() || undefined,
           // Faz 1: takım tanımlıysa `delegate` aracı sunulur.
-          ...(teamDeps ? { team: teamDeps } : {}),
+          ...(teamDeps ? { team: teamDeps, teamTasks: teamTaskCtx } : {}),
+          ...(teamBudget ? { budget: teamBudget, price: settings.prices[model] } : {}),
           agentId: 'lead',
           runId,
           // Faz 2: yazma kilidi sahibi/kuyruk etiketi + oturum bazlı iptal.
           sessionId,
-          workspaceRoot: ws.root,
-          approvalMode: ws.approvalMode,
+          workspaceRoot: runRoot,
+          approvalMode: runApprovalMode,
           signal: ctrl.signal,
           params: settings.modelParams[model],
           registry: resolveModels(settings.customModels),
@@ -1486,22 +1197,60 @@ export function useAgent() {
       sessionId: string,
       decisions: Array<{ id: string; approved: boolean }>,
       onToolLine?: (line: AgentToolLine) => void,
-      onPending?: (pending: ToolCall[]) => void,
+      onPending?: (pending: ToolCall[], agentId?: string) => void,
       /** Onay sonrası devam eden turda retry göstergesini temizler. */
       onRetry?: (info: RetryInfo | null) => void,
     ): Promise<string | null> => {
-      // Savunma: onay, oturumun kendi kapsamı açık klasörle uyuşmuyorsa
-      // uygulanmaz (run canlı kökü kullanıyor olabilir). Onay kuyrukta kalır;
-      // kullanıcı klasöre geri dönünce karar verebilir.
+      // Çok-köklü çalışma: onay OTURUMUN kökünde uygulanır; açık klasörün
+      // değişmiş olması onayı engellemez (run kendi köküyle sürer). Kapı
+      // kaldırıldı — kök `runRootForSession` ile oturumdan türetilir.
       const pendingSession = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
-      if (sessionScopeBlockReason(pendingSession, useWorkspaceStore.getState().root)) {
-        return t('agent.scopeMismatch', { path: scopeOfSession(pendingSession) });
-      }
       const active = activeRuns.get(sessionId);
+      const settings = useSettingsStore.getState();
+      // B1 — run-scoped worker kararları: worker'a ait id'ler (canlı bekleyen ya
+      // da bu süreçte worker onayı olarak kaydedilmiş) lead run'ına değil
+      // `workerApprovalGate`e yönlendirilir. Lead akışına yalnız kalan kararlar
+      // girer; hepsi worker'sa burada biter. Bu blok `active` kontrolünden
+      // ÖNCE gelir: lead `delegate` içinde beklerken `activeRuns` lead'i
+      // gösterir, worker kararı asla lead'in `resolve`'una gitmemelidir.
+      const { worker: workerDecisions, rest: leadDecisions } = splitWorkerDecisions(
+        decisions,
+        workerApprovalGate,
+      );
+      for (const d of workerDecisions) {
+        let queued: Awaited<ReturnType<typeof takeApproval>>;
+        try {
+          queued = await takeApproval(d.id);
+        } catch (error) {
+          logError('agent.approval.take.failed', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+          // Kuyruk okunamasa bile karar canlı bekleyiciye ulaşsın (takılmasın).
+          workerApprovalGate.settle(d.id, d.approved);
+          continue;
+        }
+        const line = d.approved
+          ? t('agent.approved', { id: d.id.slice(0, 8) })
+          : t('agent.rejected', { id: d.id.slice(0, 8) });
+        onToolLine?.({ type: 'sys', content: line });
+        if (settings.auditEnabled) {
+          void appendAudit({
+            sessionId,
+            tool: String(queued?.call.name ?? '?'),
+            argsPreview: JSON.stringify(redact(queued?.call.args ?? {})).slice(0, 200),
+            decision: d.approved ? 'approved' : 'rejected',
+            result: line.slice(0, 200),
+          });
+        }
+        // Canlı worker yoksa (iptal edilmiş/çözülmüş eski kart) sessizce yutulur:
+        // lead run'ına asla `resolve` olarak gitmez.
+        workerApprovalGate.settle(d.id, d.approved);
+      }
+      if (leadDecisions.length === 0) return null;
+      decisions = leadDecisions;
       if (!active) {
         // Bellekte run yok; varsa görünen aktivite başka bir run'a ait olabilir.
-        // Bu yolda aktiviteyi koşulsuz temizlemeyiz.
-        const settings = useSettingsStore.getState();
+        // Bu yolda aktiviteyi koşulsuz temizlemez.
         // Bellekte run yok (restart) — patch apply yine çalışır, agent devam etmez.
         // Yalnızca ONAYLANAN karar devam gerektirir; tamamı reddedildiyse işlem
         // başarıyla tamamlanmıştır (eskiden ret de "yeniden başlatılamıyor"
@@ -1530,7 +1279,7 @@ export function useAgent() {
                   (queued.call.args ?? {}) as Record<string, unknown>,
                   deriveApprovalMode(
                     useWorkspaceStore.getState().approvalModeByScope ?? {},
-                    scopeOfSession(pendingSession) || useWorkspaceStore.getState().root,
+                    runRootForSession(pendingSession, useWorkspaceStore.getState().root),
                   ),
                   parseCustomAllowList(settings.customAllowList),
                   liveCommandPolicy(),
@@ -1701,13 +1450,19 @@ export function useAgent() {
     async (
       onRetryFor?: (sessionId: string, info: RetryInfo | null) => void,
       onNoticeFor?: (sessionId: string, text: string) => void,
+      onPendingFor?: (sessionId: string, pending: ToolCall[], agentId?: string) => void,
     ): Promise<number> => {
       const settings = useSettingsStore.getState();
       const ws = useWorkspaceStore.getState();
-      if (!ws.root) return 0;
       const store = useSessionStore.getState;
       let restored = 0;
       let skipped = 0;
+      // B1: worker onay kartları lead run'ından bağımsızdır; süreçle birlikte
+      // ölen worker'ın kartı geri yüklenemez. Lead'in `delegate` çağrısı
+      // yeniden sürülürken worker kartını kendisi üretir — bayat kartı
+      // kuyrukta bırakmak kararı lead'in `resolve`'una yanlış yönlendirirdi.
+      const workerApprovals = new Set<string>();
+      const resumedJournalSessions = new Set<string>();
       let approvals: Awaited<ReturnType<typeof listApprovals>> = [];
       try {
         approvals = await listApprovals();
@@ -1716,6 +1471,16 @@ export function useAgent() {
       }
       for (const a of approvals) {
         if (activeRuns.has(a.sessionId)) continue;
+        if (isWorkerRunApproval(a)) {
+          try {
+            await takeApproval(a.id);
+          } catch {
+            // Best-effort: kart kuyrukta kalırsa aşağıdaki stale-id yolu yutar.
+          }
+          workerApprovals.add(a.sessionId);
+          skipped += 1;
+          continue;
+        }
         if (!a.runState) continue;
         let state: AgentRunState;
         try {
@@ -1726,17 +1491,14 @@ export function useAgent() {
         if (!state || !Array.isArray(state.msgs) || state.msgs.length === 0) continue;
         const sess = store().sessions.find((s) => s.id === a.sessionId);
         if (!sess) continue;
-        // Kapsam uyuşmazlığı: başka klasörde doğmuş bekleyen iş bu klasörde
-        // sürülmez (yanlış kökte yazma riski). İş kuyrukta kalır; kullanıcı
-        // ilgili klasöre dönünce geri yüklenir.
-        if (sessionScopeBlockReason(sess, ws.root)) {
+        // Run kökü canlı `ws.root` değil, oturumun kendi kapsamıdır (çok-köklü
+        // çalışma: bekleyen iş, doğduğu projede sürer). Klasörsüz (eski)
+        // oturumlar mevcut açık kökle çalışmaya devam eder.
+        const runRoot = runRootForSession(sess, ws.root);
+        if (!runRoot) {
           skipped += 1;
           continue;
         }
-        // Run kökü canlı `ws.root` değil, oturumun kendi kapsamıdır. Klasörsüz
-        // (eski) oturumlar mevcut açık kökle çalışmaya devam eder.
-        const sessionScope = scopeOfSession(sess);
-        const runRoot = sessionScope || ws.root;
         // Komut kademesi bekleyen komut çağrısını engelliyorsa onay geri
         // yüklenmez: run sürülmez, kart kuyrukta kalır; kullanıcı kademeyi
         // gevşettiğinde boot yeniden dener → iş kaybolmaz. İnce karar
@@ -1774,13 +1536,13 @@ export function useAgent() {
             root: runRoot,
             timeoutMs: settings.mcpTimeoutMs,
           });
-          extraTools = await mcpToolsForAgent();
+          extraTools = await mcpToolsForAgent(runRoot);
           if (extraTools.length > 0) {
             // Faz A: şema maliyeti restore yolunda da ölçülür (uyarı tek kez).
             // Faz 7 (P0-A): ölçüm havuzdan okunur (ikinci tur yok).
             try {
               const notice = mcpBudgetNotice(
-                mcpBudgetSnapshot(),
+                mcpBudgetSnapshot(runRoot),
                 windowFor(model, settings.customModels),
               );
               if (notice && shouldNotifyMcpBudget(a.sessionId, notice)) {
@@ -1908,13 +1670,322 @@ export function useAgent() {
         restored += 1;
         logInfo('agent.run.restored', { sessionId: a.sessionId, provider: providerName, model });
       }
-      if (skipped > 0) {
-        // Tek satır bilgi: iş kaybolmadı, yalnız bu klasörde sürülmedi.
+      // ── D1: kalıcı delegasyon günlüğü ───────────────────────────────────
+      // Uygulama worker koşarken/onay beklerken kapandıysa `delegate` çağrısı
+      // kaydedilmiş leadState + autoResume ile sürülür. Tamamlanan görevler
+      // günlükten döner (tekrar koşturulmaz), onay bekleyen worker runState'i
+      // ile kaldığı yerden devam eder. Ağır iş boot'u bloklamaz: kurtarma
+      // arka planda yürür; onay gerekirse kartlar callback ile UI'a eklenir.
+      let journalEntries: Awaited<ReturnType<typeof delegationJournalStore.list>> = [];
+      try {
+        journalEntries = await delegationJournalStore.list();
+      } catch {
+        journalEntries = [];
+      }
+      for (const entry of journalEntries) {
+        const sid = entry.sessionId;
+        if (activeRuns.has(sid)) continue;
+        if (!entry.leadState) continue;
+        let state: AgentRunState;
+        try {
+          state = JSON.parse(entry.leadState) as AgentRunState;
+        } catch {
+          continue;
+        }
+        if (!state || !Array.isArray(state.msgs) || state.msgs.length === 0) continue;
+        const autoPending = state.pending?.find(
+          (p) => p.autoResume && String(p.call?.id) === entry.callId,
+        );
+        if (!autoPending || autoPending.call.name !== 'delegate') continue;
+        const sess = store().sessions.find((x) => x.id === sid);
+        if (!sess) continue;
+        const teamSpec = normalizeTeamSpec(sess.team);
+        const teamProfiles = teamSpec?.profiles ?? [];
+        if (teamProfiles.length === 0) continue;
+        const runRoot = runRootForSession(sess, ws.root);
+        if (!runRoot) continue;
+        const providerName: Provider = sess.provider ?? settings.currentProvider;
+        const model = sess.model || settings.currentModel;
+        if (!supportsTools(providerName, model, settings.customModels)) continue;
+        if (settings.disabledProviders.includes(providerName)) continue;
+        const apiKey = apiKeyFor(providerName, settings.apiKeys);
+        if (providerNeedsKey(providerName) && !apiKey.trim()) continue;
+        const restoreMode = resolveRestoreMode(
+          normalizeAgentMode(state.agentMode, 'plan'),
+          normalizeAgentMode(sess.agentMode, 'plan'),
+        );
+        // MCP araçları + repo bağlamı (lead delegasyondan sonra da kullanır).
+        let extraTools: ToolDefinition[] = [];
+        let projectBlock = '';
+        try {
+          configureMcp({
+            servers: settings.mcpServers,
+            secrets: settings.mcpSecrets,
+            root: runRoot,
+            timeoutMs: settings.mcpTimeoutMs,
+          });
+          const [tools, repoCtx] = await Promise.all([
+            mcpToolsForAgent(runRoot).catch(() => []),
+            buildRepoContext(runRoot, { model, customModels: settings.customModels }).catch(() => ({
+              text: '',
+              error: undefined,
+            })),
+          ]);
+          extraTools = tools;
+          projectBlock = repoCtx.text;
+        } catch {
+          extraTools = [];
+        }
+        const runId = createId();
+        const assistantId = createId();
+        const runApprovalMode = deriveApprovalMode(ws.approvalModeByScope ?? {}, runRoot);
+        store().addMessage(sid, {
+          id: assistantId,
+          role: 'assistant',
+          content: '',
+          timestamp: Date.now(),
+          model,
+          provider: providerName,
+          agentId: 'lead',
+          runId,
+        });
+        const updateActivity = (patch: AgentActivityPatch) => {
+          useAgentActivityStore.getState().update(sid, runId, patch);
+        };
+        useAgentActivityStore.getState().begin(sid, runId);
+        updateActivity({
+          phase: 'thinking',
+          tool: null,
+          retry: null,
+        });
+        const callNames = new Map<string, string>();
+        const handler = makeRunEventHandler({
+          sessionId: sid,
+          assistantId,
+          provider: providerName,
+          model,
+          callNames,
+          emit: (line) => onNoticeFor?.(sid, line.content),
+          activity: { runId, update: updateActivity },
+          agentId: 'lead',
+          runId,
+          workspaceRoot: runRoot,
+        });
+        registerRunHandler(sid, handler);
+        const budgetLimits = normalizeTeamBudgetLimits({
+          maxTokens: settings.teamBudgetTokens,
+          maxCostUsd: settings.teamBudgetUsd,
+        });
+        const teamBudget =
+          budgetLimits.maxTokens !== undefined || budgetLimits.maxCostUsd !== undefined
+            ? createTeamBudgetTracker(budgetLimits)
+            : undefined;
+        const teamRunner = makeTeamRunner({
+          sessionId: sid,
+          runRoot,
+          runApprovalMode,
+          teamSpec,
+          settings,
+          baseWorkerPrompt: sess.systemPrompt || settings.systemPrompt || '',
+          projectBlock,
+          workerMaxSteps: settings.agentMaxSteps > 0 ? Math.min(settings.agentMaxSteps, 6) : 6,
+          onToolLine: (line) => onNoticeFor?.(sid, line.content),
+          onPending: (pending, agentId) => onPendingFor?.(sid, pending, agentId),
+          teamAbortControllers,
+          workerApprovalGate,
+          ...(teamBudget ? { teamBudget } : {}),
+          makeRunEventHandler,
+          cleanBlankAssistantMessages,
+        });
+        const teamDeps = {
+          profiles: teamProfiles,
+          runWorker: teamRunner.runTeamWorker,
+          isolation: teamSpec?.isolation,
+          mergeWorker: teamSpec?.isolation === 'worktree' ? teamRunner.mergeTeamWorker : undefined,
+          verifierRounds: { used: 0 },
+          journal: delegationJournalStore,
+          ...(teamBudget ? { budget: teamBudget } : {}),
+        };
+        const teamTaskCtx: TeamTaskContext = {
+          load: () =>
+            useSessionStore.getState().sessions.find((x) => x.id === sid)?.teamTasks ?? [],
+          save: (tasks) => useSessionStore.getState().setTeamTasks(sid, tasks),
+          agentIds: teamProfiles.map((p) => p.id),
+        };
+        const taskBlock = teamTasksPrompt(normalizeTeamTasks(sess.teamTasks));
+        const ctrl = new AbortController();
+        abortRef.current.set(sid, { controller: ctrl, sessionId: sid, activityRunId: runId });
+        const run = createAgentRun(
+          state.msgs,
+          {
+            provider: providerName,
+            apiKey,
+            model,
+            agentMode: restoreMode,
+            todoSeed: deriveTodoState(
+              useSessionStore.getState().sessions.find((x) => x.id === sid)?.messages ?? [],
+            ),
+            systemPrompt:
+              [
+                sess.systemPrompt || settings.systemPrompt || '',
+                getModePrompt(restoreMode),
+                teamRosterPrompt(teamProfiles, teamSpec?.isolation ?? 'shared'),
+                taskBlock,
+                projectBlock,
+                `[workspace:${labelOfRoot(runRoot)}]`,
+              ]
+                .filter(Boolean)
+                .join('\n')
+                .trim() || undefined,
+            team: teamDeps,
+            teamTasks: teamTaskCtx,
+            ...(teamBudget ? { budget: teamBudget, price: settings.prices[model] } : {}),
+            agentId: 'lead',
+            runId,
+            sessionId: sid,
+            workspaceRoot: runRoot,
+            approvalMode: runApprovalMode,
+            signal: ctrl.signal,
+            params: settings.modelParams[model],
+            registry: resolveModels(settings.customModels),
+            ...(settings.cachePrompts !== false
+              ? { cachePrompts: true, promptCacheKey: promptCacheKey(sid, model) }
+              : {}),
+            extraTools,
+            extraAllow: parseCustomAllowList(settings.customAllowList),
+            getCommandPolicy: liveCommandPolicy,
+            execTimeoutMs: settings.execTimeoutMs,
+            maxSteps: settings.agentMaxSteps,
+            ...(settings.auditEnabled ? { auditSessionId: sid } : {}),
+            onRetry: (info: RetryInfo | null) => {
+              if (info) {
+                updateActivity({
+                  phase: 'retrying',
+                  tool: null,
+                  retry: {
+                    attempt: info.nextAttempt,
+                    maxAttempts: info.maxAttempts,
+                    delayMs: info.delayMs,
+                  },
+                });
+              } else {
+                updateActivity({ phase: 'thinking', retry: null });
+              }
+              onRetryFor?.(sid, info);
+            },
+            onAttemptStart: () => handler.snapshot(),
+            onAttemptRollback: (snap) => handler.rollback(snap as RunAttemptSnapshot),
+            onEvent: handler,
+          },
+          state,
+        );
+        activeRuns.set(sid, { run, activityRunId: runId });
+        store().setStreaming(sid, true);
+        resumedJournalSessions.add(sid);
+        delegationResumeSessions.add(sid);
+        restored += 1;
+        logInfo('agent.run.restore.delegation', { sessionId: sid, callId: entry.callId });
+        void (async () => {
+          try {
+            const result = await run.step();
+            handler.flush();
+            if (result.kind === 'needs-approval') {
+              const pendingCall = result.pending[0];
+              updateActivity({
+                phase: 'awaiting_approval',
+                tool: pendingCall
+                  ? {
+                      id: String(pendingCall.id),
+                      name: pendingCall.name,
+                      target: toolTarget(
+                        String(pendingCall.name),
+                        pendingCall.args as Record<string, unknown>,
+                      ),
+                    }
+                  : null,
+                retry: null,
+              });
+              const runState = run.serialize();
+              const existing = await listApprovals(sid).catch(() => []);
+              const prevById = new Map(existing.map((x) => [x.id, x]));
+              for (const call of result.pending) {
+                const prev = prevById.get(call.id);
+                try {
+                  await queueApproval({
+                    id: call.id,
+                    sessionId: sid,
+                    call,
+                    createdAt: prev?.createdAt ?? Date.now(),
+                    runState,
+                    agentId: prev?.agentId ?? 'lead',
+                    runId: prev?.runId ?? runId,
+                  });
+                } catch (error) {
+                  logError('agent.approval.persist.failed', {
+                    error: error instanceof Error ? error.message : String(error),
+                  });
+                }
+              }
+              onPendingFor?.(sid, result.pending);
+              onNoticeFor?.(
+                sid,
+                t('agent.pendingLine', {
+                  count: result.pending.length,
+                  names: result.pending.map((c) => c.name).join(' · '),
+                }),
+              );
+            } else {
+              clearActiveRun(sid, runId);
+              cleanBlankAssistantMessages(sid, [assistantId, handler.targetId()]);
+              store().setStreaming(sid, false);
+              useAgentActivityStore.getState().end(sid, runId);
+              releaseRunHandler(sid, handler);
+            }
+          } catch (err) {
+            clearActiveRun(sid, runId);
+            handler.flush();
+            cleanBlankAssistantMessages(sid, [assistantId, handler.targetId()]);
+            store().setStreaming(sid, false);
+            useAgentActivityStore.getState().end(sid, runId);
+            releaseRunHandler(sid, handler);
+            if (!ctrl.signal.aborted) {
+              logError('agent.run.restore.delegation.error', {
+                sessionId: sid,
+                error: err instanceof Error ? err.message : String(err),
+              });
+              const message = formatProviderError(err) ?? t('team.workerError');
+              onNoticeFor?.(sid, message);
+            }
+          } finally {
+            if (abortRef.current.get(sid)?.controller === ctrl) abortRef.current.delete(sid);
+            delegationResumeSessions.delete(sid);
+          }
+        })();
+      }
+
+      const workerNoticeSessions = [...workerApprovals].filter(
+        (sid) => !resumedJournalSessions.has(sid),
+      );
+      if (workerNoticeSessions.length > 0) {
+        for (const sid of workerNoticeSessions) {
+          onNoticeFor?.(sid, t('team.workerApprovalRestart'));
+        }
+        logInfo('agent.run.restore.workerApprovals', { count: workerNoticeSessions.length });
+      }
+      if (skipped > workerApprovals.size) {
+        // Tek satır bilgi: iş kaybolmadı, yalnız bu anda sürülemedi
+        // (kapsamı olmayan oturum + boş açık kök / kademe kapısı).
         const activeId = useSessionStore.getState().activeSessionId;
         if (activeId) {
-          onNoticeFor?.(activeId, t('agent.restoreSkipped', { count: skipped }));
+          onNoticeFor?.(
+            activeId,
+            t('agent.restoreSkipped', { count: skipped - workerApprovals.size }),
+          );
         }
-        logInfo('agent.run.restore.skipped', { count: skipped, scope: ws.root });
+        logInfo('agent.run.restore.skipped', {
+          count: skipped - workerApprovals.size,
+          scope: ws.root,
+        });
       }
       return restored;
     },

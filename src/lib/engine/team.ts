@@ -37,6 +37,12 @@ import { commandPolicyBlocksTool, DEFAULT_COMMAND_POLICY } from './commandPolicy
 import { isPathInWriteScope, normalizeWritePaths } from './writeScope';
 import { isTeamBranch } from './teamWorktree';
 import type { UsageLike, CommandPolicy } from './types';
+import type {
+  DelegationJournalEntry,
+  DelegationJournalStore,
+  JournalOutcome,
+  JournalTask,
+} from './delegationJournal';
 
 /** Bir oturumda tanımlanabilecek azami worker sayısı. */
 export const MAX_TEAM_PROFILES = 4;
@@ -69,6 +75,27 @@ export interface TeamWorkerRequest {
   branch?: string;
   /** A3 — worktree modunda izole çalışma kökü (mutlak yol). */
   worktreePath?: string;
+  /**
+   * Kalıcı delegasyon günlüğünden worker kurtarma: onay beklerken serileştirilen
+   * run durumu + korunması gereken run kimliği/worktree bilgisi.
+   */
+  resume?: {
+    runId: string;
+    runState: string;
+    branch?: string;
+    worktreePath?: string;
+  };
+  /**
+   * Worker'ın kalıcı durumu değiştiğinde (başladı / onay bekliyor / devam etti)
+   * günlüğe yazılmak üzere bildirilir. `runState` yalnız güvenli duraklama
+   * noktasında (onay beklerken) verilir; devam edince temizlenir.
+   */
+  onState?: (state: {
+    runId: string;
+    runState?: string;
+    branch?: string;
+    worktreePath?: string;
+  }) => void;
 }
 
 /** A3 — worktree koşusunun merge'e hazır özeti. */
@@ -123,6 +150,12 @@ export interface TeamDeps {
    * lead koşusunda taze bir `{ used: 0 }` geçirir.
    */
   verifierRounds?: { used: number };
+  /**
+   * D1 — kalıcı delegasyon günlüğü. Verilirse `executeDelegation` bağlamındaki
+   * `callId` ile görev/sonuç/worker durumları kaydedilir; aynı çağrı yeniden
+   * sürüldüğünde tamamlanan görevler atlanır, onay bekleyen worker sürer.
+   */
+  journal?: DelegationJournalStore;
   /** P1: takım bütçe tavanı sayacı; aşıldıysa yeni worker koşturulmaz. */
   budget?: TeamBudgetTracker;
 }
@@ -335,6 +368,11 @@ export function buildWorkerSystemPrompt(
           'Never revert or rewrite files outside your task scope; report what you changed.'
       : '',
     writable ? workerScopePrompt(files) : '',
+    writable
+      ? 'Commands that need approval (`exec`) are shown to the user as a request in your name; ' +
+        'wait for the decision — if rejected, adjust your plan instead of retrying the same command. ' +
+        'Never assume a command ran until its tool result arrives.'
+      : '',
     profile.writePaths && profile.writePaths.length > 0
       ? `[WRITE PATHS] Hard limit for this agent: ${profile.writePaths.join(', ')}`
       : '',
@@ -365,25 +403,22 @@ export function workerScopePrompt(files: readonly string[] | undefined): string 
  * Faz 2 — worker'ın araç yasağı.
  *
  * Yazabilen worker yazma araçlarını alır; yine de özyineleme (`subagent`,
- * `delegate`), planlama (`plan`, `todo`) ve MCP (`mcp:*`) kapalıdır: MCP araçları
- * workspace dışında yan etki yapabilir ve worker onay isteyemez.
- */
-/**
- * Faz 2 — worker'ın araç yasağı.
+ * `delegate`, `merge_worker`), planlama (`plan`, `todo`) ve MCP (`mcp:*`)
+ * kapalıdır: MCP araçları worker'ın onay kapsamı dışında yan etki yapabilir.
  *
- * Yazabilen worker yazma araçlarını alır; yine de özyineleme (`subagent`,
- * `delegate`), planlama (`plan`, `todo`) ve MCP (`mcp:*`) kapalıdır: MCP araçları
- * workspace dışında yan etki yapabilir ve worker onay isteyemez.
+ * **B1 — run-scoped onay (önceki daraltmanın yerini alır).** Worker'ın onay
+ * gerektiren çağrısı artık kendi run'ına bağlı bir karta düşer
+ * (`workerApprovals.ts`); bu yüzden `exec` yazabilen worker'da açıktır:
  *
- * **B1 kararı — daraltma (roadmap seçeneği b).** Worker onay isteyemediği için
- * onay gerektiren araçlar worker'larda **tamamen** kapalıdır:
- *
- * - `exec` her modda kullanıcı onayı ister (`policy.ts` O6: hiçbir modda
- *   otomatik onaylanmaz) → worker'da yapısal olarak imkânsız hale getirilir.
- *   Komut gerekiyorsa worker bunu **raporlar**, koordinatör çalıştırır.
- * - `exec_readonly` serbest bırakılır: güvenli inceleme komutları onaysız
- *   çalışır. Yan etkili allowlist komutu onay isterse worker yine düşer, ama
- *   bu artık `team.workerApproval` yerine eyleme dönük bir yönlendirme döner.
+ * - `exec` `policy.ts` kurallarından geçer; onay gerektiren komut
+ *   `needs-approval` olur, kart worker'ın adıyla görünür ve karar yalnız o
+ *   worker'ın `resolve`'una gider. Onaylanan komut worker'ın kökünde (worktree
+ *   modunda izole kopyada) koşar; sert kilitler ve komut kademesi aynen geçer.
+ * - `exec_readonly` güvenli inceleme komutları için serbesttir.
+ * - UI'a bağlanamayan çalıştırmalarda worker `workerApprovalNotice` ile dürüstçe
+ *   durur (kart gösterilemezse sessizce beklemez).
+ * - Salt-okunur worker'lar `plan`/`ask` modunda zaten `exec` şeması almaz
+ *   (`SUBAGENT_BLOCKED_TOOLS` ikinci savunma hattıdır).
  */
 export function workerBlockedTools(
   write: boolean,
@@ -391,9 +426,12 @@ export function workerBlockedTools(
 ): string[] {
   const base = !write
     ? // A3: `merge_worker` yalnız koordinatörde — worker dal birleştiremez.
-      [...SUBAGENT_BLOCKED_TOOLS, 'delegate', 'merge_worker']
-    : // B1: `exec` kapalı — onay gerektiren tek yazma/çalıştırma aracı odur.
-      ['subagent', 'delegate', 'merge_worker', 'plan', 'todo', 'mcp:*', 'exec'];
+      [...SUBAGENT_BLOCKED_TOOLS, 'delegate', 'team_task', 'merge_worker']
+    : // `exec` worker'a açıktır: `policy` onay gerektiren komutu
+      // `needs-approval`e düşürür ve `useAgent` bunu worker'ın **kendi run'ına**
+      // bağlı onay kartına yazar (run-scoped onay kuyruğu; `workerApprovals.ts`).
+      // Onaylanan komut worker'ın kökünde (worktree modunda izole kopyada) koşar.
+      ['subagent', 'delegate', 'team_task', 'merge_worker', 'plan', 'todo', 'mcp:*'];
   // Komut kademesi: `off` → hiçbir komut aracı, `readonly` → yalnız güvenli
   // inceleme. Şemadan da düşer ki worker görünmeyen aracı çağırıp adım yakmasın
   // (ikinci savunma: `decideTool` her çağrıda kademeyi yine denetler).
@@ -403,11 +441,11 @@ export function workerBlockedTools(
 
 /**
  * B1 — onay gerektiren bir çağrı worker'da düştüğünde kullanıcıya/modele
- * dönen **eyleme dönük** metin.
+ * dönen **eyleme dönük** metin (run-scoped onay akışı kurulamadığında yedek).
  *
- * Eskiden yalnız "worker cannot ask for approval · skipped" yazıyordu;
- * kullanıcı "ajan hata verdi" görüp ne yapacağını bilmiyordu. Şimdi kim
- * istediği ve ne yapılacağı yazılı (komutu koordinatör çalıştırmalı).
+ * Normal yolda worker onayı kendi kartına düşer (`useAgent` worker döngüsü +
+ * `workerApprovals.ts`). UI'a bağlanamayan bir çalıştırma (ör. başsız
+ * çağıran) bu metinle dürüstçe durur: kim istedi, hangi araç.
  */
 export function workerApprovalNotice(agentName: string, tools: readonly string[] = []): string {
   const list = tools.length > 0 ? ` (${tools.join(', ')})` : '';
@@ -459,16 +497,13 @@ export function workerEffectiveMode(profile: AgentProfile, approvalMode: Approva
 /**
  * Worker koşusuna verilecek **onay modu**.
  *
- * Worker onay isteyemez (üst run'ın tool çağrısı içinde koşar). Bu yüzden
- * `manual` modda yazma araçları `policy` tarafından onaya düşer ve worker
- * `needs-approval` ile hataya düşerdi — kullanıcının gördüğü "manuel modda
- * ajan hatası" tam olarak buydu.
- *
- * Çözüm: `delegate` çağrısı **zaten** `manual` modda onay kartına düşer ve
- * kart görev listesini + hedef dosyaları gösterir (`approvalDetail.ts`).
- * Kullanıcı planı onayladığında worker'ın yazmaları da onaylanmış sayılır;
- * koşu `auto-edit` ile başlar. Diğer modlar olduğu gibi geçer
- * (`auto-read` zaten yazmaz, `auto-edit` onaysız yazar).
+ * `manual` modda `delegate` çağrısı **zaten** onay kartına düşer ve kart görev
+ * listesini + hedef dosyaları gösterir (`approvalDetail.ts`). Kullanıcı planı
+ * onayladığında yazabilen worker'ın yazmaları da onaylanmış sayılır → worker
+ * `auto-edit` ile başlar. Diğer modlar olduğu gibi geçer (`auto-read` zaten
+ * yazmaz, `auto-edit` onaysız yazar). Komut çalıştırma bu moddan bağımsız
+ * olarak `exec` kademesine göre ayrıca onay kartına düşebilir; o kart worker'ın
+ * kendi run'ına bağlanır.
  */
 export function workerApprovalMode(
   profile: AgentProfile,
@@ -684,14 +719,132 @@ export function parseDelegateTasks(
  * Görevleri **paralel** yürütür. Bir worker hata verse bile diğerleri devam
  * eder; sonuçlar çağrı sırasıyla döner (transcript deterministik kalır).
  */
+export interface DelegationJournalContext {
+  /** Lead'in `delegate` tool çağrısı kimliği (günlük anahtarı). */
+  callId?: string;
+  sessionId?: string;
+  leadRunId?: string;
+  /** `delegate` çağrısı anındaki lead run durumu (restart'ta sürmek için). */
+  leadState?: string;
+}
+
+function normalizeJournalTask(task: DelegateTask): JournalTask {
+  const files = task.files && task.files.length > 0 ? [...task.files] : undefined;
+  return { agentId: task.agentId, task: task.task, ...(files ? { files } : {}) };
+}
+
+function journalTasksEqual(a: readonly JournalTask[], b: readonly DelegateTask[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
+    if (!left || !right) return false;
+    if (
+      normalizeAgentId(left.agentId) !== normalizeAgentId(right.agentId) ||
+      left.task !== right.task ||
+      JSON.stringify(left.files ?? []) !== JSON.stringify(right.files ?? [])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function outcomeToJournal(outcome: DelegateOutcome, task: DelegateTask): JournalOutcome {
+  return {
+    task: normalizeJournalTask(task),
+    ok: outcome.ok,
+    text: outcome.text,
+    steps: outcome.steps,
+    ...(outcome.worktree ? { worktree: outcome.worktree } : {}),
+    ...(outcome.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
+    ...(outcome.usage ? { usage: outcome.usage } : {}),
+  };
+}
+
+function outcomeFromJournal(
+  stored: JournalOutcome,
+  task: DelegateTask,
+  profile: AgentProfile | null,
+): DelegateOutcome {
+  return {
+    task,
+    profile,
+    ok: stored.ok,
+    text: stored.text,
+    steps: stored.steps,
+    ...(stored.worktree ? { worktree: stored.worktree } : {}),
+    ...(stored.durationMs !== undefined ? { durationMs: stored.durationMs } : {}),
+    ...(stored.usage ? { usage: stored.usage } : {}),
+  };
+}
+
+/**
+ * Görevleri **paralel** yürütür. Bir worker hata verse bile diğerleri devam
+ * eder; sonuçlar çağrı sırasıyla döner (transcript deterministik kalır).
+ *
+ * D1: `deps.journal` + `ctx.callId` verilirse her görevin sonucu ve onay
+ * bekleyen worker'ın run durumu kalıcı günlüğe yazılır; aynı çağrı tekrar
+ * sürüldüğünde tamamlanmış görevler koşturulmadan günlükten döner.
+ */
 export async function runDelegation(
   tasks: readonly DelegateTask[],
   deps: TeamDeps,
   history: AgentHistoryItem[],
   signal?: AbortSignal,
+  ctx?: DelegationJournalContext,
 ): Promise<DelegateOutcome[]> {
   const byId = new Map(deps.profiles.map((p) => [normalizeAgentId(p.id), p] as const));
   const isolated = deps.isolation === 'worktree';
+  const journalActive = Boolean(deps.journal && ctx?.callId && ctx?.sessionId);
+  let journal: DelegationJournalEntry | null = null;
+  let persistChain: Promise<void> = Promise.resolve();
+  const persist = (): Promise<void> => {
+    if (!journalActive || !journal || !deps.journal) return Promise.resolve();
+    const snapshot = JSON.parse(JSON.stringify(journal)) as DelegationJournalEntry;
+    snapshot.updatedAt = Date.now();
+    persistChain = persistChain.then(
+      () => deps.journal!.save(snapshot).catch(() => undefined),
+      () => deps.journal!.save(snapshot).catch(() => undefined),
+    );
+    return persistChain;
+  };
+  if (journalActive) {
+    try {
+      const loaded = await deps.journal!.load(ctx!.callId!);
+      if (loaded && !journalTasksEqual(loaded.tasks, tasks)) {
+        // Aynı callId farklı görevlerle geldi (teorik); eski kayıt güvenilmez.
+        await deps.journal!.delete(ctx!.callId!);
+        journal = null;
+      } else if (loaded) {
+        journal = {
+          ...loaded,
+          tasks: tasks.map(normalizeJournalTask),
+          outcomes: tasks.map((_, i) => loaded.outcomes[i] ?? null),
+          workers: tasks.map((_, i) => loaded.workers[i] ?? null),
+          ...(ctx!.leadState && !loaded.leadState ? { leadState: ctx!.leadState } : {}),
+          ...(ctx!.leadRunId && !loaded.leadRunId ? { leadRunId: ctx!.leadRunId } : {}),
+        };
+      }
+      if (!journal) {
+        journal = {
+          callId: ctx!.callId!,
+          sessionId: ctx!.sessionId!,
+          ...(ctx!.leadRunId ? { leadRunId: ctx!.leadRunId } : {}),
+          tasks: tasks.map(normalizeJournalTask),
+          outcomes: tasks.map(() => null),
+          workers: tasks.map(() => null),
+          ...(ctx!.leadState ? { leadState: ctx!.leadState } : {}),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+      }
+      await persist();
+    } catch {
+      // Günlük açılamadıysa delegasyon normal akışla sürer.
+      journal = null;
+    }
+  }
   // A3: worktree'ler pahalı (disk kopyası) — eşzamanlı izole yazma koşusu
   // sınırlanır. Salt-okunur görevler bu kapıya girmez.
   let activeWorktrees = 0;
@@ -738,8 +891,8 @@ export async function runDelegation(
     if (next <= 0) providerActive.delete(provider);
     else providerActive.set(provider, next);
   };
-  return Promise.all(
-    tasks.map(async (task): Promise<DelegateOutcome> => {
+  const outcomes = await Promise.all(
+    tasks.map(async (task, index): Promise<DelegateOutcome> => {
       const profile = byId.get(task.agentId) ?? null;
       if (!profile) {
         return {
@@ -750,12 +903,37 @@ export async function runDelegation(
           steps: 0,
         };
       }
+      const storedOutcome = journal?.outcomes[index];
+      if (storedOutcome) {
+        // D1: tamamlanmış görev yeniden koşturulmaz (yan etki tekrarı yok).
+        return outcomeFromJournal(storedOutcome, task, profile);
+      }
       if (signal?.aborted) {
         return { task, profile, ok: false, text: '✗ cancelled', steps: 0 };
       }
       const budgetNow = deps.budget?.snapshot();
       if (budgetNow?.exceeded) {
         return { task, profile, ok: false, text: teamBudgetExceededText(budgetNow), steps: 0 };
+      }
+      const savedWorker = journal?.workers[index] ?? null;
+      // D1: yazabilen worker yarıda kesilmiş ve güvenli onay durağı yoksa
+      // otomatik yeniden koşturulmaz — kısmi dosya değişiklikleri tekrarlanmasın.
+      if (savedWorker && !savedWorker.runState && profile.write === true) {
+        const outcome: DelegateOutcome = {
+          task,
+          profile,
+          ok: false,
+          text:
+            '✗ interrupted before completion — write task was not re-run automatically ' +
+            '(a partial file change may exist); review the workspace and delegate again if needed',
+          steps: 0,
+        };
+        if (journal) {
+          journal.outcomes[index] = outcomeToJournal(outcome, task);
+          journal.workers[index] = null;
+          await persist();
+        }
+        return outcome;
       }
       const gated = isolated && profile.write === true;
       let worktreeHeld = false;
@@ -776,6 +954,15 @@ export async function runDelegation(
             ? registerTaskFileScopes(task.files)
             : null;
         const startedAt = Date.now();
+        const resume =
+          savedWorker?.runState != null
+            ? {
+                runId: savedWorker.runId,
+                runState: savedWorker.runState,
+                ...(savedWorker.branch ? { branch: savedWorker.branch } : {}),
+                ...(savedWorker.worktreePath ? { worktreePath: savedWorker.worktreePath } : {}),
+              }
+            : undefined;
         const res = await deps.runWorker({
           profile,
           task: task.task,
@@ -787,8 +974,23 @@ export async function runDelegation(
           history,
           signal,
           isolation: deps.isolation,
+          ...(resume ? { resume } : {}),
+          ...(journal
+            ? {
+                onState: (state) => {
+                  if (!journal) return;
+                  journal.workers[index] = {
+                    runId: state.runId,
+                    ...(state.runState !== undefined ? { runState: state.runState } : {}),
+                    ...(state.branch ? { branch: state.branch } : {}),
+                    ...(state.worktreePath ? { worktreePath: state.worktreePath } : {}),
+                  };
+                  void persist();
+                },
+              }
+            : {}),
         });
-        return {
+        const outcome: DelegateOutcome = {
           task,
           profile,
           ok: !res.error,
@@ -798,14 +1000,26 @@ export async function runDelegation(
           ...(res.usage ? { usage: res.usage } : {}),
           ...(res.worktree ? { worktree: res.worktree } : {}),
         };
+        if (journal) {
+          journal.outcomes[index] = outcomeToJournal(outcome, task);
+          journal.workers[index] = null;
+          await persist();
+        }
+        return outcome;
       } catch (error) {
-        return {
+        const outcome: DelegateOutcome = {
           task,
           profile,
           ok: false,
           text: `✗ ${error instanceof Error ? error.message : String(error)}`,
           steps: 0,
         };
+        if (journal) {
+          journal.outcomes[index] = outcomeToJournal(outcome, task);
+          journal.workers[index] = null;
+          await persist();
+        }
+        return outcome;
       } finally {
         releaseScopes?.();
         if (worktreeHeld) releaseWorktreeSlot();
@@ -813,6 +1027,12 @@ export async function runDelegation(
       }
     }),
   );
+  if (journalActive && journal && deps.journal && ctx?.callId) {
+    await persist();
+    // Tüm görevler sonuçlandı; günlük görevi tamamlandı (lead raporu alacak).
+    await deps.journal.delete(ctx.callId).catch(() => undefined);
+  }
+  return outcomes;
 }
 
 /**
@@ -872,6 +1092,7 @@ export async function executeDelegation(
   args: Record<string, unknown>,
   history: AgentHistoryItem[],
   signal?: AbortSignal,
+  ctx?: DelegationJournalContext,
 ): Promise<string> {
   if (deps.profiles.length === 0) return '[delegation report] no teammates are configured';
   const { tasks, errors } = parseDelegateTasks(args, deps.profiles, {
@@ -897,7 +1118,7 @@ export async function executeDelegation(
   if (allowed.length === 0) {
     return formatDelegationReport([], reportErrors.length > 0 ? reportErrors : ['no valid tasks']);
   }
-  const outcomes = await runDelegation(allowed, deps, history, signal);
+  const outcomes = await runDelegation(allowed, deps, history, signal, ctx);
   return formatDelegationReport(outcomes, reportErrors);
 }
 

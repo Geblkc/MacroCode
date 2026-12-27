@@ -1226,8 +1226,9 @@ export const de: Record<TranslationKey, Message> = {
   'agent.scopeMismatch':
     '✗ dieser Chat gehört zu einem anderen Ordner ({path}) · zum Ausführen im Sitzungsverlauf hierher verschieben',
   'agent.restoreSkipped': {
-    one: '/// {count} ausstehender Auftrag übersprungen, da er zu einem anderen Ordner gehört',
-    other: '/// {count} ausstehende Aufträge übersprungen, da sie zu einem anderen Ordner gehören',
+    one: '/// {count} ausstehender Auftrag konnte nicht fortgesetzt werden (kein Stammordner oder durch die Befehlsstufe blockiert)',
+    other:
+      '/// {count} ausstehende Aufträge konnten nicht fortgesetzt werden (kein Stammordner oder durch die Befehlsstufe blockiert)',
   },
   'agent.toolFailed': '✗ Werkzeug fehlgeschlagen: {tool}',
   'agent.approvalNeeded': 'Genehmigung ausstehend',
@@ -1918,6 +1919,7 @@ export const de: Record<TranslationKey, Message> = {
   'team.phase.thinking': 'denkt',
   'team.phase.writing': 'schreibt',
   'team.phase.tool': 'Werkzeug',
+  'team.phase.awaiting_approval': 'wartet auf Freigabe',
   'team.phase.finalizing': 'abschließen',
   'team.status.done': 'fertig',
   'team.status.error': 'Fehler',
@@ -1925,6 +1927,10 @@ export const de: Record<TranslationKey, Message> = {
   'team.abort': 'Agent stoppen',
   'team.abortAll': 'Alle Agenten stoppen',
   'team.workerApproval': 'Worker kann keine Freigabe anfordern (schreibgeschützt) · übersprungen',
+  'team.workerResumeFailed':
+    'Worker konnte nicht fortgesetzt werden: {agent} · Aufgabe erneut delegieren',
+  'team.workerApprovalRestart':
+    'Unterbrochene Freigabeanfrage eines Agenten konnte nicht wiederhergestellt werden · Aufgabe erneut starten',
   'team.interruptedDelegation':
     'Eine delegierte Ausführung wurde beim Schließen der App unterbrochen ({count}). Teammitglieder werden nach einem Neustart nicht fortgesetzt — sende die Aufgabe erneut. Unterbrochen: {tasks}',
   'team.isolation': 'Schreibisolierung',

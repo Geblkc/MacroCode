@@ -1197,8 +1197,9 @@ export const en: Record<TranslationKey, Message> = {
   'agent.scopeMismatch':
     '✗ this chat belongs to another folder ({path}) · move it here from session history to run it',
   'agent.restoreSkipped': {
-    one: '/// {count} pending job skipped because it belongs to another folder',
-    other: '/// {count} pending jobs skipped because they belong to another folder',
+    one: '/// {count} pending job could not be resumed (no root, or the command policy blocked it)',
+    other:
+      '/// {count} pending jobs could not be resumed (no root, or the command policy blocked them)',
   },
   'agent.toolFailed': '✗ tool failed: {tool}',
   'agent.approvalNeeded': 'Waiting for approval',
@@ -1881,6 +1882,7 @@ export const en: Record<TranslationKey, Message> = {
   'team.phase.thinking': 'thinking',
   'team.phase.writing': 'writing',
   'team.phase.tool': 'tool',
+  'team.phase.awaiting_approval': 'awaiting approval',
   'team.phase.finalizing': 'finalizing',
   'team.status.done': 'done',
   'team.status.error': 'error',
@@ -1888,6 +1890,9 @@ export const en: Record<TranslationKey, Message> = {
   'team.abort': 'Stop agent',
   'team.abortAll': 'Stop all agents',
   'team.workerApproval': 'worker cannot ask for approval (read-only) · skipped',
+  'team.workerResumeFailed': 'worker could not be resumed: {agent} · delegate the task again',
+  'team.workerApprovalRestart':
+    'interrupted approval request from an agent could not be restored · run the task again',
   'team.interruptedDelegation': {
     one: 'A delegated run was cut off when the app closed ({count}). Teammates are not resumed after a restart — send the task again. Interrupted: {tasks}',
     other:

@@ -1228,8 +1228,9 @@ export const fr: Record<TranslationKey, Message> = {
   'agent.scopeMismatch':
     '✗ ce chat appartient à un autre dossier ({path}) · déplacez-le ici depuis l’historique pour l’exécuter',
   'agent.restoreSkipped': {
-    one: '/// {count} tâche en attente ignorée car elle appartient à un autre dossier',
-    other: '/// {count} tâches en attente ignorées car elles appartiennent à un autre dossier',
+    one: '/// {count} tâche en attente n’a pas pu reprendre (aucune racine ou bloquée par la politique de commande)',
+    other:
+      '/// {count} tâches en attente n’ont pas pu reprendre (aucune racine ou bloquées par la politique de commande)',
   },
   'agent.toolFailed': '✗ échec de l’outil : {tool}',
   'agent.approvalNeeded': 'Approbation en attente',
@@ -1928,6 +1929,7 @@ export const fr: Record<TranslationKey, Message> = {
   'team.phase.thinking': 'réflexion',
   'team.phase.writing': 'rédaction',
   'team.phase.tool': 'outil',
+  'team.phase.awaiting_approval': 'en attente d’approbation',
   'team.phase.finalizing': 'finalisation',
   'team.status.done': 'terminé',
   'team.status.error': 'erreur',
@@ -1935,6 +1937,9 @@ export const fr: Record<TranslationKey, Message> = {
   'team.abort': "Arrêter l'agent",
   'team.abortAll': 'Arrêter tous les agents',
   'team.workerApproval': "le worker ne peut pas demander d'approbation (lecture seule) · ignoré",
+  'team.workerResumeFailed': 'le worker n’a pas pu être repris : {agent} · relance la délégation',
+  'team.workerApprovalRestart':
+    'la demande d’approbation interrompue d’un agent n’a pas pu être restaurée · relance la tâche',
   'team.interruptedDelegation':
     "Une exécution déléguée a été interrompue à la fermeture de l'application ({count}). Les coéquipiers ne reprennent pas après un redémarrage — renvoyez la tâche. Interrompu : {tasks}",
   'team.isolation': 'Isolation d’écriture',

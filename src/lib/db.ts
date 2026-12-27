@@ -14,6 +14,8 @@ export const SESSIONS_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, data TEXT NOT NULL);';
 export const PENDING_APPROVALS_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS pending_approvals (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, call_data TEXT NOT NULL, run_state TEXT, created_at INTEGER NOT NULL, agent_id TEXT, run_id TEXT);';
+export const TEAM_JOURNAL_TABLE_SQL =
+  'CREATE TABLE IF NOT EXISTS team_delegation_journal (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL);';
 export const AUDIT_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, session_id TEXT NOT NULL, tool TEXT NOT NULL, args_preview TEXT NOT NULL, decision TEXT NOT NULL, result TEXT NOT NULL);';
 
@@ -155,6 +157,7 @@ async function openDb(provided?: SqlDatabase): Promise<SqlDatabase | null> {
         await db.execute(PENDING_APPROVALS_TABLE_SQL);
         await db.execute(AUDIT_TABLE_SQL);
         await db.execute(USAGE_TABLE_SQL);
+        await db.execute(TEAM_JOURNAL_TABLE_SQL);
         // v0.2.3: usage_events tablosuna `project` kolonu eklendi. Daha önce
         // oluşturulmuş geliştirme veritabanlarında kolon yoksa ekle; hata
         // (kolon zaten var) yok sayılır.

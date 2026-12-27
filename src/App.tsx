@@ -18,7 +18,7 @@ import ToastHost from './components/Toast';
 import UpdateNotice from './components/UpdateNotice';
 import { showToast } from './lib/toast';
 import { useStream } from './hooks/useStream';
-import { getActiveAgentRun, useAgent } from './hooks/useAgent';
+import { getActiveAgentRun, isDelegationRecoveryActive, useAgent } from './hooks/useAgent';
 import { resetKeyHistory } from './hooks/useKeyHistory';
 import { cycleAgentMode } from './lib/engine/agentModes';
 import { toast } from './lib/toast';
@@ -431,6 +431,29 @@ export default function App() {
     setPendingBySession((prev) => ({ ...prev, [sessionId]: pending }));
   }, []);
 
+  /**
+   * B1 — onay kartlarını oturuma **birleştirerek** ekler. Worker kartı
+   * (`agentId` verilir) lead'in kartlarını ezmez; aynı id yeniden gelirse
+   * (M1 `createdAt` korunur) yalnız o kart tazelenir.
+   */
+  const mergePending = useCallback((sessionId: string, pending: ToolCall[], agentId?: string) => {
+    const next: PendingApproval[] = pending.map((c) => ({
+      id: c.id,
+      sessionId,
+      call: c,
+      createdAt: Date.now(),
+      ...(agentId ? { agentId } : {}),
+    }));
+    setPendingBySession((prev) => {
+      const existing = prev[sessionId] ?? [];
+      const nextIds = new Set(next.map((p) => p.id));
+      return {
+        ...prev,
+        [sessionId]: [...existing.filter((p) => !nextIds.has(p.id)), ...next],
+      };
+    });
+  }, []);
+
   /** M1: kuyruktan yalnız verilen id'leri düşürür — functional update, yarış
    *  durumunda stale closure'ın eski kartı geri getirmesini önler. */
   const dropPending = useCallback((sessionId: string, ids: Set<string>) => {
@@ -460,16 +483,12 @@ export default function App() {
         sessionId,
         target.map((p) => ({ id: p.id, approved: true })),
         (line) => pushExtra(sessionId, line),
-        (next: ToolCall[]) =>
-          setPending(
-            sessionId,
-            next.map((c) => ({ id: c.id, sessionId, call: c, createdAt: Date.now() })),
-          ),
+        (next: ToolCall[], agentId?: string) => mergePending(sessionId, next, agentId),
         (info) => reportRetry(sessionId, info),
       );
       if (err) pushExtra(sessionId, { type: 'err', content: err });
     },
-    [pendingBySession, resolvePending, pushExtra, setPending, dropPending, reportRetry],
+    [pendingBySession, resolvePending, pushExtra, mergePending, dropPending, reportRetry],
   );
 
   /** M1: `id` yoksa tümü (toplu reddetme — Esc de buradan gelir, güvenli taraf). */
@@ -485,16 +504,12 @@ export default function App() {
         sessionId,
         target.map((p) => ({ id: p.id, approved: false })),
         (line) => pushExtra(sessionId, line),
-        (next: ToolCall[]) =>
-          setPending(
-            sessionId,
-            next.map((c) => ({ id: c.id, sessionId, call: c, createdAt: Date.now() })),
-          ),
+        (next: ToolCall[], agentId?: string) => mergePending(sessionId, next, agentId),
         (info) => reportRetry(sessionId, info),
       );
       if (err) pushExtra(sessionId, { type: 'err', content: err });
     },
-    [pendingBySession, resolvePending, pushExtra, setPending, dropPending, reportRetry],
+    [pendingBySession, resolvePending, pushExtra, mergePending, dropPending, reportRetry],
   );
 
   /**
@@ -1718,11 +1733,7 @@ export default function App() {
           trimmed,
           (line) => pushExtra(sessionId, line),
           images,
-          (pending: ToolCall[]) =>
-            setPending(
-              sessionId,
-              pending.map((c) => ({ id: c.id, sessionId, call: c, createdAt: Date.now() })),
-            ),
+          (pending: ToolCall[], agentId?: string) => mergePending(sessionId, pending, agentId),
           (info) => reportRetry(sessionId, info),
         );
         if (err)
@@ -1754,6 +1765,7 @@ export default function App() {
       sendAgent,
       clearView,
       pushExtra,
+      mergePending,
       setPending,
       dropPending,
       pendingBySession,
@@ -1927,6 +1939,7 @@ export default function App() {
         resumedRuns = await restorePendingRuns(
           (sessionId, info) => reportRetry(sessionId, info),
           (sessionId, text) => pushExtra(sessionId, { type: 'warn', content: text }),
+          (sessionId, pending, agentId) => mergePending(sessionId, pending, agentId),
         );
       } catch {
         // Geri yükleme hatası boot'u durdurmaz.
@@ -1940,6 +1953,7 @@ export default function App() {
       // karar: yarım yazma görevini tekrar koşturmak çakışma riskini geri
       // getirir). Kullanıcı bunu bilmezse "ajan devam etmiyor" sanıyordu.
       for (const s of useSessionStore.getState().sessions) {
+        if (isDelegationRecoveryActive(s.id)) continue;
         const interrupted = findInterruptedDelegations(s.messages);
         if (interrupted.length === 0) continue;
         const summary = interrupted.map(describeInterrupted).join(' · ');
@@ -2050,7 +2064,7 @@ export default function App() {
       }
       setBooted(true);
     })();
-  }, [pushExtra, reportRetry, restorePendingRuns, t]);
+  }, [mergePending, pushExtra, reportRetry, restorePendingRuns, t]);
 
   // Boot bitince splash'e haber ver: en az 3.5 sn dolduysa fade-out başlar.
   useEffect(() => {

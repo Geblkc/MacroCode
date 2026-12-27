@@ -1195,8 +1195,8 @@ export const tr = {
   'agent.scopeMismatch':
     '✗ bu sohbet başka bir klasöre ait ({path}) · burada çalıştırmak için geçmiş panelinden bu klasöre taşı',
   'agent.restoreSkipped': {
-    one: '/// {count} bekleyen iş başka klasörde olduğu için atlandı',
-    other: '/// {count} bekleyen iş başka klasörde olduğu için atlandı',
+    one: '/// {count} bekleyen iş şu anda sürülemedi (kök yok ya da komut kademesi engelledi)',
+    other: '/// {count} bekleyen iş şu anda sürülemedi (kök yok ya da komut kademesi engelledi)',
   },
   'agent.toolFailed': '✗ araç çalıştırılamadı: {tool}',
   'agent.approvalNeeded': 'Onay bekleniyor',
@@ -1871,6 +1871,7 @@ export const tr = {
   'team.phase.thinking': 'düşünüyor',
   'team.phase.writing': 'yazıyor',
   'team.phase.tool': 'araç',
+  'team.phase.awaiting_approval': 'onay bekliyor',
   'team.phase.finalizing': 'toparlıyor',
   'team.status.done': 'bitti',
   'team.status.error': 'hata',
@@ -1878,6 +1879,9 @@ export const tr = {
   'team.abort': 'Ajanı durdur',
   'team.abortAll': 'Tüm ajanları durdur',
   'team.workerApproval': 'worker onay isteyemez (salt-okunur) · atlandı',
+  'team.workerResumeFailed': 'worker sürdürülemedi: {agent} · görevi yeniden delege et',
+  'team.workerApprovalRestart':
+    'ajanın yarıda kalan onay isteği geri yüklenemedi · görevi yeniden iste',
   'team.interruptedDelegation':
     'Uygulama kapanırken delegasyon yarıda kesildi ({count}). Takım arkadaşları yeniden başlatmada sürdürülmez — görevi tekrar gönder. Kesilenler: {tasks}',
   'team.isolation': 'Yazma izolasyonu',

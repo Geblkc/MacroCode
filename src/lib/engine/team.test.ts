@@ -328,11 +328,25 @@ describe('prompt üretimi', () => {
     expect(workerToolsMode(profile())).toBe('ask');
   });
 
-  it('B1: exec yazabilen worker’da da kapalı (onay isteyemez)', () => {
-    // Daraltma kararı: exec hiçbir modda otomatik onaylanmaz → worker'da yasak.
-    expect(workerBlockedTools(true)).toContain('exec');
-    // Salt-okunur worker'da zaten `SUBAGENT_BLOCKED_TOOLS` içinde.
+  it('B1: yazabilen worker `exec` aracını alır — onay worker’ın kendi kartına düşer', () => {
+    // Run-scoped onay: onay gerektiren komut `needs-approval` olur, worker'ın
+    // runId/agentId'si ile kuyruğa yazılır. Salt-okunur worker'da `exec` zaten
+    // `SUBAGENT_BLOCKED_TOOLS` içindedir ve plan/ask şemasında hiç sunulmaz.
+    expect(workerBlockedTools(true)).not.toContain('exec');
     expect(workerBlockedTools(false)).toContain('exec');
+    // Özyineleme, planlama ve MCP yasağı değişmedi.
+    expect(workerBlockedTools(true)).toEqual(
+      expect.arrayContaining(['delegate', 'subagent', 'merge_worker', 'mcp:*', 'plan', 'todo']),
+    );
+  });
+
+  it('B1: yazabilen worker prompt’u onay isteyen komutun kullanıcı kararına bağlı olduğunu söyler', () => {
+    const p = buildWorkerSystemPrompt(profile({ write: true, mode: 'build' }), 'base');
+    expect(p).toContain('need approval');
+    expect(p).toContain('in your name');
+    // Salt-okunur worker'a bu blok verilmez.
+    const ro = buildWorkerSystemPrompt(profile(), 'base');
+    expect(ro).not.toContain('shown to the user as a request in your name');
   });
 
   it('komut kademesi: `off` → exec_readonly de şemadan düşer', () => {

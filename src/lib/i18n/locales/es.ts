@@ -1231,8 +1231,9 @@ export const es: Record<TranslationKey, Message> = {
   'agent.scopeMismatch':
     '✗ este chat pertenece a otra carpeta ({path}) · muévelo aquí desde el historial para ejecutarlo',
   'agent.restoreSkipped': {
-    one: '/// {count} tarea pendiente omitida porque pertenece a otra carpeta',
-    other: '/// {count} tareas pendientes omitidas porque pertenecen a otra carpeta',
+    one: '/// {count} tarea pendiente no se pudo reanudar (sin raíz o bloqueada por la política de comandos)',
+    other:
+      '/// {count} tareas pendientes no se pudieron reanudar (sin raíz o bloqueadas por la política de comandos)',
   },
   'agent.toolFailed': '✗ la herramienta falló: {tool}',
   'agent.approvalNeeded': 'Se espera aprobación',
@@ -1929,6 +1930,7 @@ export const es: Record<TranslationKey, Message> = {
   'team.phase.thinking': 'pensando',
   'team.phase.writing': 'escribiendo',
   'team.phase.tool': 'herramienta',
+  'team.phase.awaiting_approval': 'esperando aprobación',
   'team.phase.finalizing': 'finalizando',
   'team.status.done': 'hecho',
   'team.status.error': 'error',
@@ -1936,6 +1938,9 @@ export const es: Record<TranslationKey, Message> = {
   'team.abort': 'Detener agente',
   'team.abortAll': 'Detener todos los agentes',
   'team.workerApproval': 'el worker no puede pedir aprobación (solo lectura) · omitido',
+  'team.workerResumeFailed': 'no se pudo reanudar el worker: {agent} · vuelve a delegar la tarea',
+  'team.workerApprovalRestart':
+    'no se pudo restaurar la solicitud de aprobación interrumpida de un agente · vuelve a pedir la tarea',
   'team.interruptedDelegation':
     'Una ejecución delegada se interrumpió al cerrar la aplicación ({count}). Los compañeros no se reanudan tras reiniciar — vuelve a enviar la tarea. Interrumpido: {tasks}',
   'team.isolation': 'Aislamiento de escritura',

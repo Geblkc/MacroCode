@@ -9,7 +9,8 @@ import type { Provider } from '../types';
  * işaret eder; Terminal bu id'lerle mesaj bazlı "yazıyor" göstergesi çizer.
  */
 export type TeamRunStatus = 'running' | 'done' | 'error' | 'aborted';
-export type TeamRunPhase = 'preparing' | 'thinking' | 'writing' | 'tool' | 'finalizing';
+export type TeamRunPhase =
+  'preparing' | 'thinking' | 'writing' | 'tool' | 'awaiting_approval' | 'finalizing';
 
 export interface TeamRunTool {
   id: string;

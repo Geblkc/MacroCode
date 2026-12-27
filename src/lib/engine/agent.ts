@@ -562,11 +562,16 @@ async function executeTool(
   mode: ApprovalMode,
   call: ToolCall,
   msgs: AgentHistoryItem[],
-  opts?: { locked?: boolean },
+  opts?: { locked?: boolean; leadState?: string },
 ): Promise<string> {
   if (call.name === 'delegate') {
     if (!deps.team) return 'delegate: no teammates are configured for this session';
-    return executeDelegation(deps.team, call.args, msgs, deps.signal);
+    return executeDelegation(deps.team, call.args, msgs, deps.signal, {
+      callId: call.id,
+      ...(deps.sessionId ? { sessionId: deps.sessionId } : {}),
+      ...(deps.runId ? { leadRunId: deps.runId } : {}),
+      ...(opts?.leadState ? { leadState: opts.leadState } : {}),
+    });
   }
   if (call.name === 'merge_worker') {
     if (!deps.team) return 'merge_worker: no teammates are configured for this session';
@@ -623,6 +628,8 @@ interface PendingEntry {
   patchId?: string;
   /** Doom-loop koruması: araç çalıştırılmaz, onay yalnızca devam içindir. */
   loopGuard?: boolean;
+  /** D1 — kesilen `delegate`: restore sonrası onaysız sürdürülür. */
+  autoResume?: boolean;
 }
 
 async function streamOneTurn(
@@ -953,7 +960,13 @@ export interface AgentRunState {
    */
   agentMode?: AgentMode;
   /** Onay bekleyen araç çağrıları. */
-  pending: Array<{ call: ToolCall; patchId?: string; loopGuard?: boolean }>;
+  pending: Array<{
+    call: ToolCall;
+    patchId?: string;
+    loopGuard?: boolean;
+    /** D1 — kesilen `delegate` çağrısı: kullanıcıya sorulmadan sürdürülür. */
+    autoResume?: boolean;
+  }>;
 }
 
 export function createAgentRun(
@@ -1044,6 +1057,7 @@ export function createAgentRun(
     call: p.call,
     ...(p.patchId ? { patchId: p.patchId } : {}),
     ...(p.loopGuard ? { loopGuard: true } : {}),
+    ...(p.autoResume ? { autoResume: true } : {}),
   }));
   // Doom-loop sayacı: restore sonrası sıfırdan başlar (bekleyen guard onayı
   // zaten kayıtlıdır; onaylanırsa resolveInner sayacı sıfırlar).
@@ -1064,6 +1078,23 @@ export function createAgentRun(
       finalText = t;
     },
   };
+
+  /**
+   * D1 — `delegate` çağrısı başlarken lead run'ın anlık görüntüsü.
+   * Pending'de yalnız bu çağrı `autoResume` ile durur: restart'ta kullanıcıya
+   * yeniden onay sorulmadan delegate sürdürülür (çağrı zaten onaylanmıştı).
+   */
+  function leadSnapshotFor(call: ToolCall): string {
+    const snapshot: AgentRunState = {
+      msgs: [...msgs],
+      steps,
+      finalText,
+      usage: usage ?? null,
+      agentMode: runMode,
+      pending: [{ call, autoResume: true }],
+    };
+    return JSON.stringify(snapshot);
+  }
 
   async function runLoop(): Promise<AgentStepResult> {
     if (!historicalResultsNormalized) {
@@ -1257,12 +1288,20 @@ export function createAgentRun(
           // `edit_file` yalnızca *pending patch* üretir; asıl yazma `applyPendingPatch`
           // ile olur ve o yol **sadece onay akışında** çalışırdı → dosya hiç
           // değişmiyordu, agent "yazdım" diyordu. Üretilen patch burada uygulanır.
+          const toolOpts: { locked?: boolean; leadState?: string } = { locked: true };
+          if (
+            call.name === 'delegate' &&
+            i === toolCalls.length - 1 &&
+            deferredReads.length === 0
+          ) {
+            toolOpts.leadState = leadSnapshotFor(call);
+          }
           const out = await withWriteLock(
             deps,
             call.name,
             async () => {
               const beforePatches = new Set(listPending().map((p) => p.id));
-              const toolOut = await executeTool(deps, mode, call, msgs, { locked: true });
+              const toolOut = await executeTool(deps, mode, call, msgs, toolOpts);
               let result = toolOut;
               if (call.name === 'propose_patch' || call.name === 'edit_file') {
                 const created = listPending().find((p) => !beforePatches.has(p.id));
@@ -1445,6 +1484,10 @@ export function createAgentRun(
           } else {
             // Y2 (Faz 3): exec yalnızca buradan (resolve) çalışır — `approved: true`
             // başka hiçbir çağrı noktasına geçmez.
+            const delegateOpts =
+              entry.call.name === 'delegate' && pending.length === 1
+                ? { leadState: leadSnapshotFor(entry.call) }
+                : undefined;
             const out = await withWriteLock(
               deps,
               entry.call.name,
@@ -1452,7 +1495,7 @@ export function createAgentRun(
                 // Meta-araçlar (delegate/subagent) yalnız executeTool'da çözülür;
                 // defaultRunTool'a doğrudan gitmek onları "bilinmeyen araç" yapardı.
                 entry.call.name === 'delegate' || entry.call.name === 'subagent'
-                  ? executeTool(deps, mode, entry.call, msgs)
+                  ? executeTool(deps, mode, entry.call, msgs, delegateOpts)
                   : deps.runToolImpl
                     ? deps.runToolImpl(entry.call)
                     : defaultRunTool(deps.workspaceRoot, mode, entry.call, msgs, {
@@ -1516,6 +1559,16 @@ export function createAgentRun(
   return {
     async step(): Promise<AgentStepResult> {
       if (pending.length > 0) {
+        // D1: yarıda kalan `delegate` (autoResume) onay beklemez — kaldığı
+        // yerden sürülür; diğer bekleyenler yine kullanıcı kararına kalır.
+        const auto = pending.filter((p) => p.autoResume);
+        if (auto.length > 0) {
+          const next = resolveQueue.then(() =>
+            resolveInner(auto.map((p) => ({ id: p.call.id, approved: true }))),
+          );
+          resolveQueue = next.catch(() => undefined);
+          return next;
+        }
         return { kind: 'needs-approval', pending: pending.map((p) => p.call) };
       }
       return runLoop();
@@ -1537,6 +1590,7 @@ export function createAgentRun(
           call: p.call,
           ...(p.patchId ? { patchId: p.patchId } : {}),
           ...(p.loopGuard ? { loopGuard: true } : {}),
+          ...(p.autoResume ? { autoResume: true } : {}),
         })),
       };
       return JSON.stringify(state);
