@@ -7,6 +7,7 @@ import { applyAppearance } from './lib/appearance';
 import { useSessionStore } from './store/session';
 import { installPerf, perfObserveSessionStore, perfMark } from './lib/perf';
 import { initSplash } from './lib/splash';
+import { installGlobalErrorReporting } from './lib/crashReports';
 import './styles/fonts.css';
 import './styles/global.css';
 import './styles/high-contrast.css';
@@ -89,6 +90,10 @@ perfObserveSessionStore((listener) =>
 
 // Splash süresi React mount'undan önce başlar; boot arka planda ilerler.
 initSplash();
+
+// Gizlilik dostu hata kaydı: yakalanmayan hatalar yalnız yerelde (redakte
+// edilerek) tutulur; hiçbir rapor otomatik yüklenmez.
+installGlobalErrorReporting();
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

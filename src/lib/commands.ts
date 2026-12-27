@@ -208,6 +208,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
     descKey: 'commands.desc.team',
   },
   { name: 'log', group: 'diag', args: '[n]', descKey: 'commands.desc.log' },
+  { name: 'report', group: 'diag', descKey: 'commands.desc.report' },
   { name: 'audit', group: 'diag', args: '[n]', descKey: 'commands.desc.audit' },
   { name: 'perf', group: 'diag', args: '[on|off|reset]', descKey: 'commands.desc.perf' },
   {

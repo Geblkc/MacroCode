@@ -846,6 +846,18 @@ export const es: Record<TranslationKey, Message> = {
   'settings.about.copyFailed': 'No se pudo copiar: portapapeles no disponible.',
   'settings.about.platform': 'Plataforma',
   'settings.about.catalog': 'Catálogo de modelos',
+  'settings.about.diagnostics': 'Diagnóstico',
+  'settings.about.diagnosticsNote':
+    'Los informes de errores se quedan en este dispositivo; nada se sube automáticamente. El texto copiado oculta claves API y rutas de usuario.',
+  'settings.about.crashCount': {
+    one: '{count} informe de error guardado',
+    other: '{count} informes de error guardados',
+  },
+  'settings.about.copyDiagnostics': 'Copiar diagnóstico',
+  'settings.about.copyLastReport': 'Copiar último informe de error',
+  'settings.about.clearReports': 'Borrar informes guardados',
+  'settings.about.reportsCleared': 'Informes de error guardados borrados.',
+  'settings.about.noReports': 'No hay informes de error guardados.',
 
   /* ── Salida de comandos slash ── */
   'commands.help.group.chat': 'chat',
@@ -898,6 +910,7 @@ export const es: Record<TranslationKey, Message> = {
   'commands.help.note':
     '  /note <nota>   añade una nota persistente del proyecto (se recuerda después)',
   'commands.help.log': '  /log [n]        últimos registros de eventos (n = 30 por defecto)',
+  'commands.help.report': '  /report         copiar un informe de diagnóstico local redactado',
   'commands.help.audit': '  /audit [n]     muestra el registro de auditoría (20 por defecto)',
   'commands.help.perf': '  /perf [on|off|reset] informe de rendimiento (activar medición)',
   // Descripciones cortas del menú de sugerencias slash (fuente única: lib/commands.ts COMMAND_SPECS).
@@ -954,6 +967,7 @@ export const es: Record<TranslationKey, Message> = {
   'commands.desc.context': 'mostrar el contexto del proyecto',
   'commands.desc.note': 'nota persistente del proyecto',
   'commands.desc.log': 'últimos registros de eventos',
+  'commands.desc.report': 'copiar informe de diagnóstico',
   'commands.desc.audit': 'mostrar el registro de auditoría',
   'commands.desc.perf': 'medición de rendimiento / informe',
   'commands.perfEnabled': '/// medición perf activada',
@@ -1012,6 +1026,12 @@ export const es: Record<TranslationKey, Message> = {
     '/// compact: {dropped} mensajes resumidos · {kept} conservados · {before} → {after} tokens (−{saved}%) · resumen añadido al principio',
   'commands.compactFailed': '✗ error de compact: {message}',
   'commands.logEmpty': '/// log: no hay registros',
+  'commands.reportCopied': {
+    one: '/// informe de diagnóstico copiado ({count} informe de error guardado)',
+    other: '/// informe de diagnóstico copiado ({count} informes de error guardados)',
+  },
+  'commands.reportFailed':
+    '✗ no se pudo copiar el informe de diagnóstico — portapapeles no disponible',
   'commands.workspaceMissing': '✗ no hay espacio de trabajo seleccionado · /root <ruta>',
   'commands.workspaceMissingRoot':
     '✗ no hay espacio de trabajo seleccionado · elige una carpeta con /root',
@@ -1601,7 +1621,7 @@ export const es: Record<TranslationKey, Message> = {
     'La interfaz encontró un error al mostrar esta pantalla. Tus sesiones están a salvo en el disco: puedes reintentar o recargar la aplicación.',
   'errorBoundary.retry': 'Reintentar',
   'errorBoundary.reload': 'Recargar',
-  'errorBoundary.copy': 'Copiar detalles del error',
+  'errorBoundary.copy': 'Copiar informe de diagnóstico',
 
   // Instantáneas del proyecto
   'commands.snapshotCreated': '/// instantánea creada: {id} · {n} archivos · {size} MB',

@@ -822,6 +822,18 @@ export const en: Record<TranslationKey, Message> = {
   'settings.about.copyFailed': 'Could not copy — clipboard unavailable.',
   'settings.about.platform': 'Platform',
   'settings.about.catalog': 'Model catalog',
+  'settings.about.diagnostics': 'Diagnostics',
+  'settings.about.diagnosticsNote':
+    'Error reports stay on this device; nothing is uploaded automatically. Copied text has API keys and user paths redacted.',
+  'settings.about.crashCount': {
+    one: '{count} saved error report',
+    other: '{count} saved error reports',
+  },
+  'settings.about.copyDiagnostics': 'Copy diagnostics',
+  'settings.about.copyLastReport': 'Copy last error report',
+  'settings.about.clearReports': 'Clear saved reports',
+  'settings.about.reportsCleared': 'Saved error reports cleared.',
+  'settings.about.noReports': 'No saved error reports.',
 
   /* ── Slash command output ── */
   'commands.help.group.chat': 'chat',
@@ -871,6 +883,7 @@ export const en: Record<TranslationKey, Message> = {
   'commands.help.note':
     '  /note <note>   add a persistent project note (remembered in later sessions)',
   'commands.help.log': '  /log [n]        recent event log (n defaults to 30)',
+  'commands.help.report': '  /report         copy a redacted local diagnostic report',
   'commands.help.audit': '  /audit [n]     show the audit log (defaults to 20)',
   'commands.help.perf': '  /perf [on|off|reset] performance report (toggle measurement)',
   // Short descriptions for the slash suggestion popup (single source: lib/commands.ts COMMAND_SPECS).
@@ -926,6 +939,7 @@ export const en: Record<TranslationKey, Message> = {
   'commands.desc.context': 'show the project context',
   'commands.desc.note': 'persistent project note',
   'commands.desc.log': 'recent event log',
+  'commands.desc.report': 'copy a diagnostic report',
   'commands.desc.audit': 'show the audit log',
   'commands.desc.perf': 'performance measurement / report',
   'commands.perfEnabled': '/// perf measurement on',
@@ -984,6 +998,11 @@ export const en: Record<TranslationKey, Message> = {
     '/// compact: {dropped} messages summarized · {kept} kept · {before} → {after} tokens (−{saved}%) · summary added to the top',
   'commands.compactFailed': '✗ compact failed: {message}',
   'commands.logEmpty': '/// log: no records',
+  'commands.reportCopied': {
+    one: '/// diagnostic report copied ({count} saved error report)',
+    other: '/// diagnostic report copied ({count} saved error reports)',
+  },
+  'commands.reportFailed': '✗ could not copy the diagnostic report — clipboard unavailable',
   'commands.workspaceMissing': '✗ no workspace selected · /root <path>',
   'commands.workspaceMissingRoot': '✗ no workspace selected · pick a folder with /root',
   'commands.noteUsage':
@@ -1561,7 +1580,7 @@ export const en: Record<TranslationKey, Message> = {
     'The interface ran into an error while rendering this screen. Your sessions are safe on disk — you can try again or reload the app.',
   'errorBoundary.retry': 'Try again',
   'errorBoundary.reload': 'Reload',
-  'errorBoundary.copy': 'Copy error details',
+  'errorBoundary.copy': 'Copy diagnostic report',
 
   // Project snapshots
   'commands.snapshotCreated': '/// snapshot created: {id} · {n} files · {size} MB',

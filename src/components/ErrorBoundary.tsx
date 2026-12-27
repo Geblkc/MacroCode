@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { copyText } from '../lib/clipboard';
+import { captureCrashReport, formatCrashReport, type CrashReport } from '../lib/crashReports';
 import { t } from '../lib/i18n';
 import { markBootReady } from '../lib/splash';
 import { Icon } from './icons';
@@ -11,6 +12,7 @@ interface Props {
 interface State {
   error: Error | null;
   info: ErrorInfo | null;
+  report: CrashReport | null;
   copied: boolean;
 }
 
@@ -19,38 +21,42 @@ interface State {
  * kurtarma ekranı gösterir. Oturumlar kalıcı olduğu için yeniden yükleme
  * veri kaybına yol açmaz.
  *
+ * Hata ayrıntısı **redakte edilmiş yerel rapora** dönüştürülür (API anahtarı
+ * ve kullanıcı yolları maskeli, ağa gönderim yok); kopyalama düğmesi bu
+ * raporu paylaşılabilir biçimde panoya verir.
+ *
  * Sınıf bileşeni olmak zorundadır: `componentDidCatch` yalnızca sınıflarda var.
  */
 export default class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, info: null, copied: false };
+  state: State = { error: null, info: null, report: null, copied: false };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // Geliştirici konsolunda tam bağlam kalsın; kullanıcıya stack gösterilmez.
-    console.error('[MacroCode] render hatası:', error, info.componentStack);
+    // Hata artık log kanalına + yerel rapor kuyruğuna redakte edilerek yazılır;
+    // konsola ham yığın basmak gizli değerleri devtools'a taşıyabilirdi.
+    const report = captureCrashReport(error, {
+      source: 'render',
+      componentStack: info.componentStack ?? undefined,
+    });
     // Hata ekranı splash'in arkasında kalmasın: süre dolunca splash kalksın.
     markBootReady();
-    this.setState({ info });
+    this.setState({ info, report });
   }
 
   private details(): string {
-    const { error, info } = this.state;
+    const { error, info, report } = this.state;
+    if (report) return formatCrashReport(report);
     if (!error) return '';
-    return [
-      `MacroCode ${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'}`,
-      `URL: ${globalThis.location?.href ?? '—'}`,
-      `Hata: ${error.name}: ${error.message}`,
-      '',
-      error.stack ?? '(stack yok)',
-      info?.componentStack ? `\nBileşen yığını:${info.componentStack}` : '',
-    ].join('\n');
+    return `MacroCode ${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'}\nHata: ${error.name}: ${error.message}${
+      info?.componentStack ? `\nBileşen yığını:${info.componentStack}` : ''
+    }`;
   }
 
   private retry = (): void => {
-    this.setState({ error: null, info: null, copied: false });
+    this.setState({ error: null, info: null, report: null, copied: false });
   };
 
   private reload = (): void => {

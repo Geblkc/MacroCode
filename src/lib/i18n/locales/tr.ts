@@ -828,6 +828,18 @@ export const tr = {
   'settings.about.copyFailed': 'Kopyalanamadı — pano erişimi yok.',
   'settings.about.platform': 'Platform',
   'settings.about.catalog': 'Model kataloğu',
+  'settings.about.diagnostics': 'Tanılama',
+  'settings.about.diagnosticsNote':
+    'Hata raporları bu cihazda kalır; hiçbir şey otomatik olarak yüklenmez. Kopyalanan metinden API anahtarları ve kullanıcı yolları ayıklanır.',
+  'settings.about.crashCount': {
+    one: '{count} kayıtlı hata raporu',
+    other: '{count} kayıtlı hata raporu',
+  },
+  'settings.about.copyDiagnostics': 'Tanılamayı kopyala',
+  'settings.about.copyLastReport': 'Son hata raporunu kopyala',
+  'settings.about.clearReports': 'Kayıtlı raporları sil',
+  'settings.about.reportsCleared': 'Kayıtlı hata raporları silindi.',
+  'settings.about.noReports': 'Kayıtlı hata raporu yok.',
 
   /* ── Slash komut çıktıları ── */
   'commands.help.group.chat': 'sohbet',
@@ -876,6 +888,7 @@ export const tr = {
   'commands.help.context': "  /context        agent'in bildiği proje bağlamını göster",
   'commands.help.note': '  /note <not>     kalıcı proje notu ekle (sonraki oturumlarda hatırlanır)',
   'commands.help.log': '  /log [n]        son olay kayıtları (n varsayılan 30)',
+  'commands.help.report': '  /report         redakte edilmiş yerel tanılama raporunu kopyala',
   'commands.help.audit': '  /audit [n]     denetim kaydını göster (varsayılan 20)',
   'commands.help.perf': '  /perf [on|off|reset] performans raporu (ölçüm aç/kapat)',
   // Slash öneri popup'ındaki kısa açıklamalar (tek kaynak: lib/commands.ts COMMAND_SPECS).
@@ -931,6 +944,7 @@ export const tr = {
   'commands.desc.context': 'proje bağlamını göster',
   'commands.desc.note': 'kalıcı proje notu',
   'commands.desc.log': 'olay kayıtları',
+  'commands.desc.report': 'tanılama raporunu kopyala',
   'commands.desc.audit': 'denetim kaydını göster',
   'commands.desc.perf': 'performans ölçümü / raporu',
   'commands.perfEnabled': '/// perf ölçümü açık',
@@ -989,6 +1003,11 @@ export const tr = {
     '/// compact: {dropped} mesaj özetlendi · {kept} korundu · {before} → {after} token (−%{saved}) · özet başa eklendi',
   'commands.compactFailed': '✗ compact hatası: {message}',
   'commands.logEmpty': '/// log: kayıt yok',
+  'commands.reportCopied': {
+    one: '/// tanılama raporu kopyalandı ({count} kayıtlı hata raporu)',
+    other: '/// tanılama raporu kopyalandı ({count} kayıtlı hata raporu)',
+  },
+  'commands.reportFailed': '✗ tanılama raporu kopyalanamadı — pano erişimi yok',
   'commands.workspaceMissing': '✗ workspace seçilmedi · /root <yol>',
   'commands.workspaceMissingRoot': '✗ workspace seçilmedi · /root ile klasör seç',
   'commands.noteUsage':
@@ -1552,7 +1571,7 @@ export const tr = {
     'Arayüz bu ekranı oluştururken bir hatayla karşılaştı. Oturumların diskte güvende; yeniden deneyebilir veya uygulamayı yeniden yükleyebilirsin.',
   'errorBoundary.retry': 'Yeniden dene',
   'errorBoundary.reload': 'Yeniden yükle',
-  'errorBoundary.copy': 'Hata ayrıntılarını kopyala',
+  'errorBoundary.copy': 'Tanılama raporunu kopyala',
 
   // ── Proje anlık görüntüleri ──────────────────────────────────────────
   'commands.snapshotCreated': '/// anlık görüntü oluşturuldu: {id} · {n} dosya · {size} MB',

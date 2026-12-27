@@ -845,6 +845,18 @@ export const de: Record<TranslationKey, Message> = {
   'settings.about.copyFailed': 'Kopieren fehlgeschlagen — Zwischenablage nicht verfügbar.',
   'settings.about.platform': 'Plattform',
   'settings.about.catalog': 'Modellkatalog',
+  'settings.about.diagnostics': 'Diagnose',
+  'settings.about.diagnosticsNote':
+    'Fehlerberichte bleiben auf diesem Gerät; nichts wird automatisch hochgeladen. Kopierter Text enthält keine API-Schlüssel und keine Benutzerpfade.',
+  'settings.about.crashCount': {
+    one: '{count} gespeicherter Fehlerbericht',
+    other: '{count} gespeicherte Fehlerberichte',
+  },
+  'settings.about.copyDiagnostics': 'Diagnose kopieren',
+  'settings.about.copyLastReport': 'Letzten Fehlerbericht kopieren',
+  'settings.about.clearReports': 'Gespeicherte Berichte löschen',
+  'settings.about.reportsCleared': 'Gespeicherte Fehlerberichte gelöscht.',
+  'settings.about.noReports': 'Keine gespeicherten Fehlerberichte.',
 
   /* ── Slash-Befehlsausgabe ── */
   'commands.help.group.chat': 'Chat',
@@ -897,6 +909,7 @@ export const de: Record<TranslationKey, Message> = {
   'commands.help.note':
     '  /note <notiz>   dauerhafte Projektnotiz hinzufügen (bleibt in späteren Sitzungen)',
   'commands.help.log': '  /log [n]        letzte Ereignisprotokolle (n standardmäßig 30)',
+  'commands.help.report': '  /report         redigierten lokalen Diagnosebericht kopieren',
   'commands.help.audit': '  /audit [n]     Prüfprotokoll anzeigen (standardmäßig 20)',
   'commands.help.perf': '  /perf [on|off|reset] Leistungsbericht (Messung umschalten)',
   // Kurzbeschreibungen im Slash-Vorschlags-Menü (einzige Quelle: lib/commands.ts COMMAND_SPECS).
@@ -953,6 +966,7 @@ export const de: Record<TranslationKey, Message> = {
   'commands.desc.context': 'Projektkontext anzeigen',
   'commands.desc.note': 'dauerhafte Projektnotiz',
   'commands.desc.log': 'letzte Ereignisprotokolle',
+  'commands.desc.report': 'Diagnosebericht kopieren',
   'commands.desc.audit': 'Prüfprotokoll anzeigen',
   'commands.desc.perf': 'Leistungsmessung / Bericht',
   'commands.perfEnabled': '/// perf-Messung an',
@@ -1011,6 +1025,12 @@ export const de: Record<TranslationKey, Message> = {
     '/// compact: {dropped} Nachrichten zusammengefasst · {kept} behalten · {before} → {after} Token (−{saved}%) · Zusammenfassung oben eingefügt',
   'commands.compactFailed': '✗ compact fehlgeschlagen: {message}',
   'commands.logEmpty': '/// log: keine Einträge',
+  'commands.reportCopied': {
+    one: '/// Diagnosebericht kopiert ({count} gespeicherter Fehlerbericht)',
+    other: '/// Diagnosebericht kopiert ({count} gespeicherte Fehlerberichte)',
+  },
+  'commands.reportFailed':
+    '✗ Diagnosebericht konnte nicht kopiert werden — Zwischenablage nicht verfügbar',
   'commands.workspaceMissing': '✗ kein Arbeitsbereich gewählt · /root <pfad>',
   'commands.workspaceMissingRoot': '✗ kein Arbeitsbereich gewählt · mit /root einen Ordner wählen',
   'commands.noteUsage':
@@ -1594,7 +1614,7 @@ export const de: Record<TranslationKey, Message> = {
     'Beim Rendern dieses Bildschirms ist ein Fehler aufgetreten. Deine Sitzungen sind auf der Festplatte gesichert — du kannst es erneut versuchen oder die App neu laden.',
   'errorBoundary.retry': 'Erneut versuchen',
   'errorBoundary.reload': 'Neu laden',
-  'errorBoundary.copy': 'Fehlerdetails kopieren',
+  'errorBoundary.copy': 'Diagnosebericht kopieren',
 
   // Projekt-Momentaufnahmen
   'commands.snapshotCreated': '/// Momentaufnahme erstellt: {id} · {n} Dateien · {size} MB',

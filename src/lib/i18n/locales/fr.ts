@@ -840,6 +840,18 @@ export const fr: Record<TranslationKey, Message> = {
   'settings.about.copyFailed': 'Copie impossible — presse-papiers indisponible.',
   'settings.about.platform': 'Plateforme',
   'settings.about.catalog': 'Catalogue de modèles',
+  'settings.about.diagnostics': 'Diagnostic',
+  'settings.about.diagnosticsNote':
+    'Les rapports d’erreur restent sur cet appareil ; rien n’est envoyé automatiquement. Le texte copié masque les clés API et les chemins utilisateur.',
+  'settings.about.crashCount': {
+    one: '{count} rapport d’erreur enregistré',
+    other: '{count} rapports d’erreur enregistrés',
+  },
+  'settings.about.copyDiagnostics': 'Copier le diagnostic',
+  'settings.about.copyLastReport': 'Copier le dernier rapport d’erreur',
+  'settings.about.clearReports': 'Effacer les rapports enregistrés',
+  'settings.about.reportsCleared': 'Rapports d’erreur enregistrés effacés.',
+  'settings.about.noReports': 'Aucun rapport d’erreur enregistré.',
 
   /* ── Sortie des commandes slash ── */
   'commands.help.group.chat': 'conversation',
@@ -892,6 +904,7 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.help.note':
     '  /note <note>   ajoute une note de projet persistante (mémorisée ensuite)',
   'commands.help.log': '  /log [n]        derniers journaux d’événements (n = 30 par défaut)',
+  'commands.help.report': '  /report         copier un rapport de diagnostic local expurgé',
   'commands.help.audit': '  /audit [n]     affiche le journal d’audit (20 par défaut)',
   'commands.help.perf': '  /perf [on|off|reset] rapport de performance (activer la mesure)',
   // Descriptions courtes du menu de suggestions slash (source unique : lib/commands.ts COMMAND_SPECS).
@@ -948,6 +961,7 @@ export const fr: Record<TranslationKey, Message> = {
   'commands.desc.context': 'afficher le contexte de projet',
   'commands.desc.note': 'note de projet persistante',
   'commands.desc.log': 'derniers journaux d’événements',
+  'commands.desc.report': 'copier un rapport de diagnostic',
   'commands.desc.audit': 'afficher le journal d’audit',
   'commands.desc.perf': 'mesure de performance / rapport',
   'commands.perfEnabled': '/// mesure perf activée',
@@ -1007,6 +1021,12 @@ export const fr: Record<TranslationKey, Message> = {
     '/// compact : {dropped} messages résumés · {kept} conservés · {before} → {after} jetons (−{saved} %) · résumé ajouté en tête',
   'commands.compactFailed': '✗ échec de compact : {message}',
   'commands.logEmpty': '/// log : aucun enregistrement',
+  'commands.reportCopied': {
+    one: '/// rapport de diagnostic copié ({count} rapport d’erreur enregistré)',
+    other: '/// rapport de diagnostic copié ({count} rapports d’erreur enregistrés)',
+  },
+  'commands.reportFailed':
+    '✗ impossible de copier le rapport de diagnostic — presse-papiers indisponible',
   'commands.workspaceMissing': '✗ aucun espace de travail sélectionné · /root <chemin>',
   'commands.workspaceMissingRoot':
     '✗ aucun espace de travail sélectionné · choisissez un dossier avec /root',
@@ -1600,7 +1620,7 @@ export const fr: Record<TranslationKey, Message> = {
     'L’interface a rencontré une erreur lors de l’affichage de cet écran. Vos sessions sont enregistrées sur le disque — vous pouvez réessayer ou recharger l’application.',
   'errorBoundary.retry': 'Réessayer',
   'errorBoundary.reload': 'Recharger',
-  'errorBoundary.copy': 'Copier les détails de l’erreur',
+  'errorBoundary.copy': 'Copier le rapport de diagnostic',
 
   // Instantanés du projet
   'commands.snapshotCreated': '/// instantané créé : {id} · {n} fichiers · {size} Mo',

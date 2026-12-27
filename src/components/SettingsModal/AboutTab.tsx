@@ -13,6 +13,13 @@ import {
 import { useSettingsStore } from '../../store/settings';
 import { useUpdateStore } from '../../store/update';
 import { copyText } from '../../lib/clipboard';
+import {
+  buildDiagnosticReport,
+  clearCrashReports,
+  getLastCrashReport,
+  listCrashReports,
+  formatCrashReport,
+} from '../../lib/crashReports';
 import { Icon } from '../icons';
 import Switch from '../Switch';
 import { toast } from '../../lib/toast';
@@ -108,6 +115,30 @@ export default function AboutTab() {
       if (ok) toast.ok(t('settings.about.copied'));
       else toast.err(t('settings.about.copyFailed'));
     });
+
+  // Yerel tanılama raporları: hiçbir şey otomatik yüklenmez; kullanıcı
+  // isterse redakte edilmiş metni panoya kopyalar.
+  const [reportCount, setReportCount] = useState(() => listCrashReports().length);
+  const copyDiagnostics = useCallback(async () => {
+    const ok = await copyText(buildDiagnosticReport());
+    if (ok) toast.ok(t('settings.about.copied'));
+    else toast.err(t('settings.about.copyFailed'));
+  }, [t]);
+  const copyLastReport = useCallback(async () => {
+    const last = getLastCrashReport();
+    if (!last) {
+      toast.info(t('settings.about.noReports'));
+      return;
+    }
+    const ok = await copyText(formatCrashReport(last));
+    if (ok) toast.ok(t('settings.about.copied'));
+    else toast.err(t('settings.about.copyFailed'));
+  }, [t]);
+  const clearReports = useCallback(() => {
+    clearCrashReports();
+    setReportCount(0);
+    toast.ok(t('settings.about.reportsCleared'));
+  }, [t]);
 
   return (
     <div>
@@ -259,6 +290,32 @@ export default function AboutTab() {
         {status.kind === 'error' ? (
           <div className="field-note">{t('update.checkFailed', { message: status.message })}</div>
         ) : null}
+      </div>
+
+      <div className="sec" id="setting-diagnostics">
+        <div className="sec-title">{t('settings.about.diagnostics')}</div>
+        <div className="field-note mb-2">{t('settings.about.diagnosticsNote')}</div>
+        <div className="field-note mb-2">
+          {t('settings.about.crashCount', { count: reportCount })}
+        </div>
+        <div className="row">
+          <button className="btn btn-sm" onClick={() => void copyDiagnostics()}>
+            <Icon name="copy" size="sm" />
+            {t('settings.about.copyDiagnostics')}
+          </button>
+          <button
+            className="btn btn-sm"
+            onClick={() => void copyLastReport()}
+            disabled={reportCount === 0}
+          >
+            <Icon name="alert-triangle" size="sm" />
+            {t('settings.about.copyLastReport')}
+          </button>
+          <button className="btn btn-sm" onClick={clearReports} disabled={reportCount === 0}>
+            <Icon name="trash" size="sm" />
+            {t('settings.about.clearReports')}
+          </button>
+        </div>
       </div>
     </div>
   );

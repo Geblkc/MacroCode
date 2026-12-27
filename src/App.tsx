@@ -51,6 +51,7 @@ import {
 } from './lib/bootSession';
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
+import { buildDiagnosticReport, listCrashReports } from './lib/crashReports';
 import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
 import { compactSessionMessagesDetailed } from './lib/engine/compact';
 import {
@@ -960,6 +961,20 @@ export default function App() {
         }
         for (const line of perfReportLines(t('commands.perfOff'))) {
           pushExtra(sessionId, { type: 'sys', content: line });
+        }
+        return;
+      }
+      if (low === '/report') {
+        // Gizlilik dostu tanılama: redakte edilmiş raporu panoya kopyalar
+        // (ağa hiçbir şey gönderilmez; kullanıcı isterse yapıştırır).
+        const ok = await copyText(buildDiagnosticReport());
+        if (ok) {
+          pushExtra(sessionId, {
+            type: 'sys',
+            content: t('commands.reportCopied', { count: listCrashReports().length }),
+          });
+        } else {
+          pushExtra(sessionId, { type: 'err', content: t('commands.reportFailed') });
         }
         return;
       }
