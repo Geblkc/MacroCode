@@ -67,6 +67,8 @@ interface Draft {
   write: boolean;
   /** A2: yazma kapsamı (virgülle ayrılmış yollar; boş = kökün tamamı). */
   writePaths: string;
+  /** P1: harici ACP ajanı (doluysa model seçici yerine ACP etiketi). */
+  acpAgentId?: string;
 }
 
 function toDrafts(team: TeamSpec | undefined): Draft[] {
@@ -81,6 +83,7 @@ function toDrafts(team: TeamSpec | undefined): Draft[] {
     autoId: false,
     write: p.write === true,
     writePaths: (p.writePaths ?? []).join(', '),
+    ...(p.acpAgentId ? { acpAgentId: p.acpAgentId } : {}),
   }));
 }
 
@@ -123,6 +126,8 @@ export default function TeamPane({ onOpenSettings }: Props) {
   const liveCatalog = useSettingsStore((s) => s.liveCatalog);
   const approvalMode = useWorkspaceStore((s) => s.approvalMode);
   const root = useWorkspaceStore((s) => s.root);
+  const acpAgents = useSettingsStore((s) => s.acpAgents);
+  const enabledAcpAgents = useMemo(() => acpAgents.filter((a) => a.enabled), [acpAgents]);
 
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
   const session = useSessionStore(
@@ -279,6 +284,36 @@ export default function TeamPane({ onOpenSettings }: Props) {
     setExpanded(uid);
   };
 
+  /** P1 — etkin ACP ajanını worker taslağı olarak ekler (salt-okunur). */
+  const addAcpDraft = (acpId: string) => {
+    const cfg = enabledAcpAgents.find((a) => a.id === acpId);
+    if (!cfg) return;
+    if (drafts.length >= MAX_TEAM_PROFILES) {
+      setError(t('team.max', { count: MAX_TEAM_PROFILES }));
+      return;
+    }
+    const used = new Set(drafts.map((d) => d.id));
+    const base = slugify(cfg.name || cfg.id);
+    const id = uniqueId(base, used);
+    setDrafts((prev) => [
+      ...prev,
+      {
+        uid: `${id}-${Date.now()}`,
+        id,
+        name: cfg.name.slice(0, 40),
+        model: `acp:${cfg.id}`,
+        mode: 'ask',
+        role: 'worker',
+        systemPrompt: '',
+        autoId: false,
+        write: false,
+        writePaths: '',
+        acpAgentId: cfg.id,
+      },
+    ]);
+    setError(null);
+  };
+
   const save = () => {
     // Faz 2: yazma izni onay moduna bağlıdır ama kaydetmeyi ENGELLEMEZ.
     // `manual` modda koordinatörün `delegate` çağrısı onay kartına düşer ve
@@ -294,6 +329,25 @@ export default function TeamPane({ onOpenSettings }: Props) {
     const profiles: AgentProfile[] = [];
     for (const draft of drafts) {
       const name = draft.name.trim();
+      if (draft.acpAgentId) {
+        const id = uniqueId(draft.id || slugify(name || draft.acpAgentId), used);
+        used.add(id);
+        if (!name) {
+          setError(t('team.invalid'));
+          return;
+        }
+        const systemPrompt = draft.systemPrompt.trim();
+        profiles.push({
+          id,
+          name: name.slice(0, 40),
+          provider: 'openai',
+          model: `acp:${draft.acpAgentId}`,
+          mode: 'ask',
+          acpAgentId: draft.acpAgentId,
+          ...(systemPrompt ? { systemPrompt } : {}),
+        });
+        continue;
+      }
       const model = draft.model.trim();
       if (!name || !model) {
         setError(t('team.invalid'));
@@ -418,6 +472,24 @@ export default function TeamPane({ onOpenSettings }: Props) {
           <span className="team-pane-section-meta">
             {drafts.length}/{MAX_TEAM_PROFILES}
           </span>
+          {enabledAcpAgents.length > 0 ? (
+            <select
+              className="input team-acp-add"
+              value=""
+              aria-label={t('team.addAcp')}
+              onChange={(e) => {
+                if (e.target.value) addAcpDraft(e.target.value);
+                e.target.value = '';
+              }}
+            >
+              <option value="">{t('team.addAcp')}</option>
+              {enabledAcpAgents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
         </div>
 
         {drafts.length === 0 ? (
@@ -427,9 +499,11 @@ export default function TeamPane({ onOpenSettings }: Props) {
             {drafts.map((draft, index) => {
               const run = runFor(draft.id);
               const isOpen = expanded === draft.uid;
-              const provider = draft.model
-                ? getModel(draft.model, useSettingsStore.getState().customModels)?.provider
-                : undefined;
+              const provider = draft.acpAgentId
+                ? 'acp'
+                : draft.model
+                  ? getModel(draft.model, useSettingsStore.getState().customModels)?.provider
+                  : undefined;
               const roleLabel =
                 draft.role === 'verifier'
                   ? t('team.roleVerifierShort')
@@ -460,6 +534,8 @@ export default function TeamPane({ onOpenSettings }: Props) {
                           ? `${t(PHASE_KEY[run.phase])} · ${run.tool.name}${run.tool.target ? ` ${run.tool.target}` : ''}`
                           : t(PHASE_KEY[run.phase])}
                       </span>
+                    ) : draft.acpAgentId ? (
+                      <span className="team-card-model">ACP · {draft.acpAgentId}</span>
                     ) : draft.model ? (
                       <span className="team-card-model">{draft.model}</span>
                     ) : null}
@@ -483,17 +559,23 @@ export default function TeamPane({ onOpenSettings }: Props) {
                         />
                       </label>
 
-                      <label className="field">
-                        <span className="field-label">{t('team.model')}</span>
-                        <ModelPicker
-                          value={draft.model}
-                          models={models}
-                          locked={locked}
-                          onChange={(id) => patch(index, { model: id })}
-                          placeholder={t('team.model')}
-                          onOpenSettings={onOpenSettings}
-                        />
-                      </label>
+                      {draft.acpAgentId ? (
+                        <div className="team-muted">
+                          {t('team.acpWorkerHint', { id: draft.acpAgentId })}
+                        </div>
+                      ) : (
+                        <label className="field">
+                          <span className="field-label">{t('team.model')}</span>
+                          <ModelPicker
+                            value={draft.model}
+                            models={models}
+                            locked={locked}
+                            onChange={(id) => patch(index, { model: id })}
+                            placeholder={t('team.model')}
+                            onOpenSettings={onOpenSettings}
+                          />
+                        </label>
+                      )}
 
                       <div className="team-card-row2">
                         <label className="field">

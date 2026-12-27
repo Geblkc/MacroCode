@@ -198,6 +198,12 @@ export interface AgentProfile {
    * anlamsızdır; kapsam dışı çağrı onayla da geçmez (`writeScope.ts`).
    */
   writePaths?: string[];
+  /**
+   * P1 — harici ACP ajanı (Agent Client Protocol) bu worker olarak koşar.
+   * Doluysa worker kendi provider stream'i yerine `settings.acpAgents`
+   * içindeki süreci başlatır (salt-okunur; `provider`/`model` yalnız etiket).
+   */
+  acpAgentId?: string;
   /** Role özel ek talimat (opsiyonel). */
   systemPrompt?: string;
 }

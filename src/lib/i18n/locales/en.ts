@@ -1826,6 +1826,10 @@ export const en: Record<TranslationKey, Message> = {
   'team.newAgent': 'New agent',
   'team.roleVerifierShort': 'verifier',
   'team.writableShort': 'writable',
+  'team.acpMissing': 'ACP agent "{id}" is not configured or disabled',
+  'team.acpWorkerHint':
+    'External ACP agent ({id}) — read-only worker, files handled through the ACP host jail',
+  'team.addAcp': '+ ACP agent',
   'team.tasks': 'Shared tasks',
   'team.tasksClear': 'Clear tasks',
   'team.task.pending': 'pending',

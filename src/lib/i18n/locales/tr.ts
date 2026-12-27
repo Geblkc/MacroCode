@@ -1816,6 +1816,10 @@ export const tr = {
   'team.newAgent': 'Yeni ajan',
   'team.roleVerifierShort': 'doğrulayıcı',
   'team.writableShort': 'yazabilir',
+  'team.acpMissing': 'ACP ajanı "{id}" yapılandırılmamış veya devre dışı',
+  'team.acpWorkerHint':
+    'Harici ACP ajanı ({id}) — salt-okunur worker, dosyalar ACP host jail’inden geçer',
+  'team.addAcp': '+ ACP ajanı',
   'team.tasks': 'Paylaşılan görevler',
   'team.tasksClear': 'Görevleri temizle',
   'team.task.pending': 'bekliyor',

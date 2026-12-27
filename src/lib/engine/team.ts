@@ -232,8 +232,11 @@ export function normalizeTeamSpec(
     if (!raw || typeof raw !== 'object') continue;
     const id = normalizeAgentId((raw as AgentProfile).id);
     if (!id || seen.has(id)) continue;
-    const provider = asProvider((raw as AgentProfile).provider);
-    const model = String((raw as AgentProfile).model ?? '').trim();
+    const acpRaw = String((raw as AgentProfile).acpAgentId ?? '').trim();
+    const acpAgentId = acpRaw ? normalizeAgentId(acpRaw) : '';
+    const provider = asProvider((raw as AgentProfile).provider) ?? (acpAgentId ? 'openai' : null);
+    const acpModel = acpAgentId ? `acp:${acpAgentId}` : '';
+    const model = String((raw as AgentProfile).model ?? '').trim() || acpModel;
     if (!provider || !model) continue;
     const name = String((raw as AgentProfile).name ?? '').trim() || id;
     // Rol: takımda en fazla bir verifier; verifier salt-okunura zorlanır
@@ -243,7 +246,8 @@ export function normalizeTeamSpec(
     if (isVerifier) verifierSeen = true;
     // Faz 2: yalnızca açıkça `write: true` olan profil yazabilir. Yazma
     // olmadan `build` modu kabul edilmez (eski/bozuk kayıt güvenli tarafa düşer).
-    const write = !isVerifier && (raw as AgentProfile).write === true;
+    // P1: ACP worker'ı salt-okunur — yazma yetkisi ACP host onayına kalmaz.
+    const write = !isVerifier && !acpAgentId && (raw as AgentProfile).write === true;
     const requested = (raw as AgentProfile).mode;
     const mode: AgentProfile['mode'] = write ? 'build' : requested === 'plan' ? 'plan' : 'ask';
     const systemPrompt = String((raw as AgentProfile).systemPrompt ?? '').trim();
@@ -259,6 +263,7 @@ export function normalizeTeamSpec(
       ...(isVerifier ? { role: 'verifier' as const } : {}),
       ...(write ? { write: true } : {}),
       ...(writePaths ? { writePaths } : {}),
+      ...(acpAgentId ? { acpAgentId } : {}),
       ...(systemPrompt ? { systemPrompt } : {}),
     });
     if (profiles.length >= max) break;
@@ -300,7 +305,7 @@ export function teamRosterPrompt(
   const verifier = verifierProfile(profiles);
   const lines = profiles.map(
     (p) =>
-      `- id "${p.id}" — ${p.name} (${p.provider}/${p.model}, ${p.mode}, ${
+      `- id "${p.id}" — ${p.name} (${p.acpAgentId ? `ACP:${p.acpAgentId}` : `${p.provider}/${p.model}`}, ${p.mode}, ${
         p.role === 'verifier' ? 'VERIFIER, read-only reviewer' : p.write ? 'CAN WRITE' : 'read-only'
       })${p.write && p.writePaths?.length ? `, scope: ${p.writePaths.join(', ')}` : ''}`,
   );

@@ -1134,3 +1134,31 @@ describe('dayanıklılık — sağlayıcı eşzamanlılık kapısı, verifier tu
     expect(report).toContain('outside task scope: b.ts');
   });
 });
+
+describe('P1 — ACP worker profili', () => {
+  it('acpAgentId verilince provider/model sentinel olur, yazma kapanır, roster ACP gösterir', async () => {
+    const { normalizeTeamSpec, teamRosterPrompt } = await import('./team');
+    const spec = normalizeTeamSpec({
+      profiles: [
+        {
+          id: 'external',
+          name: 'External',
+          provider: 'openai',
+          model: 'acp:ext',
+          mode: 'build',
+          write: true,
+          acpAgentId: 'ext',
+        },
+      ],
+    });
+    expect(spec?.profiles[0]).toMatchObject({
+      id: 'external',
+      acpAgentId: 'ext',
+      mode: 'ask',
+    });
+    expect(spec?.profiles[0].write).toBeUndefined();
+    const roster = teamRosterPrompt(spec!.profiles);
+    expect(roster).toContain('ACP:ext');
+    expect(roster).toContain('read-only');
+  });
+});
