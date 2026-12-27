@@ -1,4 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Çok-köklü çalışma: usage kaydının `project` etiketi turun kendi kökünden
+// gelmeli (açık workspace değil). DB katmanı yalnız `appendUsageEvent` için
+// yakalanır; testin geri kalanı gerçek store'la çalışır.
+const { usageMock } = vi.hoisted(() => ({
+  usageMock: vi.fn(async (..._args: unknown[]) => true),
+}));
+vi.mock('../lib/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/db')>();
+  return { ...actual, appendUsageEvent: (...args: unknown[]) => usageMock(...args) };
+});
+
 import {
   liveCommandPolicy,
   makeRunEventHandler,
@@ -8,6 +20,7 @@ import {
 } from './useAgent';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
+import { useWorkspaceStore } from '../store/workspace';
 import type { AgentActivityPatch } from '../store/agentActivity';
 import { buildAgentHistory, toProviderMessages } from '../lib/engine/agent';
 
@@ -291,5 +304,57 @@ describe('Bölüm 8 — gönderimde taze agent modu okunur', () => {
 
     // Bilinmeyen oturum kimliği de çökmez.
     expect(readAgentModeForSession('yok')).toBe('build');
+  });
+});
+
+// ── Çok-köklü çalışma: usage kaydının project etiketi ────────────────────────
+
+describe('çok-köklü çalışma — usage projesi koşu kökünden gelir', () => {
+  beforeEach(() => {
+    usageMock.mockClear();
+    seed();
+    useWorkspaceStore.setState({
+      root: '/p/baska',
+      label: 'baska',
+      approvalMode: 'manual',
+      approvalModeByScope: {},
+      recent: [],
+    });
+  });
+
+  function usageHandler(workspaceRoot?: string) {
+    return makeRunEventHandler({
+      sessionId: SESSION_ID,
+      assistantId: ASSISTANT_ID,
+      provider: 'anthropic',
+      model: 'x',
+      callNames: new Map(),
+      emit: () => {},
+      ...(workspaceRoot ? { workspaceRoot } : {}),
+    });
+  }
+
+  it('açık workspace farklı olsa da turun kökü etiketlenir', async () => {
+    const h = usageHandler('/p/oturum');
+    h({ k: 'usage', usage: { input: 10, output: 5 } });
+    h.flush();
+    await vi.waitFor(() => expect(usageMock).toHaveBeenCalledTimes(1));
+    expect(usageMock.mock.calls[0][0]).toMatchObject({ project: 'oturum' });
+  });
+
+  it('workspaceRoot verilmezse eski davranış: açık kökün adı', async () => {
+    const h = usageHandler();
+    h({ k: 'usage', usage: { input: 1, output: 1 } });
+    h.flush();
+    await vi.waitFor(() => expect(usageMock).toHaveBeenCalledTimes(1));
+    expect(usageMock.mock.calls[0][0]).toMatchObject({ project: 'baska' });
+  });
+
+  it('kök yolu Windows ayracıyla da son parçayı etiketler', async () => {
+    const h = usageHandler('C:\\Proje\\Alfa');
+    h({ k: 'usage', usage: { input: 2, output: 2 } });
+    h.flush();
+    await vi.waitFor(() => expect(usageMock).toHaveBeenCalledTimes(1));
+    expect(usageMock.mock.calls[0][0]).toMatchObject({ project: 'Alfa' });
   });
 });

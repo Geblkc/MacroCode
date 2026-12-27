@@ -96,6 +96,18 @@ export const fr: Record<TranslationKey, Message> = {
   'sidebar.collapseList': 'Replier la liste des sessions',
   'sidebar.expandList': 'Déplier la liste des sessions',
 
+  /* ── Groupes de workspace (Phase 5) ── */
+  'sidebar.group.addAria': 'Nouvelle session dans {label}',
+  'sidebar.group.menuAria': 'Menu du groupe {label}',
+  'sidebar.group.switchAria': 'Passer à {label}',
+  'sidebar.group.collapseAria': 'Replier le groupe {label}',
+  'sidebar.group.expandAria': 'Déplier le groupe {label}',
+  'sidebar.group.runningAria': 'Le groupe {label} a un travail en cours',
+  'sidebar.group.pendingAria': {
+    one: 'Le groupe {label} a {count} approbation en attente',
+    other: 'Le groupe {label} a {count} approbations en attente',
+  },
+
   /* ── Historique des sessions ── */
   'sessionHistory.title': 'Historique des sessions',
   'sessionHistory.search': 'rechercher dans l’historique…',
@@ -1145,9 +1157,9 @@ export const fr: Record<TranslationKey, Message> = {
     other: '/// importé : {count} sessions',
   },
   'commands.importedOtherScope': {
-    one: "! {count} session se trouve dans un autre dossier — à ouvrir depuis l'historique avec son dossier",
+    one: '! {count} session se trouve dans un autre dossier — elle apparaît dans son propre groupe dans la barre latérale',
     other:
-      "! {count} sessions se trouvent dans un autre dossier — à ouvrir depuis l'historique avec leur dossier",
+      "! {count} sessions se trouvent dans d'autres dossiers — elles apparaissent dans leurs propres groupes dans la barre latérale",
   },
   'commands.fileUnreadable': '✗ fichier illisible',
 

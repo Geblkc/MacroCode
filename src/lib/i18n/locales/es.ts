@@ -96,6 +96,18 @@ export const es: Record<TranslationKey, Message> = {
   'sidebar.collapseList': 'Contraer la lista de sesiones',
   'sidebar.expandList': 'Expandir la lista de sesiones',
 
+  /* ── Grupos de workspace (Fase 5) ── */
+  'sidebar.group.addAria': 'Nueva sesión en {label}',
+  'sidebar.group.menuAria': 'Menú del grupo {label}',
+  'sidebar.group.switchAria': 'Cambiar a {label}',
+  'sidebar.group.collapseAria': 'Contraer el grupo {label}',
+  'sidebar.group.expandAria': 'Expandir el grupo {label}',
+  'sidebar.group.runningAria': 'El grupo {label} tiene trabajo en curso',
+  'sidebar.group.pendingAria': {
+    one: 'El grupo {label} tiene {count} aprobación pendiente',
+    other: 'El grupo {label} tiene {count} aprobaciones pendientes',
+  },
+
   /* ── Historial de sesiones ── */
   'sessionHistory.title': 'Historial de sesiones',
   'sessionHistory.search': 'buscar en el historial…',
@@ -1149,8 +1161,9 @@ export const es: Record<TranslationKey, Message> = {
     other: '/// importado: {count} sesiones',
   },
   'commands.importedOtherScope': {
-    one: '! {count} sesión quedó en otra carpeta: ábrela desde el historial con su carpeta',
-    other: '! {count} sesiones quedaron en otra carpeta: ábrelas desde el historial con su carpeta',
+    one: '! {count} sesión está en otra carpeta: aparece en su propio grupo en la barra lateral',
+    other:
+      '! {count} sesiones están en otras carpetas: aparecen en sus propios grupos en la barra lateral',
   },
   'commands.fileUnreadable': '✗ no se pudo leer el archivo',
 

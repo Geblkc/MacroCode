@@ -1045,6 +1045,199 @@
   text-align: center;
 }
 
+/* ── Workspace grupları (Faz 5) ── */
+
+.side-group {
+  margin-bottom: var(--sp-2);
+  min-width: 0;
+}
+
+.side-group + .side-group {
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.side-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 2px 0 0;
+  border-radius: var(--r-sm);
+}
+
+.side-group-head:hover {
+  background: var(--bg-raised);
+}
+
+.side-group-caret {
+  width: 18px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: var(--r-xs);
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.side-group-caret:hover {
+  color: var(--text-primary);
+}
+
+.side-group-caret .icon {
+  width: 10px;
+  height: 10px;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.side-group-caret.open .icon {
+  transform: rotate(90deg);
+}
+
+.side-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 var(--fs-2xs) / 1.4 var(--font-ui);
+  letter-spacing: 0.02em;
+  /* `text-transform: uppercase` YOK: CSS uppercase locale'e göre yapmadığı
+     için Türkçe "i" → "I" olur ("İ" değil) ve "ı" → "I". Etiket zaten
+     kullanıcının verdiği ad, olduğu gibi gösterilir. */
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.side-group-name:hover {
+  color: var(--text-primary);
+}
+
+.side-group-head.active .side-group-name {
+  color: var(--text-primary);
+}
+
+.side-group-head[data-scope='general'] .side-group-name,
+.side-group[data-scope='general'] .side-group-name {
+  color: var(--text-tertiary);
+}
+
+.side-group-name .icon {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  width: 12px;
+  height: 12px;
+}
+
+.side-group-head.active .side-group-name .icon {
+  color: var(--accent);
+}
+
+.side-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Çalışma noktası: grupta akış/ajan sürüyor. */
+.side-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-line);
+  animation: side-dot-pulse 1.6s var(--ease-out) infinite;
+}
+
+@keyframes side-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-group-dot {
+    animation: none;
+  }
+  .side-group-caret .icon {
+    transition: none;
+  }
+}
+
+/* Bekleyen onay sayacı. */
+.side-group-badge {
+  flex-shrink: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--col-warn);
+  color: var(--bg-base);
+  font: 700 var(--fs-2xs) / 1 var(--font-mono);
+}
+
+.side-group-add,
+.side-group-more {
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.side-group-head:hover .side-group-add,
+.side-group-head:hover .side-group-more,
+.side-group-head:focus-within .side-group-add,
+.side-group-head:focus-within .side-group-more {
+  opacity: 1;
+}
+
+/* Daraltılmış modda eylemler yok. */
+.sidebar.collapsed .side-group-head {
+  justify-content: center;
+}
+
+.sidebar.collapsed .side-group-name .side-group-label,
+.sidebar.collapsed .side-group-caret,
+.sidebar.collapsed .side-group-add,
+.sidebar.collapsed .side-group-more {
+  display: none;
+}
+
+.sidebar.collapsed .side-group-dot,
+.sidebar.collapsed .side-group-badge {
+  display: block;
+}
+
+.side-group-empty {
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) 24px;
+  font-style: italic;
+}
+
 .session-item {
   position: relative;
   display: flex;

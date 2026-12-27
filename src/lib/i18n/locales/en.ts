@@ -96,6 +96,18 @@ export const en: Record<TranslationKey, Message> = {
   'sidebar.collapseList': 'Collapse session list',
   'sidebar.expandList': 'Expand session list',
 
+  /* ── Workspace groups (Phase 5) ── */
+  'sidebar.group.addAria': 'New session in {label}',
+  'sidebar.group.menuAria': '{label} group menu',
+  'sidebar.group.switchAria': 'Switch to {label}',
+  'sidebar.group.collapseAria': 'Collapse {label} group',
+  'sidebar.group.expandAria': 'Expand {label} group',
+  'sidebar.group.runningAria': '{label} group has work running',
+  'sidebar.group.pendingAria': {
+    one: '{label} group has {count} pending approval',
+    other: '{label} group has {count} pending approvals',
+  },
+
   /* ── Session history ── */
   'sessionHistory.title': 'Session history',
   'sessionHistory.search': 'search history…',
@@ -1116,9 +1128,9 @@ export const en: Record<TranslationKey, Message> = {
     other: '/// imported: {count} sessions',
   },
   'commands.importedOtherScope': {
-    one: '! {count} session landed in another folder — open it from session history with its folder',
+    one: '! {count} session lives in another folder — it is shown in its own group in the sidebar',
     other:
-      '! {count} sessions landed in another folder — open them from session history with their folder',
+      '! {count} sessions live in other folders — they are shown in their own groups in the sidebar',
   },
   'commands.fileUnreadable': '✗ file could not be read',
 

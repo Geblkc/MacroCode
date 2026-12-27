@@ -167,6 +167,31 @@ export function sessionScopeBlockReason(
   return sameScope(s, activeScope) ? null : 'mismatch';
 }
 
+/**
+ * Bir oturumun koşu kökü (SAF).
+ *
+ * **Kapsam kapısının yerini alan kural** (çok-köklü çalışma): koşu artık açık
+ * klasörün kökünü değil **oturumun kendi kapsamını** kullanır. Kapsamı boş
+ * (klasörsüz/eski kayıt) olan oturumlar bugünkü gibi canlı açık kökle çalışır.
+ *
+ * Oturumun kapsamı `normalizeScope` ile kanonikleştirilir → `/p/a/` ile `/p/a`
+ * aynı köktür. `activeRoot` de kanonikleştirilir (`normalizeRoot`).
+ *
+ * Boş dönerse (`''`): ne oturumun kapsamı ne de açık kök var → tur başlatılamaz
+ * (çağıran `agent.noWorkspace` mesajını gösterir).
+ */
+export function runRootForSession(
+  session: { workspace?: string } | null | undefined,
+  activeRoot: string | null | undefined,
+): string {
+  const scope = scopeOfSession(session);
+  if (scope) return scope;
+  // `normalizeScope` (yalnız `normalizeRoot` değil): dosya sistemi kökü `'/'`
+  // de `UNSCOPED`'a iner — `/` workspace olarak seçilemez (`rootForbidCode`),
+  // ama elle bozulmuş bir ayardan gelirse koşu `'/'` kökünde başlamasın.
+  return normalizeScope(typeof activeRoot === 'string' ? activeRoot : '');
+}
+
 /** Kapsam geçişini engelleyen durum. */
 export type ScopeSwitchBlock = 'pending' | 'streaming';
 

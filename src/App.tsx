@@ -43,7 +43,8 @@ import { migrateLegacyToolOutputs } from './lib/engine/toolOutput';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
-import { sameScope, scopeSwitchBlock, isInScope, scopeOfSession } from './lib/workspaceScope';
+import { UNSCOPED, isInScope, scopeOfSession } from './lib/workspaceScope';
+import { nextSessionInGroupOrder } from './lib/sidebarRows';
 import {
   bootOwnsSelection,
   resolveBootActiveAfterDb,
@@ -497,9 +498,44 @@ export default function App() {
   );
 
   /**
+   * Faz 4 — sessiz kapsam geçişi (çok-köklü çalışma).
+   *
+   * Karar 3 kilidi **kaldırıldı**: koşan turlar kendi kökünü taşır
+   * (`runRootForSession` → `workspaceRoot`), yazma kilidi kök kapsamlıdır;
+   * burada değişen tek şey aktif görünümdür. Bu yüzden streaming/bekleyen
+   * onay varken de geçiş serbesttir.
+   *
+   * Dönüş: `false` → yol geçersiz ya da klasör diskte yok (çağıran uyarı basar).
+   * Boş/`''` kapsam = **genel kova**: workspace kaldırılır, o kovanın oturumu açılır.
+   */
+  const switchWorkspace = useCallback(async (rootInput: string): Promise<boolean> => {
+    const raw = typeof rootInput === 'string' ? rootInput.trim() : '';
+    if (!raw) {
+      useWorkspaceStore.getState().clearWorkspace();
+      useSessionStore.getState().ensureActiveForScope('');
+      return true;
+    }
+    const check = validateRootInput(raw);
+    if (!check.ok) return false;
+    // Varlık kontrolü: silinmiş klasöre geçilmez (koşu yanlış kökte başlamasın).
+    if (!(await checkRootExists(check.root))) return false;
+    // Kapsam geçişi: skill'ler ev dizininde (`~/.macrocode/skills`) yaşadığı
+    // için registry burada temizlenmez — aynı küme tüm projelerde geçerlidir.
+    useWorkspaceStore.getState().setWorkspace(check.root, check.label);
+    // Eski artifact'ler ilk fırsatta temp konumuna taşınır; geçişi bloklamaz.
+    void migrateLegacyToolOutputs(check.root).catch(() => {});
+    // O klasörün son aktif oturumuna dönülür (yoksa temiz bir oturum açılır).
+    useSessionStore.getState().ensureActiveForScope(check.root);
+    return true;
+  }, []);
+
+  /**
    * `/root` tek yol: klasör diyaloğu (arg boş), `off`, `1..5` (son klasörler)
    * veya elle yol — hepsi aynı doğrulama + apply katmanından geçer.
    * UI rozetleri de buraya bağlanır (sessionId verilmezse aktif session).
+   *
+   * Faz 4: geçişin kendisi `switchWorkspace`'e devredildi; burası yalnız
+   * kullanıcıya görünen hata/bilgi satırlarını üretir.
    */
   const applyRoot = useCallback(
     async (raw: string, sessionId: string, opts: { silent?: boolean } = {}): Promise<boolean> => {
@@ -508,25 +544,8 @@ export default function App() {
         if (!opts.silent) pushExtra(sessionId, { type: 'err', content: t(check.key) });
         return false;
       }
-      // Karar 3: çalışan iş veya bekleyen onay varken kapsam değiştirilmez.
-      // Aynı klasörün yeniden uygulanması gerçek bir geçiş değildir → serbest.
-      if (!sameScope(check.root, useWorkspaceStore.getState().root)) {
-        const streaming = Object.values(useSessionStore.getState().streamingSessions).some(
-          (v) => v === true,
-        );
-        const pendingApprovals = Object.values(pendingBySession).reduce(
-          (n, list) => n + (list?.length ?? 0),
-          0,
-        );
-        if (scopeSwitchBlock({ streaming, pendingApprovals })) {
-          if (!opts.silent)
-            pushExtra(sessionId, { type: 'warn', content: t('workspace.switchBlocked') });
-          return false;
-        }
-      }
-      // Varlık kontrolü: Rust jail list_dir üzerinden (olmayan / dosya → hata).
-      const exists = await checkRootExists(check.root);
-      if (!exists) {
+      const ok = await switchWorkspace(check.root);
+      if (!ok) {
         if (!opts.silent) {
           pushExtra(sessionId, {
             type: 'err',
@@ -535,19 +554,8 @@ export default function App() {
         }
         return false;
       }
-      // Kapsam geçişi: skill'ler ev dizinde (`~/.macrocode/skills`) yaşadığı için
-      // registry burada temizlenmez — aynı küme tüm projelerde geçerlidir.
-      useWorkspaceStore.getState().setWorkspace(check.root, check.label);
-      // Eski artifact'ler ilk fırsatta temp konumuna taşınır; geçişi bloklamaz.
-      void migrateLegacyToolOutputs(check.root).catch(() => {});
-      // Kapsam geçişi: o klasörün son aktif oturumuna dönülür (varsa).
-      // Oturum yoksa temiz bir oturum açılır — eski klasörün sohbeti ekranda
-      // kalmaz ("klasör değişince oturumlar temizlensin"), o klasöre ait
-      // geçmiş silinmez (DB tüm oturumları yazmaya devam eder).
-      useSessionStore.getState().ensureActiveForScope(check.root);
       if (!opts.silent) {
-        // Bilgi satırı **yeni** aktif oturuma yazılır: eski klasörün oturumu
-        // artık gizli (sidebar kapsamı) — oraya yazılan satır görünmez olurdu.
+        // Bilgi satırı **yeni** aktif oturuma yazılır.
         const afterSwitch = useSessionStore.getState().activeSessionId ?? sessionId;
         pushExtra(afterSwitch, {
           type: 'sys',
@@ -556,21 +564,20 @@ export default function App() {
       }
       return true;
     },
-    [t, pushExtra, pendingBySession],
+    [t, pushExtra, switchWorkspace],
   );
 
   /**
-   * Oturum geçmişinden kapsam dışı bir sohbeti **kendi klasörüne geçerek**
-   * açar (kaçış kapısı köprüsü).
+   * Herhangi bir oturumu **kendi kapsamına geçerek** açar (çok-köklü köprü).
    *
-   * Klasör değişimi `applyRoot` üzerinden yapılır: doğrulama (yol biçimi +
-   * gerçekten var mı) ve karar 3 geçiş kilidi (streaming / bekleyen onay)
-   * aynı tek yoldan uygulanır. Sohbetin kapsamı boş (klasörsüz eski kayıt) ise
-   * geçiş gerekmez — yalnız açılır.
+   * Faz 4: eski `openSessionInScope`'nun sadeleşmiş hâli — kapsam kapısı ve
+   * karar 3 kilidi yok. Kapsam farklıysa (ve klasör diskte varsa) sessizce
+   * o köke geçilir; sohbetin kapsamı boş (klasörsüz eski kayıt) ise geçiş
+   * gerekmez, yalnız açılır.
    *
-   * `false` → geçiş yapılamadı (klasör yok, iş çalışıyor); panel uyarı gösterir.
+   * `false` → oturum yok ya da hedef klasör artık diskte yok.
    */
-  const openSessionInScope = useCallback(
+  const openSessionAnywhere = useCallback(
     async (sessionId: string): Promise<boolean> => {
       const target = useSessionStore.getState().sessions.find((s) => s.id === sessionId) ?? null;
       if (!target) return false;
@@ -581,14 +588,46 @@ export default function App() {
         if (!isSessionArchived(target)) useSessionStore.getState().setActiveSession(sessionId);
         return true;
       }
-      const ok = await applyRoot(scope, sessionId, { silent: true });
-      if (!ok) return false;
-      // Kapsam geçişi aktif oturumu değiştirmiş olabilir: hedefi yeniden aç.
+      if (!(await switchWorkspace(scope))) return false;
+      // Kapsam geçişi aktif oturumu değiştirmişti: hedefi yeniden aç.
       useSessionStore.getState().setActiveSession(sessionId);
       return true;
     },
-    [applyRoot],
+    [switchWorkspace],
   );
+  // Klavye efekti (Ctrl+Tab) bu köprüyü deps'e eklemeden çağırsın: kimlik
+  // her render'da değişse bile ref güncel kalır, effect yeniden kurulmaz.
+  const openSessionAnywhereRef = useRef(openSessionAnywhere);
+  openSessionAnywhereRef.current = openSessionAnywhere;
+
+  /**
+   * Faz 4 — **belirtilen kapsamda** yeni oturum açar (Sidebar grup `+`'ı).
+   *
+   * `scopeInput` verilmezse açık kapsamda açılır (üstteki "Yeni oturum").
+   * Kapsam gerçek bir klasörse önce oraya geçilir (grup vurgusu ve `/root`
+   * tutarlılığı için) — varlık kontrolü başarısızsa oturum açılmaz.
+   * Genel kova (`''`) açık workspace'i değiştirmez; oturum o kovaya yazılır.
+   */
+  const newSessionInWorkspace = useCallback(async (scopeInput?: string): Promise<boolean> => {
+    const requested = scopeInput === undefined ? useWorkspaceStore.getState().root : scopeInput;
+    const raw = typeof requested === 'string' ? requested.trim() : '';
+    if (!raw) {
+      // Genel kova: açık klasör bırakılır. Aksi halde klasörsüz oturum
+      // `runRootForSession`'ın canlı kök kuralıyla o klasörde koşardı.
+      useWorkspaceStore.getState().clearWorkspace();
+      useSessionStore.getState().createSession(UNSCOPED);
+      setView('chat');
+      return true;
+    }
+    const check = validateRootInput(raw);
+    if (!check.ok) return false;
+    if (!(await checkRootExists(check.root))) return false;
+    useWorkspaceStore.getState().setWorkspace(check.root, check.label);
+    void migrateLegacyToolOutputs(check.root).catch(() => {});
+    useSessionStore.getState().createSession(check.root);
+    setView('chat');
+    return true;
+  }, []);
 
   const runRootCommand = useCallback(
     async (arg: string, sessionIdInput?: string) => {
@@ -623,11 +662,10 @@ export default function App() {
         return;
       }
       // (c) `off` → workspace kaldır (agent modu kapanır).
+      // Faz 4: tek yol — `switchWorkspace('')` genel kovaya geçer (eski
+      // kopyala-yapıştır `clearWorkspace` + `ensureActiveForScope` burada).
       if (arg === 'off') {
-        ws.clearWorkspace();
-        // Kapsam terki de bir geçiştir: genel kovanın son oturumuna dön,
-        // yoksa temiz oturum aç (klasörün sohbeti ekranda kalmaz).
-        useSessionStore.getState().ensureActiveForScope('');
+        await switchWorkspace('');
         pushExtra(useSessionStore.getState().activeSessionId ?? sessionId, {
           type: 'sys',
           content: t('commands.workspaceCleared'),
@@ -651,7 +689,7 @@ export default function App() {
       // (e) elle yol — aynı doğrulama.
       await applyRoot(arg, sessionId);
     },
-    [t, applyRoot, pushExtra],
+    [t, applyRoot, pushExtra, switchWorkspace],
   );
 
   /** Güncelleme kontrolü — `/update` ve açılış kontrolü ortak yol. */
@@ -2289,32 +2327,34 @@ export default function App() {
         return;
       }
       if (e.key === 'Tab') {
-        const { sessions, activeSessionId, setActiveSession } = useSessionStore.getState();
-        // Gezinme iki kapıdan geçer: arşivdeki oturumlar atlanır (sidebar'da da
-        // gösterilmez) ve **yalnız açık klasörün + klasörsüz** sohbetleri
-        // dolaşılır — aksi halde klavye kullanıcısı, listede görünmeyen başka
-        // klasörün sohbetine "atlayarak" gizli bir bağlamda çalışmaya başlardı.
-        const scope = useWorkspaceStore.getState().root;
-        // Klasörsüz oturumlar da dolaşıma girer (Sidebar "Genel" grubuyla aynı küme).
-        const available = sessions.filter(
-          (s) => !isSessionArchived(s) && (isInScope(s, scope) || scopeOfSession(s) === ''),
-        );
-        if (available.length < 2) return;
+        // Faz 4 — çok-köklü gezinme: Sidebar artık TÜM workspace'leri
+        // gruplar hâlinde gösterdiği için gezinme de o listeyi izler.
+        // Sıra `groupSessionsByWorkspace` + `sessionsInGroupOrder` ile
+        // Sidebar'ın gördüğü sıranın aynısıdır (aktif kapsam ilk, diğerleri
+        // en yeni, genel kova sonda).
+        const ws = useWorkspaceStore.getState();
+        const st = useSessionStore.getState();
+        // `Session.workspace` opsiyonel; gruplama `workspace: string` bekler →
+        // kanonik kapsamla ('' = genel) haritalanır.
+        const list = st.sessions.map((s) => ({ ...s, workspace: scopeOfSession(s) }));
+        const target = nextSessionInGroupOrder(list, st.activeSessionId, ws.root, e.shiftKey);
+        if (!target) return;
         e.preventDefault();
-        const idx = available.findIndex((s) => s.id === activeSessionId);
-        const next = e.shiftKey
-          ? idx <= 0
-            ? available.length - 1
-            : idx - 1
-          : idx === -1 || idx === available.length - 1
-            ? 0
-            : idx + 1;
-        setActiveSession(available[next].id);
+        // Oturumun kapsamı açık kapsamdan farklıysa sessizce o köke geç —
+        // aksi halde klavye kullanıcısı gizli bir bağlamda çalışmaya başlardı.
+        if (scopeOfSession(target) && !isInScope(target, ws.root)) {
+          void openSessionAnywhereRef.current(target.id);
+        } else {
+          st.setActiveSession(target.id);
+        }
         return;
       }
       if (e.key.toLowerCase() === 'n' && !e.shiftKey) {
         e.preventDefault();
-        useSessionStore.getState().createSession();
+        // Faz 4: Ctrl+N de köprüden geçer — açık kapsamda açar ve görünümü
+        // sohbete çevirir (Agent Manager ekranındayken kısayol "hiçbir şey
+        // olmadı" hissi vermesin).
+        void newSessionBridgeRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -2347,7 +2387,21 @@ export default function App() {
   const openSnapshots = useCallback(() => setSnapshotsOpen(true), []);
   const openContextTab = useCallback(() => useDockStore.getState().openAt('context'), []);
   const openTeamTab = useCallback(() => useDockStore.getState().openAt('team'), []);
-  const newSession = useCallback(() => useSessionStore.getState().createSession(), []);
+  /**
+   * Faz 4 — üstteki "Yeni oturum" düğmesi artık sonuç tabanlı köprüyü
+   * kullanır: açık kapsamda açar (kapsam yoksa genel kovada), görünümü
+   * sohbete çevirir. Kimlik sabit kalmalı (memo'lu Titlebar/Sidebar).
+   */
+  const newSessionBridge = useCallback(
+    (scope?: string) => {
+      void newSessionInWorkspace(scope);
+    },
+    [newSessionInWorkspace],
+  );
+  // Klavye efekti (Ctrl+N) ref üzerinden çağırır — effect her render'da
+  // yeniden kurulmasın (deps'e kimlik eklersek her render'da listener sökülür).
+  const newSessionBridgeRef = useRef(newSessionBridge);
+  newSessionBridgeRef.current = newSessionBridge;
   /**
    * `/root` komutu: kimlik TÜM bileşen ömrü boyunca sabit kalır.
    *
@@ -2492,7 +2546,7 @@ export default function App() {
         onRootCommand={titlebarRootCommand}
         // Sağ üstteki düğme Bağlam panelini açar (yeşil dişli artık rayda).
         onOpenContext={openContextTab}
-        onNewSession={newSession}
+        onNewSession={newSessionBridge}
       />
       <div className="shell">
         <Rail
@@ -2516,6 +2570,15 @@ export default function App() {
           // Proje satırı Titlebar ile aynı tek yoldan geçer (`/root`: doğrulama
           // + kapsam geçiş kilidi). Kimlik sabit, memo'lu Sidebar bozulmaz.
           onRootCommand={titlebarRootCommand}
+          // Faz 4 — çok-köklü köprüler (Sidebar workspace grupları):
+          // grup başlığı → sessiz kapsam geçişi, grup `+` → o kapsamda yeni
+          // oturum, gruptaki satır → oturumu kendi kapsamına geçerek aç.
+          // Kimlikler sabit (memo'lu Sidebar streaming'de render olmasın).
+          onSwitchWorkspace={switchWorkspace}
+          onNewSessionIn={newSessionInWorkspace}
+          onOpenSession={openSessionAnywhere}
+          // Faz 5: grup başlığındaki onay sayacı bundan türetilir.
+          pendingBySession={pendingBySession}
         />
         <div className="main-col">
           {view === 'agents' ? (
@@ -2603,7 +2666,7 @@ export default function App() {
               confirm={askConfirm}
               onRestoreSnapshot={turnRestoreSnapshot}
               onOpenSettings={openSettings}
-              onOpenSessionInScope={openSessionInScope}
+              onOpenSessionInScope={openSessionAnywhere}
               // Geçmişten oturum açmak da Agent Manager ekranını kapatır.
               onSessionSelected={showChatView}
             />

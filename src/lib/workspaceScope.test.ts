@@ -13,6 +13,7 @@ import {
   scopeOfSession,
   scopeSwitchBlock,
   sessionScopeBlockReason,
+  runRootForSession,
 } from './workspaceScope';
 
 /** Test oturumu — görünen alanlar dışında tam `Session` (tip güvenli). */
@@ -243,6 +244,35 @@ describe('sessionScopeBlockReason — çalıştırma kapısı', () => {
     expect(
       sessionScopeBlockReason(session({ id: 'w', workspace: 'C:/Proje' }), 'c:/proje'),
     ).toBeNull();
+  });
+});
+
+describe('runRootForSession — koşu kökü oturuma sabitlenir', () => {
+  it('oturumun kapsamı varsa onu döndürür (açık kök farklı olsa da)', () => {
+    expect(runRootForSession(session({ id: 'a', workspace: '/p/a' }), '/p/b')).toBe('/p/a');
+  });
+
+  it('kapsam yazımı kanonikleştirilir', () => {
+    expect(runRootForSession(session({ id: 'a', workspace: '/p/a/' }), '/p/b')).toBe('/p/a');
+    expect(runRootForSession(session({ id: 'a', workspace: 'C:\\p\\a' }), '/p/b')).toBe('C:/p/a');
+  });
+
+  it('kapsamı boş (eski) oturum açık kökle çalışır', () => {
+    expect(runRootForSession(session({ id: 'old' }), '/p/b')).toBe('/p/b');
+    expect(runRootForSession(null, '/p/b')).toBe('/p/b');
+  });
+
+  it('açık kök de kanonikleştirilir; ikisi de boşsa boş döner', () => {
+    expect(runRootForSession(session({ id: 'old' }), '/p/b/')).toBe('/p/b');
+    expect(runRootForSession(session({ id: 'old' }), '')).toBe('');
+    expect(runRootForSession(session({ id: 'old' }), null)).toBe('');
+    expect(runRootForSession(null, undefined)).toBe('');
+  });
+
+  it('dosya sistemi kökü "/" koşu kökü sayılmaz (UNSCOPED ile aynı asimetri)', () => {
+    // `/` workspace olarak seçilemez; elle bozulmuş ayardan gelirse koşu başlamasın.
+    expect(runRootForSession(session({ id: 'old' }), '/')).toBe('');
+    expect(runRootForSession(session({ id: 'root', workspace: '/' }), '/p/b')).toBe('/p/b');
   });
 });
 

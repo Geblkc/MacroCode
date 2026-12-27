@@ -4,10 +4,13 @@ import { useSessionSummaries } from '../store/sessionSummaries';
 import { useSettingsStore, clampSidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { useT } from '../lib/i18n';
-import { activeSessionsOfProject, projectLabel } from '../lib/sidebarRows';
+import { buildGroupActivityMaps, groupSessionsByWorkspace, projectLabel } from '../lib/sidebarRows';
+import { scopeKey as scopeKeyOf } from '../lib/workspaceScope';
+import { useAgentActivityStore } from '../store/agentActivity';
 import { Icon } from './icons';
 import RowMenu, { type RowMenuItem } from './RowMenu';
 import SessionRow from './SessionRow';
+import WorkspaceGroupRow from './WorkspaceGroupRow';
 
 interface Props {
   onOpenSettings: () => void;
@@ -39,6 +42,28 @@ interface Props {
    * çağırmaz. Kimlik sabit olmalı (memo'lu Sidebar'ın prop'u).
    */
   onRootCommand?: (arg: string) => void;
+  /**
+   * Faz 4 — sessiz kapsam geçişi (Sidebar workspace grup başlığı için).
+   * Kilit yoktur: koşan turlar kendi kökünü taşır (`runRootForSession`).
+   * `''` = genel kova (workspace kaldırılır).
+   */
+  onSwitchWorkspace?: (root: string) => void | Promise<boolean>;
+  /**
+   * Faz 4 — **o kapsamda** yeni oturum açar (grup başlığındaki `+`).
+   * Kapsam `undefined` ise açık kapsamda açılır.
+   */
+  onNewSessionIn?: (scope?: string) => void | Promise<boolean>;
+  /**
+   * Faz 4 — oturumu **kendi kapsamına geçerek** açar.
+   * Verilmezse eski davranış (yalnız `setActiveSession`) korunur.
+   */
+  onOpenSession?: (id: string) => void | Promise<boolean>;
+  /**
+   * Faz 5 — oturum kimliği → bekleyen onay listesi. Grup başlığındaki onay
+   * sayacı bundan türetilir. Kimlik yalnız onay değişiminde değişir
+   * (streaming deltasında değil) — memo'lu Sidebar bozulmaz.
+   */
+  pendingBySession?: Record<string, readonly unknown[]>;
 }
 
 const store = useSessionStore.getState;
@@ -54,6 +79,10 @@ function Sidebar({
   onRequestPurge,
   onSessionSelected,
   onRootCommand,
+  onSwitchWorkspace,
+  onNewSessionIn,
+  onOpenSession,
+  pendingBySession,
 }: Props) {
   const t = useT();
   const sessions = useSessionSummaries();
@@ -72,23 +101,105 @@ function Sidebar({
   // kullanıcı oturumlarına bir tık uzakta olmasın.
   const [listOpen, setListOpen] = useState(true);
   const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
+  /**
+   * Faz 5 — grup aç/kapa. **Kapalı** kümeler tutulur (varsayılan açık):
+   * yeni gelen bir workspace grubu kendiliğinden açık görünür.
+   */
+  const [closedGroups, setClosedGroups] = useState<Record<string, true>>({});
+  const toggleGroup = useCallback((key: string) => {
+    setClosedGroups((prev) => {
+      const next = { ...prev };
+      if (next[key]) delete next[key];
+      else next[key] = true;
+      return next;
+    });
+  }, []);
 
   /**
-   * **Kapsam kararı:** liste yalnız açık projenin **aktif** oturumlarıdır.
-   *
-   * Arşivli satırlar gizlenir (veri korunur; Oturum geçmişinden geri yüklenir
-   * veya kalıcı silinir). Başka klasörün sohbeti sızmaz. Ekranda açık oturum
-   * kapsam dışından geldiyse `pinnedId` ile listede kalır — yoksa chat
-   * gövdesinde açık ama listede olmayan bir sohbet olurdu.
-   *
-   * Hesaplama saf `sidebarRows` modülünde (ayrı test edilir); burada yalnız
-   * özetlerden (SessionSummary) türetilir, tam `Session` nesnesine abone
-   * olunmaz (Faz 2 kuralı: streaming satırları listeyi yeniden hesaplamasın).
+   * Faz 5 (denetim düzeltmesi): grup eylemleri `useCallback` ile sabitlenir.
+   * Aksi halde her Sidebar render'ında yeni closure → `memo`'lu
+   * `WorkspaceGroupRow` prop'ları değişir → memo anlamsız kalırdı.
+   * Callback'ler grubu **parametre** alır (satır başına closure yok).
    */
-  const rows = useMemo(
-    () => activeSessionsOfProject(sessions, wsRoot, activeId),
-    [sessions, wsRoot, activeId],
+  const activateGroup = useCallback(
+    (root: string, active: boolean) => {
+      // Sessiz kapsam geçişi (kilit yok): koşan turlar kendi kökünü taşır.
+      // Zaten açık kapsama tıklamak bir şey yapmaz (vurgu zaten orada).
+      if (active) return;
+      if (onSwitchWorkspace) void onSwitchWorkspace(root);
+      else if (onRootCommand && root !== '') void onRootCommand(root);
+    },
+    [onSwitchWorkspace, onRootCommand],
   );
+
+  const newSessionInGroup = useCallback(
+    (root: string) => {
+      if (onNewSessionIn) void onNewSessionIn(root);
+      else store().createSession();
+    },
+    [onNewSessionIn],
+  );
+
+  const removeActiveGroup = useCallback(
+    (root: string) => {
+      if (!onRootCommand) return;
+      if (root === '') return;
+      onRootCommand('off');
+    },
+    [onRootCommand],
+  );
+
+  /**
+   * Faz 5 — Sidebar artık **aktif tüm workspace'leri** gruplar hâlinde
+   * listeler (`groupSessionsByWorkspace`). Gruplama saf `sidebarRows`
+   * modülünde (ayrı test edilir); burada yalnız özetlerden
+   * (`SessionSummary`) türetilir, tam `Session` nesnesine abone olunmaz
+   * (Faz 2 kuralı: streaming satırları listeyi yeniden hesaplamasın).
+   */
+  /** Aynı daraltma akış için: yalnız "akan oturumlar" kümesi (dize) seçilir. */
+  const streamingIds = useSessionStore((s) =>
+    Object.keys(s.streamingSessions)
+      .filter((id) => s.streamingSessions[id])
+      .sort()
+      .join('|'),
+  );
+  const streaming = useMemo(() => {
+    const out: Record<string, true> = {};
+    for (const id of streamingIds ? streamingIds.split('|') : []) out[id] = true;
+    return out;
+  }, [streamingIds]);
+  /**
+   * Performans (Faz 5 denetimi): `activities` nesnesi her ajan **aşamasında**
+   * yeni kimlikle kopyalanır → Sidebar'ı aşama başına render ettirirdi.
+   * Bize yalnız "hangi oturumlar çalışıyor" kümesi gerek; anahtarların
+   * birleşik dizesi seçilir (Object.is ile karşılaştırılır → yalnız küme
+   * değişince render). Aynı daraltma `streaming` için de geçerli: o da
+   * tur başı/sonu bir kez değişir.
+   */
+  const activityKeyList = useAgentActivityStore((s) => Object.keys(s.activities).sort().join('|'));
+  const activities = useMemo(() => {
+    const out: Record<string, true> = {};
+    for (const id of activityKeyList ? activityKeyList.split('|') : []) out[id] = true;
+    return out;
+  }, [activityKeyList]);
+
+  /** Kapsam etiketleri: `recent` + açık kapsamın etiketi (varsa). */
+  const labelsByScope = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const e of wsRecent) out[scopeKeyOf(e.root)] = e.label;
+    if (wsRoot) out[scopeKeyOf(wsRoot)] = wsLabel || projectLabel(undefined, wsRoot);
+    return out;
+  }, [wsRecent, wsRoot, wsLabel]);
+
+  const groups = useMemo(() => {
+    const { running, pending } = buildGroupActivityMaps(streaming, activities, pendingBySession);
+    return groupSessionsByWorkspace(sessions, {
+      activeScope: wsRoot,
+      labelsByScope,
+      running,
+      pending,
+    });
+  }, [sessions, wsRoot, labelsByScope, streaming, activities, pendingBySession]);
 
   const shownLabel = projectLabel(wsLabel, wsRoot) || t('scope.chip.general');
 
@@ -123,12 +234,23 @@ function Sidebar({
     }
   }
 
+  /**
+   * Faz 4: oturum açma artık `onOpenSession` köprüsünden geçer — oturumun
+   * kendi kapsamı açık kapsamdan farklıysa sessizce o köke geçilir
+   * (`openSessionAnywhere`). Köprü verilmezse eski davranış korunur.
+   */
   const selectSession = useCallback(
     (id: string) => {
+      if (onOpenSession) {
+        void Promise.resolve(onOpenSession(id)).then((ok) => {
+          if (ok !== false) onSessionSelected?.(id);
+        });
+        return;
+      }
       store().setActiveSession(id);
       onSessionSelected?.(id);
     },
-    [onSessionSelected],
+    [onOpenSession, onSessionSelected],
   );
 
   // Sidebar genişliği CSS değişkenine yazılır.
@@ -181,7 +303,12 @@ function Sidebar({
       <div className="side-head">
         <button
           className="side-new-task"
-          onClick={() => store().createSession()}
+          onClick={() => {
+            // Faz 4: köprü varsa açık kapsamda (kapsam yoksa genel kovada)
+            // açar ve görünümü sohbete çevirir.
+            if (onNewSessionIn) void onNewSessionIn();
+            else store().createSession();
+          }}
           title={t('sidebar.newSession')}
           aria-label={t('sidebar.newSession')}
         >
@@ -208,7 +335,9 @@ function Sidebar({
           }}
         >
           <Icon name="folder" size="sm" />
-          <span className="side-project-label">{shownLabel}</span>
+          {/* Faz 5: açık kapsam artık kendi grubunun başlığında vurgulu;
+              burası "yeni klasör seç" girişi (aktif etiket ipucunda). */}
+          <span className="side-project-label">{t('workspace.pick')}</span>
         </button>
         <button
           type="button"
@@ -232,22 +361,58 @@ function Sidebar({
 
       {listOpen ? (
         <div className="side-list" id="side-sessions">
-          {rows.length === 0 ? (
-            <div className="sidebar-empty">
-              {wsRoot ? t('sidebar.emptyScope') : t('sidebar.empty')}
-            </div>
+          {groups.length === 0 ? (
+            <div className="sidebar-empty">{t('sidebar.empty')}</div>
           ) : (
-            rows.map((s) => (
-              <SessionRow
-                key={s.id}
-                session={s}
-                active={s.id === activeId}
-                onSelect={() => selectSession(s.id)}
-                onRename={(name) => store().renameSession(s.id, name)}
-                onArchive={() => onRequestDelete(s.id, s.name)}
-                onPurge={() => onRequestPurge(s.id, s.name)}
-              />
-            ))
+            groups.map((g) => {
+              const open = !closedGroups[g.key];
+              const isGeneral = g.root === '';
+              return (
+                <div
+                  // `g.key` genel kovada `''` — geçerli bir React anahtarıdır;
+                  // sentetik önek (`'__general__'`) gerçek bir kapsamla
+                  // çakışma riski taşıdığı için kullanılmaz.
+                  key={g.key}
+                  className="side-group"
+                  data-scope={isGeneral ? 'general' : 'root'}
+                >
+                  <WorkspaceGroupRow
+                    groupKey={g.key}
+                    root={g.root}
+                    label={g.label}
+                    active={g.active}
+                    hasRunning={g.hasRunning}
+                    pendingApprovals={g.pendingApprovals}
+                    open={open}
+                    onToggle={toggleGroup}
+                    onActivate={activateGroup}
+                    onNewSession={newSessionInGroup}
+                    // `onRootCommand` yoksa menüde "Workspace'i kaldır" hiç
+                    // görünmesin (etkin ama boş tıklama tuzağı olmasın).
+                    onRemoveActive={onRootCommand ? removeActiveGroup : undefined}
+                  />
+                  {open ? (
+                    g.sessions.length === 0 ? (
+                      <div className="side-group-empty">
+                        {isGeneral ? t('sidebar.empty') : t('sidebar.emptyScope')}
+                      </div>
+                    ) : (
+                      g.sessions.map((s) => (
+                        <SessionRow
+                          key={s.id}
+                          session={s}
+                          active={s.id === activeId}
+                          onSelect={() => selectSession(s.id)}
+                          onRename={(name) => store().renameSession(s.id, name)}
+                          onArchive={() => onRequestDelete(s.id, s.name)}
+                          onPurge={() => onRequestPurge(s.id, s.name)}
+                        />
+                      ))
+                    )
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </div>
       ) : null}

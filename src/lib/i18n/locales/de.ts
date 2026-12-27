@@ -100,6 +100,18 @@ export const de: Record<TranslationKey, Message> = {
   'sidebar.collapseList': 'Sitzungsliste einklappen',
   'sidebar.expandList': 'Sitzungsliste ausklappen',
 
+  /* ── Workspace-Gruppen (Phase 5) ── */
+  'sidebar.group.addAria': 'Neue Sitzung in {label}',
+  'sidebar.group.menuAria': 'Menü der Gruppe {label}',
+  'sidebar.group.switchAria': 'Zu {label} wechseln',
+  'sidebar.group.collapseAria': 'Gruppe {label} zuklappen',
+  'sidebar.group.expandAria': 'Gruppe {label} aufklappen',
+  'sidebar.group.runningAria': 'In {label} läuft eine Aufgabe',
+  'sidebar.group.pendingAria': {
+    one: 'In {label} wartet {count} Freigabe',
+    other: 'In {label} warten {count} Freigaben',
+  },
+
   /* ── Sitzungsverlauf ── */
   'sessionHistory.title': 'Sitzungsverlauf',
   'sessionHistory.search': 'Verlauf durchsuchen…',
@@ -1144,9 +1156,9 @@ export const de: Record<TranslationKey, Message> = {
     other: '/// importiert: {count} Sitzungen',
   },
   'commands.importedOtherScope': {
-    one: '! {count} Sitzung liegt in einem anderen Ordner — im Sitzungsverlauf mit ihrem Ordner öffnen',
+    one: '! {count} Sitzung liegt in einem anderen Ordner — sie erscheint in ihrer eigenen Gruppe in der Seitenleiste',
     other:
-      '! {count} Sitzungen liegen in einem anderen Ordner — im Sitzungsverlauf mit ihrem Ordner öffnen',
+      '! {count} Sitzungen liegen in anderen Ordnern — sie erscheinen in ihren eigenen Gruppen in der Seitenleiste',
   },
   'commands.fileUnreadable': '✗ Datei konnte nicht gelesen werden',
 

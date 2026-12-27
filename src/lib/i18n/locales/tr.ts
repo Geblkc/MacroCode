@@ -98,6 +98,18 @@ export const tr = {
   'sidebar.collapseList': 'Oturum listesini kapat',
   'sidebar.expandList': 'Oturum listesini aç',
 
+  /* ── Workspace grupları (Faz 5) ── */
+  'sidebar.group.addAria': '{label} klasöründe yeni oturum',
+  'sidebar.group.menuAria': '{label} grubu menüsü',
+  'sidebar.group.switchAria': '{label} klasörüne geç',
+  'sidebar.group.collapseAria': '{label} grubunu kapat',
+  'sidebar.group.expandAria': '{label} grubunu aç',
+  'sidebar.group.runningAria': '{label} grubunda çalışan iş var',
+  'sidebar.group.pendingAria': {
+    one: '{label} grubunda {count} onay bekliyor',
+    other: '{label} grubunda {count} onay bekliyor',
+  },
+
   /* ── Oturum geçmişi ── */
   'sessionHistory.title': 'Oturum geçmişi',
   'sessionHistory.search': 'geçmişte ara…',
@@ -1116,8 +1128,8 @@ export const tr = {
     other: '/// içe aktarıldı: {count} session',
   },
   'commands.importedOtherScope': {
-    one: '! {count} sohbet başka klasörde açıldı — Oturum geçmişinden klasörüyle açabilirsin',
-    other: '! {count} sohbet başka klasörde açıldı — Oturum geçmişinden klasörüyle açabilirsin',
+    one: '! {count} sohbet başka klasörde — sidebar’daki kendi grubunda görünüyor',
+    other: '! {count} sohbet başka klasörde — sidebar’daki kendi gruplarında görünüyor',
   },
   'commands.fileUnreadable': '✗ dosya okunamadı',
 
