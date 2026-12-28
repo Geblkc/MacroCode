@@ -1737,7 +1737,8 @@
   opacity: 0.75;
 }
 
-/* Metin satırı (prototip `.composer-row`): solda mono `❯` öneki. */
+/* Metin satırı (prototip `.composer-row`): solda mono `❯` öneki.
+   Agent çalışırken önek yerinde dönen halkaya döner (bkz. `.composer-prefix-ring`). */
 .composer-row {
   display: flex;
   align-items: flex-start;
@@ -1746,6 +1747,7 @@
 }
 
 .composer-prefix {
+  position: relative;
   flex: none;
   padding-top: 4px;
   text-align: center;
@@ -1754,6 +1756,45 @@
   line-height: 1;
   color: var(--accent);
   user-select: none;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+/* Agent çalışırken: glif gizlenir ama DOM'da ve akışta kalır → öneğin
+   genişliği hiç değişmez (layout kayması yok). Halka mutlak konumludur. */
+.composer-prefix-glyph {
+  display: block;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.composer-prefix.is-active .composer-prefix-glyph {
+  opacity: 0;
+}
+
+.composer-prefix-ring {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 1.5px solid transparent;
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: composer-prefix-spin 0.85s linear infinite;
+}
+
+/* Faz renkleri — kaldırılan aktivite şeridiyle aynı dil: araç, onay bekleyişi
+   ve yeniden deneme kendi anlamsal rengini taşır. */
+.composer-prefix[data-agent-state='tool'] {
+  color: var(--col-tool);
+}
+.composer-prefix[data-agent-state='warn'] {
+  color: var(--col-warn);
+}
+
+@keyframes composer-prefix-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .inputbar-field {

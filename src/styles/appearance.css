@@ -424,7 +424,6 @@ html[data-motion='subtle'] .chat-bg::before,
 html[data-motion='subtle'] .chat-bg::after,
 html[data-motion='subtle'] .welcome-logo,
 html[data-motion='subtle'] .composer.is-streaming::before,
-html[data-motion='subtle'] .agent-activity::after,
 html[data-motion='subtle'] .bg-card:hover .bg-swatch {
   animation: none !important;
 }
@@ -446,8 +445,7 @@ html[data-motion='off'] .welcome-logo,
 html[data-motion='off'] .welcome-logo-stroke,
 html[data-motion='off'] .composer.is-streaming::before,
 html[data-motion='off'] .ai-turn.is-streaming > .turn-prefix,
-html[data-motion='off'] .agent-activity::after,
-html[data-motion='off'] .agent-activity-visual::after,
+html[data-motion='off'] .composer-prefix-ring,
 html[data-motion='off'] .tool-row.running::after,
 html[data-motion='off'] .tool-status.run .icon,
 html[data-motion='off'] .thinking-dots i,
@@ -463,6 +461,11 @@ html[data-motion='off'] .bg-card:hover .bg-swatch {
 }
 html[data-motion='off'] .welcome-logo-stroke {
   stroke-dashoffset: 0 !important;
+}
+/* Hareketsizken de "çalışıyor" okunmalı: dönen yay tam çembere döner. */
+html[data-motion='off'] .composer-prefix-ring {
+  border-color: currentColor;
+  opacity: 0.8;
 }
 
 /* ── Pencere arka planda (visibilitychange) ──
@@ -600,7 +603,6 @@ html[data-msg-anim] .terminal-view-cv > .turn {
 [data-contrast='high'] .chat-bg::after,
 [data-contrast='high'] .welcome-logo,
 [data-contrast='high'] .composer.is-streaming::before,
-[data-contrast='high'] .agent-activity::after,
 [data-contrast='high'] .bg-card:hover .bg-swatch {
   animation: none !important;
 }
@@ -613,7 +615,7 @@ html[data-msg-anim] .terminal-view-cv > .turn {
   .welcome-logo-stroke,
   .composer.is-streaming::before,
   .ai-turn.is-streaming > .turn-prefix,
-  .agent-activity::after,
+  .composer-prefix-ring,
   .tool-row.running::after,
   .toast-progress,
   .inputbar-inner.dropping,

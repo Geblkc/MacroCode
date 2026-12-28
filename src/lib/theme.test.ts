@@ -179,6 +179,29 @@ describe('hareket azaltma', () => {
     const global = css('global.css');
     expect(global).toMatch(/\.pulse-dot[^{]*\{[^}]*animation:\s*none/s);
   });
+
+  it('composer önek halkası azaltılmış harekette statik kalır', () => {
+    // Agent çalışırken tek görsel gösterge composer öneki: hareketsizlik
+    // tercihinde de "çalışıyor" okunabilmeli (yay tam çembere döner).
+    const global = css('global.css');
+    expect(global).toMatch(/\.composer-prefix-ring[^{]*\{[^}]*animation:\s*none/s);
+    expect(global).toMatch(/\.composer-prefix-ring\s*\{[^}]*border-color:\s*currentColor/s);
+    const appearance = css('appearance.css');
+    expect(appearance).toMatch(/\[data-motion='off'\][^{]*\.composer-prefix-ring/);
+  });
+});
+
+describe('agent gösterge yeri', () => {
+  it('maskot yanındaki aktivite şeridi kaldırıldı', () => {
+    // Regresyon koruması: agent'ın ne yaptığı composer satırında (önek
+    // halkası + placeholder) ve sağ dock'un canlı satırında yazılır; maskot
+    // iskelesinde ikinci bir şerit yoktur.
+    for (const file of [...STYLE_FILES, 'agent.css']) {
+      expect(css(file), `${file} ölü aktivite şeridi stili taşımamalı`).not.toMatch(
+        /\.agent-activity/,
+      );
+    }
+  });
 });
 
 describe('sohbet arka planı ve hareket profilleri', () => {

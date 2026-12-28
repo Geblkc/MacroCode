@@ -7,7 +7,7 @@ import { Icon } from './icons';
 import AgentPresence from './AgentPresence';
 import { loadComposerDraft, saveComposerDraft } from '../lib/composerDrafts';
 import { useActiveAgentActivity } from '../hooks/useAgentActivity';
-import { agentActivityLabelKey } from '../lib/agentActivity';
+import { agentActivityLabelKey, composerPrefixState } from '../lib/agentActivity';
 import ModeSelector from './ModeSelector';
 import { canChangeAgentMode } from '../lib/engine/agentModes';
 import EffortSelector from './EffortSelector';
@@ -410,6 +410,8 @@ export default function InputBar({
   }
 
   const canSend = (value.trim().length > 0 || pending.length > 0) && !streaming && !agentBlocked;
+  /** Composer önek durumu (saf türetme): agent yokken `❯`, çalışırken halka. */
+  const prefixState = composerPrefixState(agentActivity);
   const hasPending = (pendingCount ?? 0) > 0;
   /** Bekleyen onay varken mod değişimi kapalı (engine ile aynı kural). */
   const modeChangeAllowed = canChangeAgentMode(pendingCount ?? 0);
@@ -531,8 +533,17 @@ export default function InputBar({
           )}
 
           <div className="composer-row">
-            <span className="composer-prefix" aria-hidden="true">
-              ❯
+            {/* Önek: agent çalışırken `❯` yerinde dönen halka belirir.
+                Glif gizlenir ama yerde kalır (genişlik korunur → layout
+                kayması yok); halka mutlak konumlu, akışı etkilemez.
+                Duyuru `AgentPresence` içindeki sr-only canlı bölgededir. */}
+            <span
+              className={`composer-prefix${prefixState !== 'idle' ? ' is-active' : ''}`}
+              data-agent-state={prefixState}
+              aria-hidden="true"
+            >
+              <span className="composer-prefix-glyph">❯</span>
+              {prefixState !== 'idle' ? <span className="composer-prefix-ring" /> : null}
             </span>
 
             <textarea

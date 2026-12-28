@@ -12,7 +12,8 @@ interface Props {
  * Prototipteki 18×24 pikselli BOT-7 maskotu.
  * Canvas ile çizilir; CSS'te ana maskot 36×48, küçük maskotlar 18×24
  * gösterilip `image-rendering: pixelated` ile keskin tutulur.
- * Dekoratiftir — erişilebilir metin durum şeridindedir.
+ * Dekoratiftir — erişilebilir metin `AgentPresence` içindeki sr-only canlı
+ * bölgededir.
  */
 const PALETTE = {
   out: '#06301c',

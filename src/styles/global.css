@@ -441,7 +441,7 @@ body {
   }
 
   /* Çalışma durumu azaltılmış harekette de statik olarak anlaşılır kalmalı. */
-  .agent-activity-visual::after,
+  .composer-prefix-ring,
   .tool-status.run .icon,
   .thinking-dots i,
   .stream-dot,
@@ -451,7 +451,7 @@ body {
     animation: none !important;
   }
 
-  .agent-activity-visual::after {
+  .composer-prefix-ring {
     border-color: currentColor;
     opacity: 0.8;
   }

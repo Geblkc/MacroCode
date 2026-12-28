@@ -2,7 +2,7 @@ import type { TranslationKey } from './i18n';
 import type { AgentActivity, AgentActivityPhase } from '../store/agentActivity';
 import type { TeamRun } from '../store/teamActivity';
 
-/** Aşamanın durum çubuğu ve aktivite şeridinde kullanılan etiketi. */
+/** Aşamanın composer öneki, placeholder ve canlı duyuruda kullanılan etiketi. */
 export const AGENT_ACTIVITY_LABEL: Record<AgentActivityPhase, TranslationKey> = {
   preparing: 'agentActivity.preparing',
   thinking: 'agentActivity.thinking',
@@ -19,6 +19,25 @@ export function agentActivityLabelKey(phase: AgentActivityPhase): TranslationKey
 
 /** Pikselli maskotun çizebileceği durumlar. */
 export type MascotState = 'idle' | 'think' | 'type' | 'tool' | 'ok' | 'err';
+
+/**
+ * Composer önekinin (`❯`) gösterge durumu.
+ *
+ * `idle`: agent yok — önek sade `❯` olarak kalır.
+ * `active`/`tool`/`warn`: çalışıyor — önek yerinde dönen halka belirir.
+ * Renk ayrımı CSS'te `data-agent-state` üzerinden yapılır; burada yalnız
+ * "çalışıyor mu, hangi renk ailesi" saf olarak türetilir.
+ */
+export type ComposerPrefixState = 'idle' | 'active' | 'tool' | 'warn';
+
+export function composerPrefixState(
+  activity: AgentActivity | null | undefined,
+): ComposerPrefixState {
+  if (!activity) return 'idle';
+  if (activity.phase === 'tool') return 'tool';
+  if (activity.phase === 'awaiting_approval' || activity.phase === 'retrying') return 'warn';
+  return 'active';
+}
 
 /**
  * Agent aşaması → maskot animasyonu.

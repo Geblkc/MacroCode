@@ -414,14 +414,11 @@
   background: transparent;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
   transition: background var(--dur-1) var(--ease-out);
 }
 .tool-row:last-child {
   border-bottom: 0;
-}
-.tool-row:hover {
-  background: var(--bg-overlay);
 }
 .tool-row .tool-row-chev {
   width: 12px;

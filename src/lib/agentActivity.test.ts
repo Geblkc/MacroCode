@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { companionMascots, mascotStateForPhase, type MascotState } from './agentActivity';
+import {
+  companionMascots,
+  composerPrefixState,
+  mascotStateForPhase,
+  type ComposerPrefixState,
+  type MascotState,
+} from './agentActivity';
 import type { AgentActivity, AgentActivityPhase } from '../store/agentActivity';
 import type { TeamRun } from '../store/teamActivity';
 
@@ -47,6 +53,34 @@ function teamRun(overrides: Partial<TeamRun>): TeamRun {
     ...overrides,
   };
 }
+
+const prefixCases: Array<[AgentActivityPhase, ComposerPrefixState]> = [
+  ['preparing', 'active'],
+  ['thinking', 'active'],
+  ['writing', 'active'],
+  ['tool', 'tool'],
+  ['awaiting_approval', 'warn'],
+  ['retrying', 'warn'],
+  ['finalizing', 'active'],
+];
+
+describe('composerPrefixState', () => {
+  it('agent yokken önek sade kalır (idle)', () => {
+    expect(composerPrefixState(null)).toBe('idle');
+    expect(composerPrefixState(undefined)).toBe('idle');
+  });
+
+  it.each(prefixCases)('%s → %s', (phase, expected) => {
+    const activity: AgentActivity = {
+      runId: 'run-1',
+      sessionId: 's1',
+      phase,
+      startedAt: 0,
+      updatedAt: 0,
+    };
+    expect(composerPrefixState(activity)).toBe(expected);
+  });
+});
 
 describe('companionMascots', () => {
   it('aktivite ve worker yokken boş döner', () => {

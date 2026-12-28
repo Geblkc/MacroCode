@@ -569,21 +569,6 @@ export default function Terminal({
     scrollToKey(key);
   }, [visibleTurnCount, scrollToKey]);
 
-  /** Açık araç kartları — birden çok kart aynı anda açık kalabilir (karşılaştırma). */
-  const [expandedToolIds, setExpandedToolIds] = useState<ReadonlySet<string>>(new Set());
-  const toggleTool = useCallback((id: string) => {
-    setExpandedToolIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-  // Oturum değişince açık kartlar sıfırlanır (eski oturumun aracı görünmesin).
-  useEffect(() => {
-    setExpandedToolIds(new Set());
-  }, [session?.id]);
-
   // ── Faz 3 — gerçek veriden diff ──
   // Her asistan turu kendi diff kartını taşır; böylece kullanıcı yeni mesaj
   // yazsa da önceki yama önizlemesi kaybolmaz. Kart uydurulmaz; yalnız gerçek
@@ -836,11 +821,7 @@ export default function Terminal({
                           .filter((x): x is ToolEvent => Boolean(x));
                         return (
                           <div key={seg.key} className="turn-tools">
-                            <ToolStream
-                              tools={toolEvents}
-                              expandedIds={expandedToolIds}
-                              onToggle={toggleTool}
-                            />
+                            <ToolStream tools={toolEvents} />
                           </div>
                         );
                       }

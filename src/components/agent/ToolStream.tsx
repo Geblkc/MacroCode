@@ -2,89 +2,49 @@ import { memo } from 'react';
 import type { ToolEvent } from '../../types';
 import { useT } from '../../lib/i18n';
 import { compactToolTarget } from '../../lib/toolOutputDisplay';
-import ToolCallCard from '../ToolCallCard';
 import { Icon } from '../icons';
 
 interface Props {
   tools: ToolEvent[];
-  /**
-   * Ayrıntı görünümü: kartlar açılır (hata çıktısı / canlı exec).
-   * Prototipteki `.tool-row` kompakt satırlar varsayılandır; bir satıra
-   * tıklamak o aracın **tam kartını** açar (çıktı kaybolmaz).
-   */
-  expandedIds?: ReadonlySet<string>;
-  onToggle?: (id: string) => void;
 }
 
 function formatMs(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1).replace(/\.0$/, '')}s` : `${ms}ms`;
 }
 
-/** Araç çıktısının tek satırlık özeti (gerçek çıktıdan türetilir). */
-function metaOf(tool: ToolEvent, t: ReturnType<typeof useT>): string {
-  if (tool.status === 'run') return '…';
-  if (tool.ms !== undefined) return formatMs(tool.ms);
-  if (tool.output) {
-    const lines = tool.output.split('\n').filter((l) => l.trim() !== '').length;
-    return lines > 0 ? t('tool.lineCount', { count: lines }) : '';
-  }
-  return '';
-}
-
 /**
- * Araç akışı — `design/UI.html` `.tool-stream`.
+ * Araç akışı — yalnızca kompakt durum satırları.
  *
- * Veri: `Terminal`'in ürettiği gerçek `ToolEvent` listesi (timeline'dan).
- * Hiçbir satır uydurulmaz; durum ikonu gerçek `status` alanından gelir.
+ * Araç çıktısı, stderr, kopyalama ve satır sayısı arayüzde gösterilmez;
+ * kullanıcı yalnız aracın ne olduğunu, hedefini, süresini ve durumunu görür.
+ * Veri katmanı (timeline/SQLite) çıktıyı taşımaya devam eder.
  */
-function ToolStream({ tools, expandedIds, onToggle }: Props) {
+function ToolStream({ tools }: Props) {
   const t = useT();
   if (tools.length === 0) return null;
 
   return (
     <div className="tool-stream" role="group" aria-label={t('turn.toolsTitle')}>
       {tools.map((tool) => {
-        const expanded = expandedIds?.has(tool.id) ?? false;
         const label = tool.name;
         const target = tool.target || tool.args;
         const awaiting = tool.awaitingApproval === true;
         const running = tool.status === 'run' && !awaiting;
         const failed = tool.status === 'err';
-
-        if (expanded) {
-          return (
-            <div className="tool-stream-expanded" key={tool.id}>
-              <div className="tool-stream-expanded-head">
-                <span className="tool-name">{label}</span>
-                {target ? (
-                  <span className="tool-arg" title={target}>
-                    {compactToolTarget(tool.name, target)}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  className="mini-icon"
-                  onClick={() => onToggle?.(tool.id)}
-                  title={t('common.close')}
-                  aria-label={t('common.close')}
-                >
-                  <Icon name="chevron-up" size="sm" />
-                </button>
-              </div>
-              <ToolCallCard tool={tool} />
-            </div>
-          );
-        }
+        const statusLabel = awaiting
+          ? t('approval.pending')
+          : running
+            ? t('tool.running')
+            : failed
+              ? t('tool.failed')
+              : t('tool.done');
 
         return (
-          <button
-            type="button"
+          <div
             key={tool.id}
             className={`tool-row${running ? ' running' : ''}${failed ? ' failed' : ''}${
               awaiting ? ' awaiting' : ''
             }`}
-            onClick={() => onToggle?.(tool.id)}
-            aria-expanded={false}
             title={target ? `${label} — ${target}` : label}
           >
             <span className="tool-status" aria-hidden="true">
@@ -106,9 +66,10 @@ function ToolStream({ tools, expandedIds, onToggle }: Props) {
             ) : (
               <span className="tool-arg" />
             )}
-            <span className="tool-meta">{metaOf(tool, t)}</span>
-            <Icon name="chevron-right" size="sm" className="tool-row-chev" />
-          </button>
+            <span className="tool-meta" title={statusLabel}>
+              {running ? '…' : tool.ms !== undefined ? formatMs(tool.ms) : ''}
+            </span>
+          </div>
         );
       })}
     </div>
