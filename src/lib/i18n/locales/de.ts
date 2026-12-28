@@ -1293,7 +1293,7 @@ export const de: Record<TranslationKey, Message> = {
   'policy.commandPolicyDesc.auto':
     'Befehle der Allowlist laufen ohne Rückfrage; alles andere fragt weiter nach',
   'policy.commandPolicyDesc.full':
-    'Alle Befehle laufen ohne Rückfrage (die Allowlist wird ignoriert) — nur harte Sperren wie rm/Jail bleiben',
+    'Alle Befehle und Dateischreibvorgänge laufen ohne Rückfrage (die Allowlist wird ignoriert) — nur harte Sperren wie rm/Jail bleiben',
   'commandPolicy.loosen.title': 'Befehlsrechte lockern',
   'commandPolicy.loosen.message':
     'Befehlsstufe wechselt „{from}“ → „{to}“. Der Agent kann danach mehr Befehle ausführen.',

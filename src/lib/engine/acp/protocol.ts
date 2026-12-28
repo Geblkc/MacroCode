@@ -606,13 +606,17 @@ export function commandPolicyAutoAllowsExec(policy: CommandPolicy): boolean {
  *  - `reject_always` / `reject_once` → ret
  * Onay modu `auto-read` ise yalnızca salt-okunur çağrılar otomatik onaylanır;
  * `auto-edit` ise tüm `allow_*` seçenekleri otomatik onaylanır.
+ * Komut kademesi `full-access` ise (açık `auto-read` modu hariç) `manual`
+ * modda bile tüm `allow_*` istekleri — komut ve dosya yazmaları dahil —
+ * onaysız kabul edilir.
  */
 export function autoPermissionOutcome(
   mode: 'manual' | 'auto-read' | 'auto-edit',
   request: AcpPermissionRequest,
   commandPolicy: CommandPolicy = DEFAULT_COMMAND_POLICY,
 ): AcpPermissionOutcome | null {
-  if (mode === 'manual') return null;
+  const fullAccess = commandPolicy === 'full-access' && mode !== 'auto-read';
+  if (mode === 'manual' && !fullAccess) return null;
   const readOnly = request.toolCall.kind === 'read' || request.toolCall.kind === 'search';
   if (mode === 'auto-read' && !readOnly) return null;
   // Komut kademesi: `off`/`readonly` → ajanın komut çalıştıran (`execute`)

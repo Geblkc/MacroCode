@@ -1250,7 +1250,16 @@ export default function SettingsModal({ open, onClose }: Props) {
             )}
             {visited.includes('advanced') && (
               <TabPanel id="advanced" active={tab === 'advanced'}>
-                <AdvancedTab draft={draft} patch={patch} />
+                <AdvancedTab
+                  draft={draft}
+                  patch={patch}
+                  onCommandPolicyChange={(policy) => {
+                    // Kademe seçildiği anda yürürlüğe girer; Kaydet beklemez.
+                    patch({ commandPolicy: policy });
+                    setInitial((prev) => ({ ...prev, commandPolicy: policy }));
+                    useSettingsStore.getState().setCommandPolicy(policy);
+                  }}
+                />
               </TabPanel>
             )}
             {visited.includes('about') && (

@@ -324,6 +324,25 @@ describe('Faz C — policy', () => {
     });
   });
 
+  it('full-access: manual modda yazma araçları onaysız, auto-read yine salt-okunur', () => {
+    const writes = ['write_file', 'edit_file', 'propose_patch', 'create_snapshot'] as const;
+    for (const name of writes) {
+      expect(
+        decideTool(name, { path: 'a.ts', content: 'x' }, 'manual', {}, 'full-access'),
+      ).toMatchObject({ allowed: true, autoApproved: true });
+      expect(
+        decideTool(name, { path: 'a.ts', content: 'x' }, 'auto-read', {}, 'full-access'),
+      ).toMatchObject({ allowed: false });
+    }
+    // Diğer kademelerde manual yazma onayı korunur.
+    expect(decideTool('write_file', { path: 'a.ts' }, 'manual', {}, 'ask').autoApproved).toBe(
+      false,
+    );
+    expect(decideTool('write_file', { path: 'a.ts' }, 'manual', {}, 'off').autoApproved).toBe(
+      false,
+    );
+  });
+
   it('delegate: manual modda kullanıcı onaylı, auto-edit/auto-read de otomatik', () => {
     const args = { tasks: [{ agent: 'w1', task: 'incele' }] };
     // Ön bulgu: delegate dalı yoktu → bilinmeyen araç sayılıp tamamen reddediliyordu.

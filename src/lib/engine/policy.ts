@@ -501,10 +501,11 @@ export function isExecAllowed(
  *
  * @param mode          Onay modu (yazma raya: manual/auto-read/auto-edit).
  * @param extraAllow    Kullanıcı allowlist uzantısı (parseCustomAllowList).
- * @param commandPolicy Komut çalıştırma kademesi (global ayar). Yalnızca
- *                      `exec` / `exec_readonly` dallarını etkiler ve **daraltır**;
- *                      sert kilitler (rm, komut-çalıştıran flag'ler, dosya/cwd
- *                      jail'i) her kademede aynen geçerlidir.
+ * @param commandPolicy Komut çalıştırma kademesi (global ayar). `exec` /
+ *                      `exec_readonly` dallarında daraltır; `full-access` ise
+ *                      (auto-read dışında) dosya yazmalarını ve delegasyonu da
+ *                      onaysız geçirir. Sert kilitler (rm, komut-çalıştıran
+ *                      flag'ler, dosya/cwd jail'i) her kademede aynen geçerlidir.
  */
 export function decideTool(
   name: ToolName | string,
@@ -558,7 +559,12 @@ export function decideTool(
     if (mode === 'auto-read') {
       return { allowed: false, reason: t('policy.readOnlyWrite') };
     }
-    return { allowed: true, autoApproved: mode === 'auto-edit' };
+    // `full-access` (tümüne izin ver) onay modundan bağımsız olarak yazmayı
+    // da onaysız çalıştırır; açık `auto-read` salt-okunur modu yine üsttedir.
+    return {
+      allowed: true,
+      autoApproved: mode === 'auto-edit' || commandPolicy === 'full-access',
+    };
   }
   if (name === 'propose_patch' || name === 'edit_file' || name === 'write_file') {
     // Faz 12 B.7: `auto-read` = **salt-okunur keşif modu** — yazma araçları
@@ -572,7 +578,11 @@ export function decideTool(
       return { allowed: false, reason: t('policy.invalidPath') };
     }
     // Önizleme her zaman serbest; uygulama onayı agent.ts'te sorulur.
-    return { allowed: true, autoApproved: mode === 'auto-edit' };
+    // `full-access` seçiliyse yazma da onay kartına düşmez.
+    return {
+      allowed: true,
+      autoApproved: mode === 'auto-edit' || commandPolicy === 'full-access',
+    };
   }
   if (name === 'todo' || name === 'plan' || name === 'team_task') {
     // Yerel sunum/planlama araçları: dosya sistemine dokunmaz, her zaman serbest.
@@ -609,7 +619,10 @@ export function decideTool(
     // NOT: Bu dal önceden yoktu; delegate bilinmeyen araç sayılarak
     // tamamen reddediliyordu (executeDelegation testleri run-loop'u baypas
     // ettiği için yakalanmamıştı).
-    return { allowed: true, autoApproved: mode !== 'manual' };
+    return {
+      allowed: true,
+      autoApproved: mode !== 'manual' || commandPolicy === 'full-access',
+    };
   }
   if (typeof name === 'string' && name.startsWith('mcp:')) {
     // Faz 5: MCP araçları her zaman manuel onaylıdır (K2 akışı).

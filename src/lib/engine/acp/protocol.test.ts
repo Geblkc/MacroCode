@@ -353,6 +353,25 @@ describe('ACP — komut kademesi (commandPolicy) izin kapısı', () => {
     }
   });
 
+  it('full-access manual modda komut ve yazma izinlerini onaysız onaylar; auto-read yine sınırlı', () => {
+    const writeReq: AcpPermissionRequest = {
+      ...execReq,
+      toolCall: { toolCallId: 't4', title: 'dosya yaz', kind: 'edit' },
+    };
+    expect(autoPermissionOutcome('manual', execReq, 'full-access')).toEqual({
+      outcome: 'selected',
+      optionId: 'a1',
+    });
+    expect(autoPermissionOutcome('manual', writeReq, 'full-access')).toEqual({
+      outcome: 'selected',
+      optionId: 'a1',
+    });
+    // Diğer kademelerde manual mod onay ister.
+    expect(autoPermissionOutcome('manual', writeReq, 'ask')).toBeNull();
+    // auto-read salt-okunur kalır.
+    expect(autoPermissionOutcome('auto-read', writeReq, 'full-access')).toBeNull();
+  });
+
   it('commandPolicyAutoAllowsExec yalnızca geniş kademelerde true', () => {
     expect(commandPolicyAutoAllowsExec('off')).toBe(false);
     expect(commandPolicyAutoAllowsExec('readonly')).toBe(false);

@@ -117,6 +117,23 @@ describe('kod kademesi — run döngüsü kapısı', () => {
     expect(runToolImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('`full-access` manual modda yazma aracı onay kartı beklemeden çalışır', async () => {
+    const runToolImpl = vi.fn(async () => 'yazıldı');
+    const writeCall = { id: 'w1', name: 'write_file', args: { path: 'a.ts', content: 'x' } };
+    const run = createAgentRun(
+      [{ role: 'user', content: 'dosya yaz' }],
+      baseDeps({
+        approvalMode: 'manual',
+        commandPolicy: 'full-access',
+        runToolImpl,
+        streamImpl: makeStream(writeCall) as never,
+      }),
+    );
+    const r = await run.step();
+    expect(r.kind).toBe('done');
+    expect(runToolImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('canlı okuyucu: kademe onay beklerken `off`a çekilirse exec ÇALIŞMAZ', async () => {
     let live: CommandPolicy = 'ask';
     const runToolImpl = vi.fn(async () => 'ok');

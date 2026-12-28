@@ -1297,7 +1297,7 @@ export const es: Record<TranslationKey, Message> = {
   'policy.commandPolicyDesc.auto':
     'Los comandos de la allowlist se ejecutan sin confirmación; el resto sigue preguntando',
   'policy.commandPolicyDesc.full':
-    'Todos los comandos se ejecutan sin confirmación (se ignora la allowlist) — solo quedan bloqueos duros como rm/jail',
+    'Todos los comandos y escrituras de archivos se ejecutan sin confirmación (se ignora la allowlist) — solo quedan bloqueos duros como rm/jail',
   'commandPolicy.loosen.title': 'Ampliar los permisos de comando',
   'commandPolicy.loosen.message':
     'El nivel de comandos cambiará de «{from}» a «{to}». El agente podrá ejecutar más comandos.',

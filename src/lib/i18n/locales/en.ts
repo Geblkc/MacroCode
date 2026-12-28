@@ -1262,7 +1262,7 @@ export const en: Record<TranslationKey, Message> = {
   'policy.commandPolicyDesc.auto':
     'Allowlisted commands run without asking; anything else still asks',
   'policy.commandPolicyDesc.full':
-    'Every command runs without asking (the allowlist is ignored) — only hard locks such as rm/jail still apply',
+    'Every command and file write runs without asking (the allowlist is ignored) — only hard locks such as rm/jail still apply',
   'commandPolicy.loosen.title': 'Loosen command permissions',
   'commandPolicy.loosen.message':
     'Command policy will change “{from}” → “{to}”. The agent will be able to run more commands.',

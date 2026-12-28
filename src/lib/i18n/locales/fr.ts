@@ -1296,7 +1296,7 @@ export const fr: Record<TranslationKey, Message> = {
   'policy.commandPolicyDesc.auto':
     'Les commandes de l’allowlist s’exécutent sans confirmation ; le reste demande',
   'policy.commandPolicyDesc.full':
-    'Toutes les commandes s’exécutent sans confirmation (l’allowlist est ignorée) — seuls les verrous durs comme rm/jail subsistent',
+    'Toutes les commandes et écritures de fichiers s’exécutent sans confirmation (l’allowlist est ignorée) — seuls les verrous durs comme rm/jail subsistent',
   'commandPolicy.loosen.title': 'Élargir les permissions de commande',
   'commandPolicy.loosen.message':
     'Le niveau de commande passe de « {from} » à « {to} ». L’agent pourra exécuter davantage de commandes.',

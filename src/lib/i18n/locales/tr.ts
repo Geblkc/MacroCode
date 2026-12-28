@@ -1259,7 +1259,7 @@ export const tr = {
   'policy.commandPolicyDesc.auto':
     'Allowlist içi komutlar onaysız koşar; allowlist dışı yine onay ister',
   'policy.commandPolicyDesc.full':
-    'Tüm komutlar onaysız koşar (allowlist aranmaz) — yalnız rm/jail gibi sert kilitler geçerli kalır',
+    'Tüm komutlar ve dosya yazmaları onaysız koşar (allowlist aranmaz) — yalnız rm/jail gibi sert kilitler geçerli kalır',
   'commandPolicy.loosen.title': 'Komut yetkisini gevşet',
   'commandPolicy.loosen.message':
     'Komut kademesi “{from}” → “{to}” olacak. Agent bundan sonra daha fazla komut çalıştırabilir.',

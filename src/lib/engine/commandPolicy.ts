@@ -12,7 +12,8 @@
  *   readonly        → yalnızca güvenli inceleme komutları (`_readOnly` tablosu)
  *   ask             → varsayılan: allowlist içi onaylı, allowlist dışı onay kartıyla
  *   auto-allowlist  → allowlist içi komutlar onaysız; allowlist dışı yine onaylı
- *   full-access     → onay sorulmaz: allowlist ayrımı yapılmaz, her komut koşar
+ *   full-access     → onay sorulmaz: allowlist ayrımı yapılmaz, her komut koşar;
+ *                     dosya yazmaları da (auto-read dışında) onaysız uygulanır
  *
  * DEĞİŞMEZ: Sert kilitler (rm kuralları, komut-çalıştıran flag'ler, dosya/cwd
  * jail'i) hiçbir kademede gevşemez — bu modül onlara hiç dokunmaz, karar

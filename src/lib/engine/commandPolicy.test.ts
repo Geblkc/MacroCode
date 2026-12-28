@@ -452,8 +452,25 @@ describe('decideTool — kademe entegrasyonu (varsayılan degismedi)', () => {
     expect(d.allowed).toBe(false);
   });
 
-  it('full-access auto-read (salt-okunur) modda komut calistirmaz', () => {
+  it('full-access manual modda yazma araclari ve delegate onaysiz gecer', () => {
+    for (const name of ['write_file', 'edit_file', 'propose_patch', 'create_snapshot']) {
+      expect(decideTool(name, { path: 'a.ts' }, 'manual', {}, 'full-access')).toMatchObject({
+        allowed: true,
+        autoApproved: true,
+      });
+    }
+    const args = { tasks: [{ agent: 'w1', task: 'yaz' }] };
+    expect(decideTool('delegate', args, 'manual', {}, 'full-access')).toMatchObject({
+      allowed: true,
+      autoApproved: true,
+    });
+  });
+
+  it('full-access auto-read (salt-okunur) modda komut ve yazma calistirmaz', () => {
     const d = decideTool('exec', { cmd: 'ls', args: [] }, 'auto-read', {}, 'full-access');
     expect(d.allowed).toBe(false);
+    expect(decideTool('write_file', { path: 'a.ts' }, 'auto-read', {}, 'full-access').allowed).toBe(
+      false,
+    );
   });
 });

@@ -1,19 +1,24 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useT } from '../../lib/i18n';
 import Switch from '../Switch';
 import Segmented from '../Segmented';
+import ConfirmDialog from '../ConfirmDialog';
 import {
   COMMAND_POLICIES,
   commandPolicyDescKey,
   commandPolicyLabelKey,
+  isCommandPolicyLoosening,
   normalizeCommandPolicy,
 } from '../../lib/engine/commandPolicy';
+import type { CommandPolicy } from '../../lib/engine/types';
 import type { Draft } from './types';
 import { allowListIssues } from './types';
 
 interface Props {
   draft: Draft;
   patch: (p: Partial<Draft>) => void;
+  /** Komut kademesi seçilir seçilmez uygulanır (Kaydet beklenmez). */
+  onCommandPolicyChange: (policy: CommandPolicy) => void;
 }
 
 /**
@@ -23,13 +28,25 @@ interface Props {
  * Sohbet sekmesinin altındaydı; günlük sohbet tercihlerinden ayrılıp buraya
  * taşındı. `McpTab` kendi timeout'unu korur.
  */
-export default function AdvancedTab({ draft, patch }: Props) {
+export default function AdvancedTab({ draft, patch, onCommandPolicyChange }: Props) {
   const t = useT();
+  const [pendingPolicy, setPendingPolicy] = useState<CommandPolicy | null>(null);
   // Geçersiz allowlist satırları motor tarafında yok sayılır — kullanıcıya bildir.
   const badAllowLines = useMemo(
     () => allowListIssues(draft.customAllowList),
     [draft.customAllowList],
   );
+
+  const choosePolicy = (next: CommandPolicy) => {
+    const current = normalizeCommandPolicy(draft.commandPolicy);
+    if (next === current) return;
+    // Gevşetme (yetki büyütme) sessizce olmaz; daraltma anında uygulanır.
+    if (isCommandPolicyLoosening(current, next)) {
+      setPendingPolicy(next);
+      return;
+    }
+    onCommandPolicyChange(next);
+  };
 
   return (
     <div>
@@ -41,7 +58,7 @@ export default function AdvancedTab({ draft, patch }: Props) {
           <Segmented
             ariaLabel={t('commandPolicy.title')}
             value={draft.commandPolicy}
-            onChange={(id) => patch({ commandPolicy: normalizeCommandPolicy(id) })}
+            onChange={(id) => choosePolicy(normalizeCommandPolicy(id))}
             items={COMMAND_POLICIES.map((p) => ({
               id: p,
               label: t(commandPolicyLabelKey(p)),
@@ -155,6 +172,27 @@ export default function AdvancedTab({ draft, patch }: Props) {
           <span>{t('settings.chat.auditNote')}</span>
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingPolicy !== null}
+        title={t('commandPolicy.loosen.title')}
+        message={
+          pendingPolicy
+            ? t('commandPolicy.loosen.message', {
+                from: t(commandPolicyLabelKey(normalizeCommandPolicy(draft.commandPolicy))),
+                to: t(commandPolicyLabelKey(pendingPolicy)),
+              })
+            : ''
+        }
+        confirmLabel={t('commandPolicy.loosen.confirm')}
+        cancelLabel={t('common.cancel')}
+        danger={pendingPolicy === 'auto-allowlist'}
+        initialFocus="cancel"
+        onConfirm={() => {
+          if (pendingPolicy) onCommandPolicyChange(pendingPolicy);
+          setPendingPolicy(null);
+        }}
+        onCancel={() => setPendingPolicy(null)}
+      />
     </div>
   );
 }
