@@ -54,7 +54,6 @@ export interface TeamRunnerContext {
   settings: ReturnType<typeof useSettingsStore.getState>;
   baseWorkerPrompt: string;
   projectBlock: string;
-  workerMaxSteps: number;
   onToolLine?: (line: AgentToolLine) => void;
   onPending?: (pending: ToolCall[], agentId?: string) => void;
   teamAbortControllers: Map<string, AbortController>;
@@ -94,7 +93,6 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
     settings,
     baseWorkerPrompt,
     projectBlock,
-    workerMaxSteps,
     onToolLine,
     onPending,
     teamAbortControllers,
@@ -444,7 +442,8 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
             : profile.writePaths?.length
               ? { writePaths: profile.writePaths }
               : {}),
-          maxSteps: workerMaxSteps,
+          // Worker'lar global ajan adım ayarını kullanır (0 = sınırsız).
+          maxSteps: settings.agentMaxSteps,
           systemPrompt: workerSystemPrompt || undefined,
           workspaceRoot: workerRoot,
           approvalMode: workerApprovalMode(profile, runApprovalMode),

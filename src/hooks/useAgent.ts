@@ -959,7 +959,6 @@ export function useAgent() {
         const teamSpec = normalizeTeamSpec(session.team);
         const teamProfiles = teamSpec?.profiles ?? [];
         const baseWorkerPrompt = session.systemPrompt || settings.systemPrompt || '';
-        const workerMaxSteps = settings.agentMaxSteps > 0 ? Math.min(settings.agentMaxSteps, 6) : 6;
         /**
          * Koşu kökünün onay modu (türetilmiş). `ws.approvalMode` **canlı açık
          * kapsamın** modudur — başka kökte koşan tur için yanlış onay modu
@@ -983,7 +982,6 @@ export function useAgent() {
           settings,
           baseWorkerPrompt,
           projectBlock,
-          workerMaxSteps,
           onToolLine,
           onPending,
           teamAbortControllers,
@@ -1799,7 +1797,6 @@ export function useAgent() {
           settings,
           baseWorkerPrompt: sess.systemPrompt || settings.systemPrompt || '',
           projectBlock,
-          workerMaxSteps: settings.agentMaxSteps > 0 ? Math.min(settings.agentMaxSteps, 6) : 6,
           onToolLine: (line) => onNoticeFor?.(sid, line.content),
           onPending: (pending, agentId) => onPendingFor?.(sid, pending, agentId),
           teamAbortControllers,
