@@ -17,6 +17,7 @@
  * "Tümünü göster" her durumda gerçek tam metni ortaya çıkarır.
  */
 import type { ToolCall } from './types';
+import { lineDiff, type ApprovalDiffResult } from './approvalDiff';
 
 /** Gövde bu uzunluğu aşarsa kartta varsayılan olarak kırpılır ("Tümünü göster"). */
 export const APPROVAL_BODY_PREVIEW_CHARS = 800;
@@ -33,6 +34,11 @@ export interface ApprovalDetail {
   bodyChars: number;
   /** Uzun gövde varsayılan olarak kırpılsın mı? */
   collapsible: boolean;
+  /**
+   * Satır bazlı diff (write_file / propose_patch / edit_file). Varsa kart
+   * gövdeyi düz metin yerine kırmızı/yeşil diff satırları olarak çizer.
+   */
+  diff?: ApprovalDiffResult;
 }
 
 function stringArg(args: Record<string, unknown>, key: string): string {
@@ -48,7 +54,7 @@ function prettyArgs(args: Record<string, unknown>): string {
   }
 }
 
-export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
+export function formatApprovalDetail(call: ToolCall, baseContent?: string): ApprovalDetail {
   const name = String(call.name ?? '');
   const args = call.args ?? {};
 
@@ -66,7 +72,16 @@ export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
     const path = stringArg(args, 'path');
     const content = stringArg(args, 'content');
     // Tam içerik body'de; kart yalnızca görsel olarak kırpar.
-    return { summary: path, body: content, bodyChars: content.length, collapsible: true };
+    // `propose_patch`: mevcut dosya içeriği (baseContent) varsa gerçek diff;
+    // yoksa yeni dosya gibi tüm satırlar eklenen olarak işaretlenir.
+    const old = name === 'propose_patch' && typeof baseContent === 'string' ? baseContent : '';
+    return {
+      summary: path,
+      body: content,
+      bodyChars: content.length,
+      collapsible: true,
+      diff: lineDiff(old, content),
+    };
   }
 
   if (name === 'delegate') {
@@ -116,7 +131,15 @@ export function formatApprovalDetail(call: ToolCall): ApprovalDetail {
       search: stringArg(args, 'search'),
       replace: stringArg(args, 'replace'),
     });
-    return { summary: path, body, bodyChars: body.length, collapsible: true };
+    const search = stringArg(args, 'search');
+    const replace = stringArg(args, 'replace');
+    return {
+      summary: path,
+      body,
+      bodyChars: body.length,
+      collapsible: true,
+      diff: lineDiff(search, replace),
+    };
   }
 
   // MCP ve diğer araçlar: 240 karakter kırpması kaldırıldı — tam JSON.

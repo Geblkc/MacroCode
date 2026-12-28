@@ -82,6 +82,13 @@
   /* Faz 3: tur/kart tint'leri için anlamsal renklerin üçlüleri. */
   --col-warn-rgb: 255 200 97; /* #ffc861 */
   --col-err-rgb: 255 138 138; /* #ff8a8a */
+  /* Diff satır renkleri — DiffCard ve onay kartı paylaşır. */
+  --diff-add-bg: rgba(0, 230, 118, 0.12);
+  --diff-add-text: #9be28f;
+  --diff-add-line: #00e676;
+  --diff-del-bg: rgba(255, 138, 138, 0.12);
+  --diff-del-text: #ffb4b4;
+  --diff-del-line: #ff8a8a;
 
   /* ── Gölge (prototip: --sh-2 / --sh-3 daha derin, katmanlı) ── */
   --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);

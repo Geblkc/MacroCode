@@ -2,6 +2,7 @@ import type { AgentProfile } from '../types';
 import type { ApprovalMode, CommandPolicy, ToolCall } from '../lib/engine/types';
 import { createAgentRun, type AgentRunState } from '../lib/engine/agent';
 import { listApprovals, queueApproval, takeApproval } from '../lib/engine/approvals';
+import { captureApprovalBases } from '../lib/engine/approvalBase';
 import { logError } from '../lib/logger';
 import { t } from '../lib/i18n/core';
 import { createId, useSessionStore } from '../store/session';
@@ -521,8 +522,10 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
         } catch {
           // Kuyruk okunamazsa yeni zaman damgası kullanılır.
         }
+        const bases = await captureApprovalBases(workerRoot, pendingCalls);
         for (const call of pendingCalls) {
           try {
+            const base = bases[String(call.id)];
             await queueApproval({
               id: call.id,
               sessionId,
@@ -531,6 +534,7 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
               runState: workerRunState,
               agentId: profile.id,
               runId: workerRunId,
+              ...(base !== undefined ? { baseContent: base } : {}),
             });
           } catch (error) {
             // Kalıcı onay kuyruğu worker'ın durmasını gerektirmez; bellek

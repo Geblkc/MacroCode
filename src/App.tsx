@@ -36,6 +36,7 @@ import {
   restoreSnapshot,
 } from './lib/engine/tools/snapshot';
 import { listApprovals, restoreApprovals, takeApproval } from './lib/engine/approvals';
+import { captureApprovalBases } from './lib/engine/approvalBase';
 import type { PendingApproval } from './lib/engine/approvals';
 import type { ApprovalMode, ToolCall } from './lib/engine/types';
 import { summarizeWorkspace } from './lib/engine/context';
@@ -43,7 +44,7 @@ import { migrateLegacyToolOutputs } from './lib/engine/toolOutput';
 import { clearMemo } from './lib/engine/compactionMemo';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
-import { UNSCOPED, isInScope, scopeOfSession } from './lib/workspaceScope';
+import { UNSCOPED, isInScope, runRootForSession, scopeOfSession } from './lib/workspaceScope';
 import { nextSessionInGroupOrder } from './lib/sidebarRows';
 import {
   bootOwnsSelection,
@@ -463,6 +464,28 @@ export default function App() {
         [sessionId]: [...existing.filter((p) => !nextIds.has(p.id)), ...next],
       };
     });
+    // propose_patch kartında gerçek eski/yeni diff için mevcut dosyayı yakala.
+    if (pending.some((c) => c.name === 'propose_patch')) {
+      const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
+      const root = runRootForSession(session, useWorkspaceStore.getState().root);
+      if (root) {
+        void captureApprovalBases(root, pending).then((bases) => {
+          if (Object.keys(bases).length === 0) return;
+          setPendingBySession((prev) => {
+            const list = prev[sessionId];
+            if (!list) return prev;
+            return {
+              ...prev,
+              [sessionId]: list.map((p) =>
+                p.baseContent === undefined && bases[p.id] !== undefined
+                  ? { ...p, baseContent: bases[p.id] }
+                  : p,
+              ),
+            };
+          });
+        });
+      }
+    }
   }, []);
 
   /** M1: kuyruktan yalnız verilen id'leri düşürür — functional update, yarış

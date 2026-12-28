@@ -926,7 +926,7 @@ export default function Terminal({
                 // L4: tam argüman görünürlüğü — 240 karakter kırpması kaldırıldı.
                 // Helper özet + tam gövdeyi üretir; kart uzun gövdeyi kullanıcı
                 // isterse genişletir (exec her zaman tam satır).
-                const detail = formatApprovalDetail(p.call);
+                const detail = formatApprovalDetail(p.call, p.baseContent);
                 return (
                   <div className="msg msg-warn" key={`pending-${p.id}`}>
                     <div className="gutter" aria-hidden="true">

@@ -7,6 +7,7 @@ import {
   type AgentRunState,
 } from '../lib/engine/agent';
 import { listApprovals, queueApproval, takeApproval } from '../lib/engine/approvals';
+import { captureApprovalBases } from '../lib/engine/approvalBase';
 import { appendAudit, appendUsageEvent } from '../lib/db';
 import { costForTokens } from '../lib/pricing';
 import { decideTool, parseCustomAllowList } from '../lib/engine/policy';
@@ -1116,8 +1117,10 @@ export function useAgent() {
           // Faz 12 B.8: run durumu kalıcı yazılır → uygulama yeniden başlatıldığında
           // bekleyen iş kaldığı yerden sürülür (eskiden "yeniden başlatılamadı").
           const runState = run.serialize();
+          const bases = await captureApprovalBases(runRoot, result.pending);
           for (const call of result.pending) {
             try {
+              const base = bases[String(call.id)];
               await queueApproval({
                 id: call.id,
                 sessionId,
@@ -1127,6 +1130,7 @@ export function useAgent() {
                 // B2: onayı isteyen ajan + run (restart sonrası etiket korunur).
                 agentId: 'lead',
                 runId,
+                ...(base !== undefined ? { baseContent: base } : {}),
               });
             } catch (error) {
               // Kalıcı onay kuyruğu agent'ın durmasını gerektirmez.
@@ -1387,9 +1391,12 @@ export function useAgent() {
           const runState = run.serialize();
           const existing = await listApprovals(sessionId);
           const prevById = new Map(existing.map((a) => [a.id, a]));
+          const pendingRoot = runRootForSession(pendingSession, useWorkspaceStore.getState().root);
+          const bases = await captureApprovalBases(pendingRoot, result.pending);
           for (const call of result.pending) {
             const prev = prevById.get(call.id);
             try {
+              const base = bases[String(call.id)] ?? prev?.baseContent;
               await queueApproval({
                 id: call.id,
                 sessionId,
@@ -1399,6 +1406,7 @@ export function useAgent() {
                 // B2: önceki etiketi koru (yoksa lead + bu run).
                 agentId: prev?.agentId ?? 'lead',
                 runId: prev?.runId ?? activityRunId,
+                ...(base !== undefined ? { baseContent: base } : {}),
               });
             } catch (error) {
               // DB kilidi onay kartının çalışmasını engellememeli.
@@ -1911,9 +1919,16 @@ export function useAgent() {
               const runState = run.serialize();
               const existing = await listApprovals(sid).catch(() => []);
               const prevById = new Map(existing.map((x) => [x.id, x]));
+              const restoreSession = useSessionStore.getState().sessions.find((s) => s.id === sid);
+              const restoreRoot = runRootForSession(
+                restoreSession,
+                useWorkspaceStore.getState().root,
+              );
+              const bases = await captureApprovalBases(restoreRoot, result.pending);
               for (const call of result.pending) {
                 const prev = prevById.get(call.id);
                 try {
+                  const base = bases[String(call.id)] ?? prev?.baseContent;
                   await queueApproval({
                     id: call.id,
                     sessionId: sid,
@@ -1922,6 +1937,7 @@ export function useAgent() {
                     runState,
                     agentId: prev?.agentId ?? 'lead',
                     runId: prev?.runId ?? runId,
+                    ...(base !== undefined ? { baseContent: base } : {}),
                   });
                 } catch (error) {
                   logError('agent.approval.persist.failed', {

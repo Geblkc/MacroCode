@@ -23,6 +23,11 @@ export interface PendingApproval {
   agentId?: string;
   /** B2 — onayın doğduğu run kimliği (aynı oturumda çoklu run ayrımı). */
   runId?: string;
+  /**
+   * `propose_patch` onayında dosyanın eski içeriği — gerçek satır diff'i
+   * üretmek için. Yoksa UI tüm içeriği eklenen satırlar olarak gösterir.
+   */
+  baseContent?: string;
 }
 
 /** Tek kaynak: `db.ts` (şema `src-tauri/src/lib.rs` migration ile aynı). */
@@ -116,10 +121,32 @@ interface ApprovalRow {
   run_id?: string | null;
 }
 
+/** `call_data` sarmalayıcısı: baseContent varken eski biçimle uyumlu okunur. */
+interface StoredCallEnvelope {
+  call: ToolCall;
+  baseContent?: string;
+}
+
+function parseStoredCall(data: string): { call: ToolCall; baseContent?: string } | null {
+  const parsed = JSON.parse(data) as ToolCall | StoredCallEnvelope;
+  if (!parsed || typeof parsed !== 'object') return null;
+  if ('call' in parsed && typeof (parsed as StoredCallEnvelope).call?.id === 'string') {
+    const env = parsed as StoredCallEnvelope;
+    return {
+      call: env.call,
+      ...(typeof env.baseContent === 'string' ? { baseContent: env.baseContent } : {}),
+    };
+  }
+  const call = parsed as ToolCall;
+  if (typeof call.id !== 'string') return null;
+  return { call };
+}
+
 function rowToApproval(row: ApprovalRow): PendingApproval | null {
   try {
-    const call = JSON.parse(row.call_data) as ToolCall;
-    if (!call || typeof call.id !== 'string') return null;
+    const stored = parseStoredCall(row.call_data);
+    if (!stored) return null;
+    const call = stored.call;
     return {
       id: row.id,
       sessionId: row.session_id,
@@ -129,6 +156,7 @@ function rowToApproval(row: ApprovalRow): PendingApproval | null {
       // B2: eski satırlarda kolon NULL → alan taşınmaz (`lead` sayılır).
       ...(row.agent_id ? { agentId: row.agent_id } : {}),
       ...(row.run_id ? { runId: row.run_id } : {}),
+      ...(stored.baseContent !== undefined ? { baseContent: stored.baseContent } : {}),
     };
   } catch {
     return null;
@@ -150,7 +178,9 @@ export async function queueApproval(p: PendingApproval, db?: ApprovalsDb): Promi
           [
             p.id,
             p.sessionId,
-            JSON.stringify(p.call),
+            JSON.stringify(
+              p.baseContent !== undefined ? { call: p.call, baseContent: p.baseContent } : p.call,
+            ),
             p.runState ?? null,
             p.createdAt,
             p.agentId ?? 'lead',

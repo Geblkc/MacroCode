@@ -54,6 +54,12 @@
   /* Faz 3: tur/kart tint'leri (anlamsal renklerin üçlüleri). */
   --col-warn-rgb: 255 210 122; /* #ffd27a */
   --col-err-rgb: 255 163 163; /* #ffa3a3 */
+  --diff-add-bg: rgba(0, 245, 138, 0.2);
+  --diff-add-text: #b8ffd8;
+  --diff-add-line: #00f58a;
+  --diff-del-bg: rgba(255, 163, 163, 0.2);
+  --diff-del-text: #ffd0d0;
+  --diff-del-line: #ffa3a3;
 
   --sh-2: 0 4px 14px -2px rgba(0, 0, 0, 0.8);
   --sh-3: 0 24px 60px -10px rgba(0, 0, 0, 0.9);

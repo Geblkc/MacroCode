@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useT } from '../lib/i18n';
 import type { ApprovalDetail } from '../lib/engine/approvalDetail';
 import { approvalView } from '../lib/approvalView';
+import { approvalDiffView } from '../lib/engine/approvalDiff';
 import { Icon } from './icons';
+import ApprovalDiff from './ApprovalDiff';
 
 interface Props {
   /** Onay bekleyen araç çağrısı. */
@@ -52,7 +54,10 @@ export default function ApprovalCard({
   const locked = Boolean(lockedReason);
 
   // D3: görünüm kararları saf yardımcıda (test edilebilir), kart yalnız çizer.
-  const { shownBody, togglable: isLong, large } = approvalView(detail, expanded);
+  const { shownBody, togglable: bodyLong, large } = approvalView(detail, expanded);
+  const diffView = detail.diff ? approvalDiffView(detail.diff, expanded) : null;
+  const hasDiff = diffView !== null && detail.diff !== undefined && detail.diff.rows.length > 0;
+  const isLong = diffView ? diffView.togglable : bodyLong;
 
   return (
     <div className={`approval${locked ? ' approval-locked' : ''}`}>
@@ -70,7 +75,34 @@ export default function ApprovalCard({
         {detail.summary ? ` · ${detail.summary}` : ''}
       </div>
 
-      {shownBody !== null ? (
+      {hasDiff && diffView && detail.diff ? (
+        <div className="approval-detail">
+          <ApprovalDiff diff={detail.diff} rows={diffView.rows} />
+          {diffView.hidden > 0 ? (
+            <div className="approval-diff-more">
+              {t('diffCard.more', { count: diffView.hidden })}
+            </div>
+          ) : null}
+          {isLong ? (
+            <button
+              type="button"
+              className="btn btn-sm approval-toggle"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? t('approval.collapse') : t('approval.showAll')}
+            </button>
+          ) : null}
+          <div className="approval-detail-meta">
+            <span className="muted">{t('approval.charCount', { count: detail.bodyChars })}</span>
+            {large ? (
+              <span className="approval-large">
+                {t('approval.largePayload', { count: detail.bodyChars })}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : shownBody !== null ? (
         <div className="approval-detail">
           <pre className="approval-detail-body">{shownBody}</pre>
           {isLong ? (

@@ -589,6 +589,92 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* Satır bazlı onay diff'i: eklenen yeşil, silinen kırmızı. */
+.approval-diff {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.approval-diff-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 10px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.approval-diff-stat {
+  display: flex;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.approval-diff-stat .add {
+  color: var(--diff-add-text);
+  font-style: normal;
+}
+.approval-diff-stat .del {
+  color: var(--diff-del-text);
+  font-style: normal;
+}
+.approval-diff-body {
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.approval-diff-line {
+  display: flex;
+  gap: 8px;
+  min-width: max-content;
+  padding: 0 10px 0 0;
+  white-space: pre;
+  border-left: 2px solid transparent;
+}
+.approval-diff-no {
+  width: 28px;
+  flex: none;
+  text-align: right;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.approval-diff-sign {
+  width: 12px;
+  flex: none;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+.approval-diff-text {
+  white-space: pre;
+  color: var(--text-secondary);
+}
+.approval-diff-line.add {
+  background: var(--diff-add-bg);
+  border-left-color: var(--diff-add-line);
+}
+.approval-diff-line.add .approval-diff-sign,
+.approval-diff-line.add .approval-diff-text {
+  color: var(--diff-add-text);
+}
+.approval-diff-line.del {
+  background: var(--diff-del-bg);
+  border-left-color: var(--diff-del-line);
+}
+.approval-diff-line.del .approval-diff-sign,
+.approval-diff-line.del .approval-diff-text {
+  color: var(--diff-del-text);
+}
+.approval-diff-more {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
 .approval-toggle {
   margin-top: 6px;
 }
