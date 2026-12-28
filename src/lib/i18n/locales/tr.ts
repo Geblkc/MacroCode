@@ -109,6 +109,11 @@ export const tr = {
     one: '{label} grubunda {count} onay bekliyor',
     other: '{label} grubunda {count} onay bekliyor',
   },
+  'sidebar.session.runningAria': '{name} oturumu çalışıyor',
+  'sidebar.session.pendingAria': {
+    one: '{name} oturumu {count} onay bekliyor',
+    other: '{name} oturumu {count} onay bekliyor',
+  },
 
   /* ── Oturum geçmişi ── */
   'sessionHistory.title': 'Oturum geçmişi',

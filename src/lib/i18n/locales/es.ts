@@ -107,6 +107,11 @@ export const es: Record<TranslationKey, Message> = {
     one: 'El grupo {label} tiene {count} aprobación pendiente',
     other: 'El grupo {label} tiene {count} aprobaciones pendientes',
   },
+  'sidebar.session.runningAria': 'La sesión {name} está en curso',
+  'sidebar.session.pendingAria': {
+    one: 'La sesión {name} tiene {count} aprobación pendiente',
+    other: 'La sesión {name} tiene {count} aprobaciones pendientes',
+  },
 
   /* ── Historial de sesiones ── */
   'sessionHistory.title': 'Historial de sesiones',

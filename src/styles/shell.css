@@ -1166,15 +1166,19 @@
 @keyframes side-dot-pulse {
   0%,
   100% {
+    transform: scale(1);
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    transform: scale(1.45);
+    opacity: 0.45;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side-group-dot {
+  .side-group-dot,
+  .session-dot.running,
+  .session-dot.awaiting {
     animation: none;
   }
   .side-group-caret .icon {
@@ -1285,6 +1289,34 @@
 }
 .session-dot.on {
   background: var(--accent);
+}
+
+/* Çalışma/onay göstergesi: geniş sidebar'da da görünen nabız noktası.
+   Çalışırken yeşil (accent), onay beklerken sarı (col-warn). Onay önceliklidir. */
+.session-dot.running,
+.session-dot.awaiting {
+  display: block;
+  animation: session-dot-pulse 1.4s var(--ease-out) infinite;
+}
+.session-dot.running {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-line);
+}
+.session-dot.awaiting {
+  background: var(--col-warn);
+  box-shadow: 0 0 0 2px rgb(var(--col-warn-rgb) / 0.3);
+}
+
+@keyframes session-dot-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.45;
+  }
 }
 
 .session-name {

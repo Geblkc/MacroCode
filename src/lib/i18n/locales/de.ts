@@ -111,6 +111,11 @@ export const de: Record<TranslationKey, Message> = {
     one: 'In {label} wartet {count} Freigabe',
     other: 'In {label} warten {count} Freigaben',
   },
+  'sidebar.session.runningAria': 'Sitzung {name} läuft',
+  'sidebar.session.pendingAria': {
+    one: 'Sitzung {name} wartet auf {count} Freigabe',
+    other: 'Sitzung {name} wartet auf {count} Freigaben',
+  },
 
   /* ── Sitzungsverlauf ── */
   'sessionHistory.title': 'Sitzungsverlauf',

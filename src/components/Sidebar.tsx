@@ -191,15 +191,22 @@ function Sidebar({
     return out;
   }, [wsRecent, wsRoot, wsLabel]);
 
+  /**
+   * Oturum başına çalışma/onay haritaları: hem grup başlığı hem oturum satırı
+   * aynı kaynaktan beslenir (tek hesap, iki görünüm).
+   */
+  const activityMaps = useMemo(
+    () => buildGroupActivityMaps(streaming, activities, pendingBySession),
+    [streaming, activities, pendingBySession],
+  );
   const groups = useMemo(() => {
-    const { running, pending } = buildGroupActivityMaps(streaming, activities, pendingBySession);
     return groupSessionsByWorkspace(sessions, {
       activeScope: wsRoot,
       labelsByScope,
-      running,
-      pending,
+      running: activityMaps.running,
+      pending: activityMaps.pending,
     });
-  }, [sessions, wsRoot, labelsByScope, streaming, activities, pendingBySession]);
+  }, [sessions, wsRoot, labelsByScope, activityMaps]);
 
   const shownLabel = projectLabel(wsLabel, wsRoot) || t('scope.chip.general');
 
@@ -402,6 +409,8 @@ function Sidebar({
                           key={s.id}
                           session={s}
                           active={s.id === activeId}
+                          running={activityMaps.running[s.id] === true}
+                          pendingCount={activityMaps.pending[s.id] ?? 0}
                           onSelect={() => selectSession(s.id)}
                           onRename={(name) => store().renameSession(s.id, name)}
                           onArchive={() => onRequestDelete(s.id, s.name)}

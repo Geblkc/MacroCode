@@ -23,14 +23,34 @@ export interface SessionRowSession {
 interface Props {
   session: SessionRowSession;
   active: boolean;
+  /** Oturumda akış/ajan çalışıyor (yeşil nabız noktası). */
+  running: boolean;
+  /** Bekleyen onay sayısı; > 0 ise sarı nabız noktası (çalışandan öncelikli). */
+  pendingCount: number;
   onSelect: () => void;
   onRename: (name: string) => void;
   onArchive: () => void;
   onPurge: () => void;
 }
 
-function SessionRow({ session, active, onSelect, onRename, onArchive, onPurge }: Props) {
+function SessionRow({
+  session,
+  active,
+  running,
+  pendingCount,
+  onSelect,
+  onRename,
+  onArchive,
+  onPurge,
+}: Props) {
   const t = useT();
+  const awaiting = pendingCount > 0;
+  const state = awaiting ? 'awaiting' : running ? 'running' : null;
+  const stateLabel = awaiting
+    ? t('sidebar.session.pendingAria', { name: session.name, count: pendingCount })
+    : running
+      ? t('sidebar.session.runningAria', { name: session.name })
+      : undefined;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(session.name);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -81,8 +101,9 @@ function SessionRow({ session, active, onSelect, onRename, onArchive, onPurge }:
 
   return (
     <div
-      className={`session-item${active ? ' active' : ''}${editing ? ' editing' : ''}`}
-      title={session.name}
+      className={`session-item${active ? ' active' : ''}${editing ? ' editing' : ''}${state ? ` ${state}` : ''}`}
+      data-state={state ?? undefined}
+      title={stateLabel ?? session.name}
     >
       {editing ? (
         <input
@@ -128,7 +149,13 @@ function SessionRow({ session, active, onSelect, onRename, onArchive, onPurge }:
           }}
           onDoubleClick={startRename}
         >
-          <span className={`session-dot${active ? ' on' : ''}`} aria-hidden="true" />
+          <span
+            className={`session-dot${active && !state ? ' on' : ''}${state ? ` ${state}` : ''}`}
+            role={state ? 'img' : undefined}
+            aria-label={stateLabel}
+            aria-hidden={state ? undefined : true}
+            title={stateLabel}
+          />
           <span className="session-name">{session.name}</span>
         </button>
       )}
