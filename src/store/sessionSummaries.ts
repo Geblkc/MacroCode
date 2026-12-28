@@ -15,6 +15,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { AgentMode, Session } from '../types';
 import { useSessionStore } from './session';
 import { filterByScope, scopeKey, scopeOfSession } from '../lib/workspaceScope';
+import { sessionMessageCountOf } from '../lib/sessionArchive';
 
 export interface SessionSummary {
   id: string;
@@ -47,7 +48,8 @@ function bucket(ts: number | undefined): number {
 export function summarizeSession(s: Session): SessionSummary {
   const updatedAt = bucket(s.updatedAt);
   const model = s.model || '';
-  const messageCount = s.messages.length;
+  // Faz 11 (P2-13): arşiv stub'ında mesaj dizisi boştur → saklanan sayı kullanılır.
+  const messageCount = sessionMessageCountOf(s);
   const workspace = scopeOfSession(s);
   const prev = cache.get(s.id);
   if (

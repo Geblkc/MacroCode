@@ -123,6 +123,8 @@ export const fr: Record<TranslationKey, Message> = {
   'sessionHistory.restore': 'Restaurer',
   'sessionHistory.restoreAria': 'restaurer la session {name}',
   'sessionHistory.restoreToast': 'Session restaurée',
+  'sessionHistory.restoreFailed':
+    'Impossible de restaurer la session · contenu introuvable dans la base de données',
   'sessionHistory.purge': 'Supprimer définitivement',
   'sessionHistory.purgeAria': 'supprimer définitivement la session {name}',
   'sessionHistory.purgeTitle': 'Supprimer définitivement cette session ?',

@@ -383,6 +383,22 @@ describe('Workspace kapsamı — persist merge normalizasyonu', () => {
     expect(out[0]).toBe(withRef);
   });
 
+  it('Faz 11: arşiv stub’ı (bodyUnloaded) localStorage merge’ünde aynen korunur', () => {
+    const stub = {
+      ...base,
+      deletedAt: 50,
+      bodyUnloaded: true,
+      messageCount: 2,
+      preview: 'eski sohbet',
+      messages: [],
+    };
+    const out = normalizePersistedSessions([stub]);
+    expect(out[0].bodyUnloaded).toBe(true);
+    expect(out[0].messages).toEqual([]);
+    expect(out[0].messageCount).toBe(2);
+    expect(out[0].deletedAt).toBe(50);
+  });
+
   it('agentMode normalizasyonu hâlâ çalışıyor (regresyon)', () => {
     const out = normalizePersistedSessions([
       { ...base, agentMode: ' PLAN ' as never },

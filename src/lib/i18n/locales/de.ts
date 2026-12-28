@@ -127,6 +127,8 @@ export const de: Record<TranslationKey, Message> = {
   'sessionHistory.restore': 'Wiederherstellen',
   'sessionHistory.restoreAria': 'Sitzung {name} wiederherstellen',
   'sessionHistory.restoreToast': 'Sitzung wiederhergestellt',
+  'sessionHistory.restoreFailed':
+    'Sitzung konnte nicht wiederhergestellt werden · Inhalt nicht in der Datenbank gefunden',
   'sessionHistory.purge': 'Endgültig löschen',
   'sessionHistory.purgeAria': 'Sitzung {name} endgültig löschen',
   'sessionHistory.purgeTitle': 'Diese Sitzung endgültig löschen?',

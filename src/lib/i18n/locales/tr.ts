@@ -125,6 +125,7 @@ export const tr = {
   'sessionHistory.restore': 'Geri Yükle',
   'sessionHistory.restoreAria': '{name} oturumunu geri yükle',
   'sessionHistory.restoreToast': 'Oturum geri yüklendi',
+  'sessionHistory.restoreFailed': 'Oturum geri yüklenemedi · gövde veritabanında bulunamadı',
   'sessionHistory.purge': 'Kalıcı sil',
   'sessionHistory.purgeAria': '{name} oturumunu kalıcı olarak sil',
   'sessionHistory.purgeTitle': 'Oturum kalıcı olarak silinsin mi?',

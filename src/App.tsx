@@ -42,6 +42,7 @@ import type { ApprovalMode, ToolCall } from './lib/engine/types';
 import { summarizeWorkspace } from './lib/engine/context';
 import { migrateLegacyToolOutputs } from './lib/engine/toolOutput';
 import { clearMemo } from './lib/engine/compactionMemo';
+import { dropSessionInsights } from './lib/sessionInsightsCache';
 import { appendMemory, buildRepoContext, clearRepoContextCache } from './lib/engine/repoContext';
 import { checkRootExists, pickWorkspaceFolder, validateRootInput } from './lib/workspace';
 import { UNSCOPED, isInScope, runRootForSession, scopeOfSession } from './lib/workspaceScope';
@@ -106,6 +107,7 @@ import {
 import type { AgentMode, ExtraLine, Provider, Session } from './types';
 import type { RetryInfo } from './lib/providers/common';
 import { createId, isSessionArchived, useSessionStore } from './store/session';
+import { sessionMessageCountOf } from './lib/sessionArchive';
 import { MAX_EXTRAS_PER_SESSION, capExtras } from './lib/extrasCap';
 import {
   hydrateSessionImages,
@@ -2225,7 +2227,12 @@ export default function App() {
     const persister = createSessionPersister(
       (sessions, activeId, options) => {
         // Kısmi yazma: yalnız kirlenen oturumlar (`options` verilmişse).
-        void saveSessionsToDb(sessions, activeId, undefined, options);
+        void saveSessionsToDb(sessions, activeId, undefined, options).then((ok) => {
+          // Faz 11 (P2-13): arşiv gövdesi DB'ye yazıldıktan sonra bellekten
+          // düşür (stub'a çevir). Yazma başarısızsa gövde bellekte kalır →
+          // veri kaybı yok; bir sonraki yazmada yeniden denenir.
+          if (ok) useSessionStore.getState().dropArchivedBodies();
+        });
       },
       800,
       { partial: true },
@@ -2247,8 +2254,12 @@ export default function App() {
     const archived = new Set(archivedSessionIds);
     const keep = (id: string) => ids.has(id) && !archived.has(id);
     // Faz 7: silinen/arşivlenen oturumların compaction hafızası temizlenir.
+    // Faz 11: türev önbelleği (insights) da arşivlenince serbest bırakılır.
     for (const id of prevSessionIdsRef.current) {
-      if (!keep(id)) clearMemo(id);
+      if (!keep(id)) {
+        clearMemo(id);
+        dropSessionInsights(id);
+      }
     }
     prevSessionIdsRef.current = ids;
     // Faz 7: extras cap sayaçları da yalnız yaşayan oturumlar için tutulur.
@@ -2584,7 +2595,8 @@ export default function App() {
   const requestPurge = useCallback(
     (id: string, name: string) => {
       const target = useSessionStore.getState().sessions.find((s) => s.id === id) ?? null;
-      const isEmpty = !target || target.messages.length === 0;
+      // Faz 11: arşiv stub'ında `messages` boştur; gerçek sayı saklanan alandan okunur.
+      const isEmpty = !target || sessionMessageCountOf(target) === 0;
       if (isEmpty) {
         // Boş oturumda onay sorulmaz (kullanıcı isteği): sınırsız tek tık.
         useSessionStore.getState().purgeSession(id);

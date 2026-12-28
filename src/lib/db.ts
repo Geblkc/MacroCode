@@ -1,8 +1,14 @@
-import type { Session, UsageEvent } from '../types';
+import type { AgentMode, Provider, Session, UsageEvent } from '../types';
 import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
 import { normalizeScope } from './workspaceScope';
 import { normalizeTeamTasks } from './engine/teamTasks';
+import {
+  archiveMetaOf,
+  isSessionStub,
+  stubFromArchiveMeta,
+  type SessionArchiveMeta,
+} from './sessionArchive';
 import { isTauri } from './tauri';
 import { logError, logInfo, redact } from './logger';
 import { errorMessage, isDatabaseBusyError } from './dbErrors';
@@ -12,6 +18,15 @@ import { secureRandomId } from './randomId';
 export const DB_URL = 'sqlite:sessions.db';
 export const SESSIONS_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, data TEXT NOT NULL);';
+/**
+ * Faz 11 (P2-13) — hafif oturum özetleri. Boot'ta tüm arşiv gövdelerini
+ * ayrıştırmamak için metadata bu tablodan okunur; tam gövde `sessions`
+ * tablosunda kalır ve yalnız geri yüklemede (`loadSessionBodyFromDb`) çekilir.
+ */
+export const SESSION_SUMMARIES_TABLE_SQL =
+  "CREATE TABLE IF NOT EXISTS session_summaries (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER, workspace TEXT NOT NULL DEFAULT '', provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', agent_mode TEXT, message_count INTEGER NOT NULL DEFAULT 0, preview TEXT NOT NULL DEFAULT '');";
+const SUMMARY_UPSERT_SQL =
+  'INSERT OR REPLACE INTO session_summaries (id, name, created_at, updated_at, deleted_at, workspace, provider, model, agent_mode, message_count, preview) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)';
 export const PENDING_APPROVALS_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS pending_approvals (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, call_data TEXT NOT NULL, run_state TEXT, created_at INTEGER NOT NULL, agent_id TEXT, run_id TEXT);';
 export const TEAM_JOURNAL_TABLE_SQL =
@@ -104,6 +119,129 @@ interface SessionRow {
   data: string;
 }
 
+interface SessionIdRow {
+  id: string;
+}
+
+interface SessionSummaryDbRow {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  workspace: string;
+  provider: string;
+  model: string;
+  agent_mode: string | null;
+  message_count: number;
+  preview: string;
+}
+
+interface SessionSummaryPayload {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+  workspace: string;
+  provider: string;
+  model: string;
+  agentMode: string | null;
+  messageCount: number;
+  preview: string;
+}
+
+function summaryPayloadOf(meta: SessionArchiveMeta): SessionSummaryPayload {
+  return {
+    id: meta.id,
+    name: meta.name,
+    createdAt: meta.createdAt,
+    updatedAt: meta.updatedAt,
+    deletedAt: meta.deletedAt ?? null,
+    workspace: meta.workspace,
+    provider: meta.provider,
+    model: meta.model,
+    agentMode: meta.agentMode ?? null,
+    messageCount: meta.messageCount,
+    preview: meta.preview,
+  };
+}
+
+function summaryBindValues(row: SessionSummaryPayload): unknown[] {
+  return [
+    row.id,
+    row.name,
+    row.createdAt,
+    row.updatedAt,
+    row.deletedAt,
+    row.workspace,
+    row.provider,
+    row.model,
+    row.agentMode,
+    row.messageCount,
+    row.preview,
+  ];
+}
+
+function metaFromSummaryRow(row: SessionSummaryDbRow): SessionArchiveMeta {
+  const provider = (PROVIDER_IDS as string[]).includes(row.provider)
+    ? (row.provider as Provider)
+    : 'anthropic';
+  const agentMode: AgentMode | undefined =
+    typeof row.agent_mode === 'string' && row.agent_mode
+      ? normalizeAgentMode(row.agent_mode, 'plan')
+      : undefined;
+  return {
+    id: row.id,
+    name: row.name || '',
+    createdAt: Number(row.created_at) || 0,
+    updatedAt: Number(row.updated_at) || 0,
+    ...(typeof row.deleted_at === 'number' ? { deletedAt: row.deleted_at } : {}),
+    workspace: normalizeScope(row.workspace),
+    provider,
+    model: row.model || '',
+    ...(agentMode ? { agentMode } : {}),
+    messageCount: Number(row.message_count) || 0,
+    preview: row.preview || '',
+  };
+}
+
+/** Okuma yolundaki seyrek yazmaları (şema/migration) uygulama yazma kuyruğuna alır. */
+function queuedExecute(db: SqlDatabase, query: string, bind?: unknown[]): Promise<unknown> {
+  return withSqlWriteLock(() => retrySqliteBusy(() => db.execute(query, bind)));
+}
+
+const SESSION_ID_CHUNK = 400;
+
+/**
+ * Verilen kimliklerin tam gövde satırlarını parçalı sorguyla okur.
+ * Fake/test DB sorguyu yok sayıp tüm satırları dönebilir → istenen küme
+ * JS'te süzülür.
+ */
+async function selectSessionRowsByIds(
+  db: SqlDatabase,
+  ids: readonly string[],
+): Promise<SessionRow[]> {
+  const wanted = new Set(ids);
+  const seen = new Set<string>();
+  const out: SessionRow[] = [];
+  for (let i = 0; i < ids.length; i += SESSION_ID_CHUNK) {
+    const chunk = ids.slice(i, i + SESSION_ID_CHUNK);
+    const placeholders = chunk.map((_, j) => `$${j + 1}`).join(', ');
+    const rows = await db.select<SessionRow[]>(
+      `SELECT id, data FROM sessions WHERE id IN (${placeholders})`,
+      chunk,
+    );
+    for (const row of rows) {
+      if (!row || row.id === META_ID || !wanted.has(row.id)) continue;
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      out.push(row);
+    }
+  }
+  return out;
+}
+
 /**
  * Son DB acma hatası (diagnostik için; `null` = sorun yok).
  *
@@ -154,6 +292,7 @@ async function openDb(provided?: SqlDatabase): Promise<SqlDatabase | null> {
         const db = (await Database.load(DB_URL)) as unknown as SqlDatabase;
         await configureSqlite(db);
         await db.execute(SESSIONS_TABLE_SQL);
+        await db.execute(SESSION_SUMMARIES_TABLE_SQL);
         await db.execute(PENDING_APPROVALS_TABLE_SQL);
         await db.execute(AUDIT_TABLE_SQL);
         await db.execute(USAGE_TABLE_SQL);
@@ -264,21 +403,84 @@ export async function loadSessionsFromDb(provided?: SqlDatabase): Promise<Loaded
   const db = await openDb(provided);
   if (!db) return null;
   try {
-    const rows = await db.select<SessionRow[]>('SELECT id, data FROM sessions');
+    await queuedExecute(db, SESSION_SUMMARIES_TABLE_SQL);
+    // Aktif oturum meta satırı.
     let activeSessionId: string | null = null;
+    const metaRows = await db.select<SessionRow[]>('SELECT id, data FROM sessions WHERE id = $1', [
+      META_ID,
+    ]);
+    const metaRow = metaRows.find((r) => r && r.id === META_ID);
+    if (metaRow) {
+      try {
+        const meta = JSON.parse(metaRow.data) as { activeSessionId?: unknown };
+        if (typeof meta.activeSessionId === 'string') activeSessionId = meta.activeSessionId;
+      } catch {
+        // Bozuk meta yok sayilir.
+      }
+    }
+    // Gövde satırlarının kimlikleri (hafif: yalnız id sütunu).
+    const bodyIds = new Set<string>();
+    const idRows = await db.select<SessionIdRow[]>('SELECT id FROM sessions WHERE id != $1', [
+      META_ID,
+    ]);
+    for (const row of idRows) {
+      if (row && typeof row.id === 'string' && row.id !== META_ID) bodyIds.add(row.id);
+    }
+
+    // Özet satırları (asıl okuma — tam gövde ayrıştırılmaz).
+    const metaById = new Map<string, SessionArchiveMeta>();
+    const summaryRows = await db.select<SessionSummaryDbRow[]>(
+      'SELECT id, name, created_at, updated_at, deleted_at, workspace, provider, model, agent_mode, message_count, preview FROM session_summaries',
+    );
+    for (const row of summaryRows) {
+      if (!row || typeof row.id !== 'string') continue;
+      metaById.set(row.id, metaFromSummaryRow(row));
+    }
+
+    // Faz 11 migration: özeti olmayan eski gövde satırları bir kez ayrıştırılıp
+    // özet tablosuna yazılır. Arşivli olanlar bellek için yalnız stub'a dönüşür.
+    const missing = [...bodyIds].filter((id) => !metaById.has(id));
+    const loadedBodies = new Map<string, Session>();
+    if (missing.length > 0) {
+      const rows = await selectSessionRowsByIds(db, missing);
+      for (const row of rows) {
+        const parsed = parseSession(row.data);
+        if (!parsed) continue;
+        const meta = archiveMetaOf(parsed);
+        await queuedExecute(db, SUMMARY_UPSERT_SQL, summaryBindValues(summaryPayloadOf(meta)));
+        metaById.set(meta.id, meta);
+        if (meta.deletedAt === undefined) loadedBodies.set(parsed.id, parsed);
+      }
+    }
+
+    // Özeti olup gövdesi kalmamış (silinmiş/bozuk) kayıtlar özet tablosundan düşer.
+    for (const id of [...metaById.keys()]) {
+      if (!bodyIds.has(id)) {
+        metaById.delete(id);
+        await queuedExecute(db, 'DELETE FROM session_summaries WHERE id = $1', [id]);
+      }
+    }
+
+    // Arşivsiz oturumların gövdeleri belleğe yüklenir; arşivliler stub kalır.
+    const toLoad = [...metaById.values()]
+      .filter((meta) => meta.deletedAt === undefined && !loadedBodies.has(meta.id))
+      .map((meta) => meta.id);
+    if (toLoad.length > 0) {
+      const rows = await selectSessionRowsByIds(db, toLoad);
+      for (const row of rows) {
+        const parsed = parseSession(row.data);
+        if (parsed) loadedBodies.set(parsed.id, parsed);
+      }
+    }
+
     const sessions: Session[] = [];
-    for (const row of rows) {
-      if (row.id === META_ID) {
-        try {
-          const meta = JSON.parse(row.data) as { activeSessionId?: unknown };
-          if (typeof meta.activeSessionId === 'string') activeSessionId = meta.activeSessionId;
-        } catch {
-          // Bozuk meta yok sayilir.
-        }
+    for (const meta of metaById.values()) {
+      if (meta.deletedAt !== undefined) {
+        sessions.push(stubFromArchiveMeta(meta));
         continue;
       }
-      const s = parseSession(row.data);
-      if (s) sessions.push(s);
+      const full = loadedBodies.get(meta.id);
+      if (full) sessions.push(full);
     }
     if (activeSessionId && !sessions.some((s) => s.id === activeSessionId)) {
       activeSessionId = sessions[0]?.id ?? null;
@@ -292,16 +494,40 @@ export async function loadSessionsFromDb(provided?: SqlDatabase): Promise<Loaded
   }
 }
 
+/**
+ * Faz 11 (P2-13) — arşiv oturumunun tam gövdesini DB'den yükler.
+ * `sessions` satırı yoksa/bozuksa `null` döner (çağıran stub'ı arşivde bırakır).
+ */
+export async function loadSessionBodyFromDb(
+  id: string,
+  provided?: SqlDatabase,
+): Promise<Session | null> {
+  const db = await openDb(provided);
+  if (!db) return null;
+  try {
+    const rows = await db.select<SessionRow[]>('SELECT id, data FROM sessions WHERE id = $1', [id]);
+    const row = rows.find((r) => r && r.id === id);
+    if (!row) return null;
+    return parseSession(row.data);
+  } catch (e) {
+    lastDbError = errorMessage(e);
+    logError('db.load.body.failed', { error: lastDbError, id });
+    return null;
+  }
+}
+
 /** Rust tarafındaki tek-connection transaction ile snapshot'ı yazar. */
 async function saveSessionsWithRust(
-  sessions: Session[],
+  bodies: Session[],
+  summaries: SessionSummaryPayload[],
+  keepIds: string[],
   activeSessionId: string | null,
   deletedIds: string[] = [],
   prune = true,
 ): Promise<number> {
   const { invoke } = await import('@tauri-apps/api/core');
   let bytes = 0;
-  const payload = sessions.map((session) => {
+  const payload = bodies.map((session) => {
     const data = JSON.stringify(session);
     bytes += data.length;
     return { id: session.id, data };
@@ -309,6 +535,10 @@ async function saveSessionsWithRust(
   await invoke('db_save_sessions', {
     db: DB_URL,
     sessions: payload,
+    summaries,
+    // Gövdesi bellekten düşmüş (stub) oturumların DB satırına dokunulmaz;
+    // prune bu kimlikleri de korur.
+    keepIds,
     activeSessionId,
     // Kısmi yazma: `prune=false` → Rust yalnız `deletedIds`'ı siler.
     ...(prune ? {} : { deletedIds, prune: false }),
@@ -328,37 +558,57 @@ async function saveSessionsWithRust(
  */
 async function saveSessionsWithoutTransaction(
   db: SqlDatabase,
-  sessions: Session[],
+  bodies: Session[],
+  summaries: SessionSummaryPayload[],
   activeSessionId: string | null,
   deletedIds: string[] = [],
+  keepIds: string[] = [],
   prune = true,
 ): Promise<void> {
   await db.execute(SESSIONS_TABLE_SQL);
-  for (const session of sessions) {
+  await db.execute(SESSION_SUMMARIES_TABLE_SQL);
+  for (const session of bodies) {
     await db.execute('INSERT OR REPLACE INTO sessions (id, data) VALUES ($1, $2)', [
       session.id,
       JSON.stringify(session),
     ]);
+  }
+  for (const row of summaries) {
+    await db.execute(SUMMARY_UPSERT_SQL, summaryBindValues(row));
   }
   await db.execute('INSERT OR REPLACE INTO sessions (id, data) VALUES ($1, $2)', [
     META_ID,
     JSON.stringify({ activeSessionId }),
   ]);
   if (prune) {
-    if (sessions.length > 0) {
-      const placeholders = sessions.map((_, i) => `${i + 2}`).join(', ');
+    // Gövde satırları: yazılanlar + bellekten düşmüş stub'lar korunur.
+    const keep = [...new Set([...bodies.map((s) => s.id), ...keepIds])];
+    if (keep.length > 0) {
+      const placeholders = keep.map((_, i) => `$${i + 2}`).join(', ');
       await db.execute(`DELETE FROM sessions WHERE id != $1 AND id NOT IN (${placeholders})`, [
         META_ID,
-        ...sessions.map((s) => s.id),
+        ...keep,
       ]);
     } else {
       await db.execute('DELETE FROM sessions WHERE id != $1', [META_ID]);
+    }
+    // Özet satırları: yalnız bu anlık görüntüdeki oturumlar kalır.
+    const summaryIds = summaries.map((s) => s.id);
+    if (summaryIds.length > 0) {
+      const placeholders = summaryIds.map((_, i) => `$${i + 1}`).join(', ');
+      await db.execute(
+        `DELETE FROM session_summaries WHERE id NOT IN (${placeholders})`,
+        summaryIds,
+      );
+    } else {
+      await db.execute('DELETE FROM session_summaries');
     }
     return;
   }
   for (const id of deletedIds) {
     if (id === META_ID) continue;
     await db.execute('DELETE FROM sessions WHERE id = $1', [id]);
+    await db.execute('DELETE FROM session_summaries WHERE id = $1', [id]);
   }
 }
 
@@ -390,12 +640,24 @@ export async function saveSessionsToDb(
   if (!db) return false;
   const prune = options.prune !== false;
   const deletedIds = options.deletedIds ?? [];
+  // Faz 11 (P2-13): gövdesi bellekten düşmüş arşiv stub'ları DB'ye yazılmaz;
+  // özet satırları güncellenir, gövde satırı `keepIds` ile korunur.
+  const bodies = sessions.filter((session) => !isSessionStub(session));
+  const summaries = sessions.map((session) => summaryPayloadOf(archiveMetaOf(session)));
+  const keepIds = sessions.filter((session) => isSessionStub(session)).map((session) => session.id);
   try {
     await withSqlWriteLock(() =>
       retrySqliteBusy(async () => {
         if (!provided && isTauri()) {
           try {
-            bytes = await saveSessionsWithRust(sessions, activeSessionId, deletedIds, prune);
+            bytes = await saveSessionsWithRust(
+              bodies,
+              summaries,
+              keepIds,
+              activeSessionId,
+              deletedIds,
+              prune,
+            );
             return;
           } catch (error) {
             // Yeni Rust binary'si yoksa eski yazma yoluna düş; kilit hatası
@@ -410,12 +672,20 @@ export async function saveSessionsToDb(
             }
           }
         }
-        await saveSessionsWithoutTransaction(db, sessions, activeSessionId, deletedIds, prune);
+        await saveSessionsWithoutTransaction(
+          db,
+          bodies,
+          summaries,
+          activeSessionId,
+          deletedIds,
+          keepIds,
+          prune,
+        );
       }),
     );
     lastDbError = null;
     // Faz 0: baseline için DB yazma süresi ve gönderilen bayt (aktifken).
-    perfRecordDbSave({ ms: perfNow() - t0, bytes, sessions: sessions.length });
+    perfRecordDbSave({ ms: perfNow() - t0, bytes, sessions: bodies.length });
     return true;
   } catch (e) {
     // O7: sessiz hata yolu kapandı — `sqlError()` ile boot uyarısı okunabilir.

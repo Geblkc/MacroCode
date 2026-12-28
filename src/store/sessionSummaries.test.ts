@@ -208,3 +208,23 @@ describe('Workspace kapsamı — özet ve süzme', () => {
     expect(selectSummariesInScope(summaries, '/p/a', 'a').map((s) => s.id)).toEqual(['a']);
   });
 });
+
+describe('Faz 11 — arşiv stub’ı özet sayımı', () => {
+  it('gövdesiz stub’da mesaj sayısı saklanan messageCount’tan gelir', () => {
+    __resetSessionSummaryCache();
+    const stub = session({
+      id: 'arch',
+      deletedAt: 7,
+      messages: [],
+      bodyUnloaded: true,
+      messageCount: 42,
+      preview: 'eski sohbet',
+    });
+    const s = summarizeSession(stub);
+    expect(s.messageCount).toBe(42);
+    expect(s.deletedAt).toBe(7);
+    // Tam oturumda hâlâ messages.length kullanılır.
+    const full = session({ id: 'tam', messages: [{ id: 'm1' } as never, { id: 'm2' } as never] });
+    expect(summarizeSession(full).messageCount).toBe(2);
+  });
+});

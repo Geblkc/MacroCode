@@ -18,8 +18,10 @@ import {
 } from '../lib/workspaceScope';
 import { useWorkspaceStore } from './workspace';
 import { clearComposerDraft } from '../lib/composerDrafts';
-import { isImageRef, refImages } from '../lib/imageDepot';
+import { isImageRef, refImages, refSessionImages } from '../lib/imageDepot';
 import { dropSessionInsights } from '../lib/sessionInsightsCache';
+import { applyStubMeta, isSessionStub, makeSessionStub } from '../lib/sessionArchive';
+import { loadSessionBodyFromDb } from '../lib/db';
 
 export function createId(): string {
   return secureRandomId();
@@ -118,8 +120,19 @@ interface SessionStore {
   createSession: (scope?: string) => Session;
   /** Oturumu arşive taşır (kalıcı silmez; geçmişten geri yüklenebilir). */
   deleteSession: (id: string) => void;
-  /** Arşivdeki oturumu geri getirir ve aktif oturum yapar. */
-  restoreSession: (id: string) => void;
+  /**
+   * Arşivdeki oturumu geri getirir ve aktif oturum yapar.
+   *
+   * Faz 11: gövdesi bellekten düşmüş stub'ların gövdesi DB'den yüklenir
+   * (`loadSessionBodyFromDb`); yükleme başarısızsa oturum arşivde kalır ve
+   * `false` döner. Bellekte gövdesi olan oturumda senkron çalışır.
+   */
+  restoreSession: (id: string) => Promise<boolean>;
+  /**
+   * Faz 11 (P2-13): arşivli oturumların gövdelerini bellekten düşürür
+   * (stub'a çevirir). DB'ye yazım başarılı olduktan sonra çağrılır.
+   */
+  dropArchivedBodies: () => void;
   /** Arşivdeki oturumu kalıcı olarak siler (geri alınamaz). */
   purgeSession: (id: string) => void;
   /** Faz 3: oturumu yeniden adlandır (boş ad yok sayılır, 60 karakterde kesilir). */
@@ -280,6 +293,20 @@ function imageRefSession(sess: Session): Session {
 }
 
 /**
+ * Faz 11 (P2-13): localStorage'a arşiv stub'ları küçük haliyle, gövdesi
+ * olan oturumlar görsel-referanslı haliyle yazılır.
+ *
+ * Yeni arşivlenen ama henüz DB'ye yazılmamış gövde (stub değil) burada
+ * **tam** kalır: DB yazımı başarılı olmadan localStorage yedeği kaybedilmez
+ * (`dropArchivedBodies` yalnız başarılı yazımdan sonra stub'a çevirir).
+ * Böylece bir sonraki boot hidrasyonu arşivi stub olarak taşır.
+ */
+function localStorageSession(sess: Session): Session {
+  if (isSessionStub(sess)) return sess;
+  return imageRefSession(sess);
+}
+
+/**
  * Faz 1: localStorage yazımı ertelenir (streaming sırasında serialize YOK).
  * SQLite asıl depo; localStorage yalnız kapanış/yedek güvenlik ağı.
  */
@@ -359,18 +386,64 @@ export const useSessionStore = create<SessionStore>()(
       },
 
       restoreSession: (id) => {
-        set((s) => {
-          const target = s.sessions.find((sess) => sess.id === id);
-          if (!target) return s;
-          const sessions = s.sessions.map((sess) => {
-            if (sess.id !== id) return sess;
-            const { deletedAt: _drop, ...rest } = sess;
-            return rest;
+        const target = get().sessions.find((sess) => sess.id === id);
+        if (!target) return Promise.resolve(false);
+        if (!isSessionStub(target)) {
+          set((s) => {
+            const sessions = s.sessions.map((sess) => {
+              if (sess.id !== id) return sess;
+              const { deletedAt: _drop, ...rest } = sess;
+              return rest;
+            });
+            return { sessions, activeSessionId: id };
           });
-          return { sessions, activeSessionId: id };
+          const restored = get().sessions.find((sess) => sess.id === id);
+          if (restored) useWorkspaceStore.getState().rememberActive(scopeOfSession(restored), id);
+          return Promise.resolve(true);
+        }
+        // Faz 11 (P2-13): gövde bellekte yok → DB'den yükle. Başarısızsa
+        // oturum arşivde/stub olarak kalır (veri kaybı yok).
+        return (async () => {
+          let loaded: Session | null = null;
+          try {
+            loaded = await loadSessionBodyFromDb(id);
+          } catch {
+            loaded = null;
+          }
+          if (!loaded) return false;
+          // Eski gövdedeki data URL görselleri (varsa) referansa çevrilir;
+          // başarısız olursa gövde olduğu gibi yüklenir (geri yükleme bozulmaz).
+          try {
+            loaded = await refSessionImages(loaded);
+          } catch {
+            // Görsel migrasyonu kritik değil.
+          }
+          const current = get().sessions.find((sess) => sess.id === id);
+          // Bu sırada kalıcı silinmiş olabilir.
+          if (!current) return false;
+          const merged = isSessionStub(current) ? applyStubMeta(loaded, current) : loaded;
+          const { deletedAt: _drop, ...restored } = merged;
+          set((s) => ({
+            sessions: s.sessions.map((sess) => (sess.id === id ? restored : sess)),
+            activeSessionId: id,
+          }));
+          const finalSess = get().sessions.find((sess) => sess.id === id);
+          if (finalSess) {
+            useWorkspaceStore.getState().rememberActive(scopeOfSession(finalSess), id);
+          }
+          return true;
+        })();
+      },
+
+      dropArchivedBodies: () => {
+        const sessions = get().sessions;
+        let changed = false;
+        const next = sessions.map((sess) => {
+          if (!isSessionArchived(sess) || isSessionStub(sess)) return sess;
+          changed = true;
+          return makeSessionStub(sess);
         });
-        const restored = get().sessions.find((sess) => sess.id === id);
-        if (restored) useWorkspaceStore.getState().rememberActive(scopeOfSession(restored), id);
+        if (changed) set({ sessions: next });
       },
 
       setSessionWorkspace: (id, scopeInput) => {
@@ -425,14 +498,19 @@ export const useSessionStore = create<SessionStore>()(
         }));
       },
 
-      setActiveSession: (id) =>
-        set((s) => {
-          const target = s.sessions.find((sess) => sess.id === id && !isSessionArchived(sess));
-          if (!target) return {};
-          // Kapsamın son aktif oturumu hatırlanır → klasöre dönüşte geri gelir.
-          useWorkspaceStore.getState().rememberActive(scopeOfSession(target), id);
-          return { activeSessionId: id };
-        }),
+      setActiveSession: (id) => {
+        const target = get().sessions.find((sess) => sess.id === id && !isSessionArchived(sess));
+        if (!target) return;
+        // Faz 11: gövdesi bellekte olmayan (stub) oturum DB'den yüklenmeden
+        // aktif yapılmaz — aksi halde boş gövdeyle mesaj eklenebilirdi.
+        if (isSessionStub(target)) {
+          void get().restoreSession(id);
+          return;
+        }
+        // Kapsamın son aktif oturumu hatırlanır → klasöre dönüşte geri gelir.
+        useWorkspaceStore.getState().rememberActive(scopeOfSession(target), id);
+        set({ activeSessionId: id });
+      },
 
       activateScope: (scopeInput) => {
         const ws = useWorkspaceStore.getState();
@@ -795,7 +873,10 @@ export const useSessionStore = create<SessionStore>()(
       getActiveSession: () => {
         const { sessions, activeSessionId } = get();
         return (
-          sessions.find((sess) => sess.id === activeSessionId && !isSessionArchived(sess)) ?? null
+          sessions.find(
+            (sess) =>
+              sess.id === activeSessionId && !isSessionArchived(sess) && !isSessionStub(sess),
+          ) ?? null
         );
       },
     }),
@@ -822,7 +903,7 @@ export const useSessionStore = create<SessionStore>()(
        * görülüşte hash bir kez hesaplanır.
        */
       partialize: (s): PersistedSessionState => ({
-        sessions: s.sessions.map(imageRefSession),
+        sessions: s.sessions.map(localStorageSession),
         activeSessionId: s.activeSessionId,
       }),
       /**

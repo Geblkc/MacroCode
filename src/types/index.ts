@@ -270,6 +270,16 @@ export type Session = {
    * gösterilmez, aktif olamaz; Oturum geçmişi ekranından geri yüklenebilir.
    */
   deletedAt?: number;
+  /**
+   * Faz 11 (P2-13): arşiv oturumunun gövdesi bellekte yoktur; yalnız metadata
+   * + `messageCount` + `preview` tutulur. Gövde geri yüklemede DB'den çekilir
+   * (`lib/sessionArchive.ts`, `lib/db.ts → loadSessionBodyFromDb`).
+   */
+  bodyUnloaded?: boolean;
+  /** Gövde bellekte değilken mesaj sayısı (arşiv listesi için). */
+  messageCount?: number;
+  /** Gövde bellekte değilken ilk kullanıcı mesajı önizlemesi (≤100 karakter). */
+  preview?: string;
 };
 
 export type ApiKeys = {

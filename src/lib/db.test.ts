@@ -3,6 +3,7 @@ import {
   appendAudit,
   appendUsageEvent,
   createSessionPersister,
+  loadSessionBodyFromDb,
   loadSessionsFromDb,
   parseSession,
   pruneOldRecords,
@@ -15,6 +16,7 @@ import {
   type SqlDatabase,
 } from './db';
 import type { Session, UsageEvent } from '../types';
+import { isSessionStub, makeSessionStub, sessionMessageCountOf } from './sessionArchive';
 
 function fakeDb(): SqlDatabase & { rows: Array<Record<string, unknown>> } {
   const rows: Array<Record<string, unknown>> = [];
@@ -271,32 +273,114 @@ describe('Workspace kapsamı — parseSession normalizasyonu', () => {
 // Aşağıdaki fake, silme semantiğini birebir taklit eder; taklit etmezse test
 // gerçek regresyonu yakalayamaz (iddiayı değil kodu kilitler).
 
-/** Snapshot yazımını gerçek SQL semantiğiyle taklit eden fake DB. */
-function snapshotDb(): SqlDatabase & { rows: Map<string, string> } {
+type FakeSummaryRow = {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  workspace: string;
+  provider: string;
+  model: string;
+  agent_mode: string | null;
+  message_count: number;
+  preview: string;
+};
+
+/** Snapshot yazımını gerçek SQL semantiğiyle taklit eden fake DB (özet tablosu dahil). */
+function snapshotDb(): SqlDatabase & {
+  rows: Map<string, string>;
+  summaries: Map<string, FakeSummaryRow>;
+} {
   const rows = new Map<string, string>();
+  const summaries = new Map<string, FakeSummaryRow>();
   return {
     rows,
+    summaries,
     async execute(query: string, bind: unknown[] = []) {
       const q = query.trim();
       const upper = q.toUpperCase();
       if (upper.startsWith('CREATE TABLE')) return null;
-      if (upper.startsWith('DELETE FROM SESSIONS')) {
-        // Hem `id != $1` hem `id != $1 AND id NOT IN ($2…)` biçimi: bağlanan
-        // tüm kimlikler korunur, kalan her satır silinir.
-        const keep = new Set((bind as string[]).map(String));
-        for (const id of [...rows.keys()]) {
-          if (!keep.has(id)) rows.delete(id);
-        }
-        return null;
-      }
       if (upper.startsWith('INSERT OR REPLACE INTO SESSIONS')) {
         const [id, data] = bind as [string, string];
         rows.set(String(id), String(data));
         return null;
       }
+      if (upper.startsWith('INSERT OR REPLACE INTO SESSION_SUMMARIES')) {
+        const v = bind as [
+          string,
+          string,
+          number,
+          number,
+          number | null,
+          string,
+          string,
+          string,
+          string | null,
+          number,
+          string,
+        ];
+        summaries.set(String(v[0]), {
+          id: String(v[0]),
+          name: String(v[1]),
+          created_at: Number(v[2]),
+          updated_at: Number(v[3]),
+          deleted_at: v[4] == null ? null : Number(v[4]),
+          workspace: String(v[5]),
+          provider: String(v[6]),
+          model: String(v[7]),
+          agent_mode: v[8] == null ? null : String(v[8]),
+          message_count: Number(v[9]),
+          preview: String(v[10]),
+        });
+        return null;
+      }
+      if (upper.startsWith('DELETE FROM SESSIONS WHERE ID =')) {
+        rows.delete(String(bind[0]));
+        return null;
+      }
+      if (upper.startsWith('DELETE FROM SESSIONS')) {
+        // `id != $1` / `id != $1 AND id NOT IN (…)`: bağlanan kimlikler korunur.
+        const keep = new Set((bind as unknown[]).map(String));
+        for (const id of [...rows.keys()]) {
+          if (!keep.has(id)) rows.delete(id);
+        }
+        return null;
+      }
+      if (upper.startsWith('DELETE FROM SESSION_SUMMARIES WHERE ID =')) {
+        summaries.delete(String(bind[0]));
+        return null;
+      }
+      if (upper.startsWith('DELETE FROM SESSION_SUMMARIES')) {
+        if (upper.includes('NOT IN')) {
+          const keep = new Set((bind as unknown[]).map(String));
+          for (const id of [...summaries.keys()]) {
+            if (!keep.has(id)) summaries.delete(id);
+          }
+        } else {
+          summaries.clear();
+        }
+        return null;
+      }
       return null;
     },
-    async select<T>() {
+    async select<T>(query: string, bind: unknown[] = []) {
+      const upper = query.trim().toUpperCase();
+      if (upper.includes('FROM SESSION_SUMMARIES')) {
+        if (upper.includes('WHERE ID =')) {
+          const row = summaries.get(String(bind[0]));
+          return (row ? [row] : []) as unknown as T;
+        }
+        return [...summaries.values()] as unknown as T;
+      }
+      if (upper.startsWith('SELECT ID FROM SESSIONS')) {
+        return [...rows.keys()].map((id) => ({ id })) as unknown as T;
+      }
+      if (upper.includes('WHERE ID =')) {
+        const id = String(bind[0]);
+        const data = rows.get(id);
+        return (data === undefined ? [] : [{ id, data }]) as unknown as T;
+      }
       return [...rows.entries()].map(([id, data]) => ({ id, data })) as unknown as T;
     },
   };
@@ -377,6 +461,118 @@ describe('Adım 10 — kalıcılık: kapsam filtresi DB yazımına sızmaz', () 
 
     expect(db.rows.has('arch')).toBe(true);
     expect(JSON.parse(db.rows.get('arch')!).deletedAt).toBe(123);
+  });
+});
+
+describe('Faz 11 (P2-13) — arşiv lazy-load', () => {
+  const msg = (id: string, content: string) => ({
+    id,
+    role: 'user' as const,
+    content,
+    timestamp: 1,
+  });
+
+  function activeSession(): Session {
+    return sessionAt({
+      id: 'cur',
+      workspace: '/p/a',
+      messages: [msg('m1', 'güncel sohbet')],
+    });
+  }
+
+  function archivedSession(): Session {
+    return sessionAt({
+      id: 'arch',
+      workspace: '/p/b',
+      deletedAt: 123,
+      messages: [msg('m1', 'gizli eski sohbet'), { ...msg('m2', 'son'), role: 'assistant' }],
+    });
+  }
+
+  it('boot: arşivsiz tam gövdeyle, arşivli gövdesiz stub olarak yüklenir', async () => {
+    const db = snapshotDb();
+    await saveSessionsToDb([activeSession(), archivedSession()], 'cur', db);
+
+    const loaded = await loadSessionsFromDb(db);
+    expect(loaded).not.toBeNull();
+    const active = loaded!.sessions.find((s) => s.id === 'cur')!;
+    const archived = loaded!.sessions.find((s) => s.id === 'arch')!;
+    expect(isSessionStub(active)).toBe(false);
+    expect(active.messages).toHaveLength(1);
+    expect(isSessionStub(archived)).toBe(true);
+    expect(archived.messages).toEqual([]);
+    expect(archived.bodyUnloaded).toBe(true);
+    expect(archived.deletedAt).toBe(123);
+    expect(archived.workspace).toBe('/p/b');
+    expect(sessionMessageCountOf(archived)).toBe(2);
+    expect(archived.preview).toBe('gizli eski sohbet');
+    expect(loaded!.activeSessionId).toBe('cur');
+
+    // Gövde yalnız istendiğinde DB'den okunur.
+    const body = await loadSessionBodyFromDb('arch', db);
+    expect(body).not.toBeNull();
+    expect(body!.messages).toHaveLength(2);
+    expect(body!.messages[0].content).toBe('gizli eski sohbet');
+  });
+
+  it('stub kaydı gövde satırına dokunmaz, özeti günceller (prune gövdeyi korur)', async () => {
+    const db = snapshotDb();
+    const archived = archivedSession();
+    await saveSessionsToDb([activeSession(), archived], 'cur', db);
+    const beforeBody = db.rows.get('arch');
+
+    const renamedStub = { ...makeSessionStub(archived), name: 'Yeni Ad' };
+    await saveSessionsToDb([activeSession(), renamedStub], 'cur', db);
+
+    // Gövde satırı aynen korunur (boş stub JSON'u yazılmadı).
+    expect(db.rows.get('arch')).toBe(beforeBody);
+    expect(JSON.parse(db.rows.get('arch')!).messages).toHaveLength(2);
+    // Özet yeni adı taşır.
+    expect(db.summaries.get('arch')?.name).toBe('Yeni Ad');
+    expect(db.summaries.get('arch')?.deleted_at).toBe(123);
+  });
+
+  it('kısmi yazmada deletedIds hem gövdeyi hem özeti siler', async () => {
+    const db = snapshotDb();
+    await saveSessionsToDb([activeSession(), archivedSession()], 'cur', db);
+
+    await saveSessionsToDb([], 'cur', db, { prune: false, deletedIds: ['arch'] });
+    expect(db.rows.has('arch')).toBe(false);
+    expect(db.summaries.has('arch')).toBe(false);
+    expect(db.rows.has('cur')).toBe(true);
+  });
+
+  it('eski DB (özet tablosu boş) ilk yüklemede özetlenir; arşivli stub döner', async () => {
+    const db = snapshotDb();
+    const active = activeSession();
+    const archived = archivedSession();
+    // Eski sürüm: yalnız `sessions` + `__meta__` satırları vardı.
+    db.rows.set('cur', JSON.stringify(active));
+    db.rows.set('arch', JSON.stringify(archived));
+    db.rows.set('__meta__', JSON.stringify({ activeSessionId: 'cur' }));
+
+    const loaded = await loadSessionsFromDb(db);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.sessions.find((s) => s.id === 'cur')!.messages).toHaveLength(1);
+    const stub = loaded!.sessions.find((s) => s.id === 'arch')!;
+    expect(isSessionStub(stub)).toBe(true);
+    expect(stub.messages).toEqual([]);
+    expect(stub.preview).toBe('gizli eski sohbet');
+    // Özet tablosu dolduruldu.
+    expect(db.summaries.has('cur')).toBe(true);
+    expect(db.summaries.has('arch')).toBe(true);
+    expect(db.summaries.get('arch')?.message_count).toBe(2);
+  });
+
+  it('özeti olup gövdesi kalmamış oturum özet tablosundan da düşer', async () => {
+    const db = snapshotDb();
+    await saveSessionsToDb([activeSession(), archivedSession()], 'cur', db);
+    // Gövdeyi dışarıdan kaldır (bozuk/yetim özet).
+    db.rows.delete('arch');
+
+    const loaded = await loadSessionsFromDb(db);
+    expect(loaded!.sessions.map((s) => s.id)).toEqual(['cur']);
+    expect(db.summaries.has('arch')).toBe(false);
   });
 });
 

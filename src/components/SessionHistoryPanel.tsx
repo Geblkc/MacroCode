@@ -13,6 +13,7 @@ import { useT, type TranslationKey } from '../lib/i18n';
 import { getModel } from '../lib/providers';
 import { showToast } from '../lib/toast';
 import { isSessionArchived, useSessionStore } from '../store/session';
+import { sessionMessageCountOf, sessionPreviewOf } from '../lib/sessionArchive';
 import { useSettingsStore } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { scopeKey, scopeOfSession } from '../lib/workspaceScope';
@@ -47,10 +48,13 @@ const MODE_LABEL_KEY: Record<AgentMode, TranslationKey> = {
   ask: 'mode.ask',
 };
 
-/** Satır önizlemesi: ilk kullanıcı mesajının düz metin, kısa hâli. */
+/**
+ * Satır önizlemesi: ilk kullanıcı mesajının düz metin, kısa hâli.
+ * Faz 11: arşiv stub'ında gövde yoktur → özet tablosundan saklanan
+ * `preview` alanı okunur (tam gövde yüklenmeden aranabilir).
+ */
 function previewOf(session: Session): string {
-  const first = session.messages.find((m) => m.role === 'user');
-  return first ? first.content.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+  return sessionPreviewOf(session);
 }
 
 /**
@@ -132,8 +136,19 @@ export default function SessionHistoryPanel({
       return;
     }
     const store = useSessionStore.getState();
-    if (isSessionArchived(session)) store.restoreSession(session.id);
-    else store.setActiveSession(session.id);
+    if (isSessionArchived(session)) {
+      // Faz 11: gövde DB'den asenkron yüklenir; başarısızsa arşivde kalır.
+      void store.restoreSession(session.id).then((ok) => {
+        if (!ok) {
+          showToast(t('sessionHistory.restoreFailed'), 'err');
+          return;
+        }
+        onSessionSelected?.(session.id);
+        showToast(t('sessionHistory.restoreToast'), 'ok');
+      });
+      return;
+    }
+    store.setActiveSession(session.id);
     onSessionSelected?.(session.id);
     showToast(t('sessionHistory.restoreToast'), 'ok');
     // Panel açık kalır: kullanıcı listede gezinmeye devam edebilir.
@@ -157,7 +172,13 @@ export default function SessionHistoryPanel({
     }
     const store = useSessionStore.getState();
     // Arşivsiz hedef köprüde zaten aktifleştirildi; arşivli olan geri yüklemeyle açılır.
-    if (isSessionArchived(session)) store.restoreSession(session.id);
+    if (isSessionArchived(session)) {
+      const restored = await store.restoreSession(session.id);
+      if (!restored) {
+        showToast(t('sessionHistory.restoreFailed'), 'err');
+        return;
+      }
+    }
     onSessionSelected?.(session.id);
     showToast(t('sessionHistory.openScopeToast'), 'ok');
   };
@@ -273,7 +294,7 @@ export default function SessionHistoryPanel({
                   <div className="history-meta">
                     <span>{new Date(s.updatedAt).toLocaleString()}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{t('sessionHistory.messages', { count: s.messages.length })}</span>
+                    <span>{t('sessionHistory.messages', { count: sessionMessageCountOf(s) })}</span>
                     <span aria-hidden="true">·</span>
                     <span
                       className={`smode smode-${mode}`}

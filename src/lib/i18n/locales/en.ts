@@ -123,6 +123,7 @@ export const en: Record<TranslationKey, Message> = {
   'sessionHistory.restore': 'Restore',
   'sessionHistory.restoreAria': 'restore session {name}',
   'sessionHistory.restoreToast': 'Session restored',
+  'sessionHistory.restoreFailed': 'Could not restore session · body not found in database',
   'sessionHistory.purge': 'Delete permanently',
   'sessionHistory.purgeAria': 'permanently delete session {name}',
   'sessionHistory.purgeTitle': 'Delete this session permanently?',
