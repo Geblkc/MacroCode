@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MCP_POOL_IDLE_TIMEOUT_MS,
   closeMcpPool,
   configureMcp,
   mcpBudgetSnapshot,
@@ -8,6 +9,7 @@ import {
   peekMcpToolTokens,
   pruneMcpPool,
   runMcpTool,
+  sweepIdleMcpPool,
 } from './pool';
 import type { McpTransport } from './client';
 import type { McpServerConfig } from '../../../types';
@@ -507,6 +509,45 @@ describe('Faz 3 — MCP havuzu kök başına', () => {
     expect(spawned).toBe(1);
     await mcpToolsForAgent('C:\\Proje\\Alfa');
     expect(spawned).toBe(1);
+    await closeMcpPool();
+  });
+
+  it('Faz 10: boşta kalan havuz girdileri süpürülür, kullanılanlar kalır', async () => {
+    const closed: string[] = [];
+    const make = (tag: string) => (): McpTransport => {
+      const base = scriptedTransport([{ name: 'oku' }]);
+      return {
+        ...base,
+        async close() {
+          closed.push(tag);
+        },
+      };
+    };
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/a',
+      transportFactory: make('a'),
+    });
+    configureMcp({
+      servers: [server({ id: 'mcp_s', name: 's' })],
+      secrets: {},
+      root: '/p/b',
+      transportFactory: make('b'),
+    });
+    await mcpToolsForAgent('/p/a');
+    await mcpToolsForAgent('/p/b');
+    // Son kullanımı geçmişte kalmış gibi süpür: ikisi de boşta → kapanır.
+    const removed = await sweepIdleMcpPool(Date.now() + MCP_POOL_IDLE_TIMEOUT_MS + 1000);
+    expect(removed).toBe(2);
+    expect(closed.sort()).toEqual(['a', 'b']);
+    expect(peekMcpToolTokens('/p/a')).toBe(0);
+    expect(peekMcpToolTokens('/p/b')).toBe(0);
+    // Boşta olmayan girdiye dokunulmaz.
+    await mcpToolsForAgent('/p/a');
+    const removedFresh = await sweepIdleMcpPool(Date.now());
+    expect(removedFresh).toBe(0);
+    expect(closed).toEqual(['a', 'b']);
     await closeMcpPool();
   });
 

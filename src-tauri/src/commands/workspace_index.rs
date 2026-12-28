@@ -23,8 +23,9 @@ const INDEX_MAX_ENTRIES: usize = 100_000;
 const INDEX_MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Aynı anda bellekte tutulan kök sayısı. Sınırsız sayaçta her açılan
 /// proje bir daha düşmüyordu: her slot 100 bin dosyalık `Vec<TreeEntry>` +
-/// bir `notify` watcher (inotify/fsevents FD'si) tutuyor.
-const INDEX_MAX_SLOTS: usize = 4;
+/// bir `notify` watcher (inotify/fsevents FD'si) tutuyor. Faz 10 (RAM):
+/// 4 → 2; aktif çalışma kökü + önceki kök yeterli, her ek slot on MB'lar.
+const INDEX_MAX_SLOTS: usize = 2;
 
 struct IndexSlot {
     root: PathBuf,
@@ -322,6 +323,9 @@ mod tests {
 
     #[test]
     fn snapshot_yeni_dosyayi_gorur_ve_mtime_doner() {
+        // Registry slot sınırı 2: paralel LRU testi bir slot ekleyip bizimkini
+        // düşürmesin diye serileştir.
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root = kok("taze");
         std::fs::write(root.join("a.ts"), "x").unwrap();
         let r = root.to_str().unwrap();

@@ -364,6 +364,25 @@ describe('Workspace kapsamı — persist merge normalizasyonu', () => {
     expect(out[0]).toBe(input);
   });
 
+  it('Faz 10: görsel referansları hidrasyonda referans olarak kalır (data URL’ye çevrilmez)', () => {
+    const withRef = {
+      ...base,
+      messages: [
+        {
+          id: 'm1',
+          role: 'user' as const,
+          content: 'bak',
+          timestamp: 1,
+          images: ['img:abc123'],
+        },
+      ],
+    };
+    const out = normalizePersistedSessions([withRef]);
+    expect(out[0].messages[0].images).toEqual(['img:abc123']);
+    // Referans taşıyan oturum aynen korunur (gereksiz kopya yok).
+    expect(out[0]).toBe(withRef);
+  });
+
   it('agentMode normalizasyonu hâlâ çalışıyor (regresyon)', () => {
     const out = normalizePersistedSessions([
       { ...base, agentMode: ' PLAN ' as never },

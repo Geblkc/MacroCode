@@ -59,6 +59,7 @@ import { previewArgs, toolTarget } from '../lib/engine/toolPreview';
 import { normalizeOutput, stripAnsi } from '../lib/toolOutputDisplay';
 import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
+import { refImagesAsync } from '../lib/imageDepot';
 
 export interface AgentToolLine {
   type: 'sys' | 'err' | 'warn';
@@ -738,6 +739,8 @@ export function useAgent() {
       const runId = createId();
       const activityStore = useAgentActivityStore.getState();
       activityStore.begin(sessionId, runId);
+      // Faz 10: görseller bellekte referans olarak tutulur (data URL değil).
+      const storedImages = images && images.length > 0 ? await refImagesAsync(images) : undefined;
       store().setStreaming(sessionId, true);
       store().addMessage(sessionId, {
         id: userId,
@@ -746,7 +749,7 @@ export function useAgent() {
         timestamp: now,
         model,
         provider: providerName,
-        ...(images && images.length > 0 ? { images: [...images] } : {}),
+        ...(storedImages && storedImages.length > 0 ? { images: storedImages } : {}),
       });
       store().addMessage(sessionId, {
         id: assistantId,

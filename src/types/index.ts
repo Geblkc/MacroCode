@@ -101,7 +101,11 @@ export type Message = {
    * bu alanı kullanır (yoksa yaklaşık geçmiş token'ına düşülür).
    */
   lastRequest?: { input: number; output: number };
-  /** Ekli görseller (data URL, JPEG). Sadece user mesajlarında dolar. */
+  /**
+   * Ekli görseller. Faz 10: bellekte/kalıcı kayıtta `img:<hash>` **referansı**
+   * tutulur; data URL yalnız görüntülenirken/sağlayıcıya gönderilirken/JSON
+   * yedeğinde geçici çözülür (`lib/imageDepot.ts`). Sadece user mesajlarında dolar.
+   */
   images?: string[];
   /** Faz 4: reasoning/thinking metni (dim blokta gösterilir). */
   reasoning?: string;

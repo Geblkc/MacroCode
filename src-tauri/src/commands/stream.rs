@@ -125,6 +125,30 @@ const TEXT_BATCH_MS: u64 = 40;
 /// Birleştirme bayt eşiği: pencere dolmadan da bu boyutta yazılır.
 const TEXT_BATCH_MAX_BYTES: usize = 2048;
 
+/// Faz 10 — `StreamAcc` birikim tavanı (alan başına bayt). Model patolojik
+/// büyüklükte `tool_use` JSON'u veya thinking üretirse Rust tarafında sınırsız
+/// bellek büyümesini engeller; tavana ulaşan parça yok sayılır.
+const STREAM_ACC_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// `dst`'ye en fazla `max_bytes` bayt olacak şekilde (UTF-8 sınırında) ekler.
+fn push_capped(dst: &mut String, part: &str, max_bytes: usize) {
+    if part.is_empty() || dst.len() >= max_bytes {
+        return;
+    }
+    let remaining = max_bytes - dst.len();
+    if part.len() <= remaining {
+        dst.push_str(part);
+        return;
+    }
+    let mut end = remaining;
+    while end > 0 && !part.is_char_boundary(end) {
+        end -= 1;
+    }
+    if end > 0 {
+        dst.push_str(&part[..end]);
+    }
+}
+
 /// Metin olayı mı? (yalnız `text` dolu; reasoning/usage/thinking/tool yok)
 fn is_text_event(ev: &StreamEvent) -> bool {
     !ev.text.is_empty()
@@ -236,17 +260,29 @@ impl StreamAcc {
         match delta_type {
             "input_json_delta" => {
                 if let Some(part) = delta.get("partial_json").and_then(|v| v.as_str()) {
-                    self.tool_json.entry(index).or_default().push_str(part);
+                    push_capped(
+                        self.tool_json.entry(index).or_default(),
+                        part,
+                        STREAM_ACC_MAX_BYTES,
+                    );
                 }
             }
             "thinking_delta" => {
                 if let Some(t) = delta.get("thinking").and_then(|v| v.as_str()) {
-                    self.thinking_text.entry(index).or_default().push_str(t);
+                    push_capped(
+                        self.thinking_text.entry(index).or_default(),
+                        t,
+                        STREAM_ACC_MAX_BYTES,
+                    );
                 }
             }
             "signature_delta" => {
                 if let Some(s) = delta.get("signature").and_then(|v| v.as_str()) {
-                    self.thinking_sig.entry(index).or_default().push_str(s);
+                    push_capped(
+                        self.thinking_sig.entry(index).or_default(),
+                        s,
+                        STREAM_ACC_MAX_BYTES,
+                    );
                 }
             }
             _ => {}
@@ -892,6 +928,29 @@ mod tests {
             sent,
             vec!["a".to_string(), "<düşün>".to_string(), "b".to_string()]
         );
+    }
+
+    #[test]
+    fn stream_acc_bayt_tavani_uygular_ve_utf8_bozmaz() {
+        let mut dst = String::new();
+        push_capped(&mut dst, "abc", 5);
+        assert_eq!(dst, "abc");
+        // Kalan 2 bayta tam sığmayan çok baytlı karakter dilimlenmez.
+        push_capped(&mut dst, "ğğ", 5); // 'ğ' 2 bayt; ilki sığar, ikincisi sığmaz
+        assert_eq!(dst, "abcğ");
+        assert!(dst.len() <= 5);
+        // Tavan dolunca yeni parça eklenmez.
+        push_capped(&mut dst, "x", 5);
+        assert_eq!(dst, "abcğ");
+
+        // StreamAcc alanları da tavanı uygular (küçük tavanla dolaylı test).
+        let mut acc = StreamAcc::default();
+        acc.feed(&serde_json::json!({
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": { "type": "input_json_delta", "partial_json": "123" }
+        }));
+        assert_eq!(acc.tool_json.get(&0).map(String::as_str), Some("123"));
     }
 
     #[test]

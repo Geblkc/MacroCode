@@ -5,7 +5,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { useSettingsStore } from './store/settings';
 import { applyAppearance } from './lib/appearance';
 import { useSessionStore } from './store/session';
-import { installPerf, perfObserveSessionStore, perfMark } from './lib/perf';
+import { installPerf, perfMark, perfObserveSessionStore, perfSetSessionSource } from './lib/perf';
 import { initSplash } from './lib/splash';
 import { installGlobalErrorReporting } from './lib/crashReports';
 import './styles/fonts.css';
@@ -87,6 +87,11 @@ perfMark('app:install');
 perfObserveSessionStore((listener) =>
   useSessionStore.subscribe((s) => listener(s.streamingSessions)),
 );
+// `/perf` bellek dökümü oturum kaynağı (perf modülü store'u import etmez).
+perfSetSessionSource(() => {
+  const s = useSessionStore.getState();
+  return { sessions: s.sessions, activeSessionId: s.activeSessionId };
+});
 
 // Splash süresi React mount'undan önce başlar; boot arka planda ilerler.
 initSplash();

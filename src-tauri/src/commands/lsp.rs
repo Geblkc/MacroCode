@@ -62,11 +62,15 @@ const INIT_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_DIAG_WAIT_MS: u64 = 5_000;
 const MAX_DIAG_WAIT_MS: u64 = 30_000;
-const MAX_CLIENTS: usize = 16;
+const MAX_CLIENTS: usize = 6;
 /// Boşta sunucu süpürme eşiği: bu süre istek almamış istemci kapatılır
 /// (tsserver / rust-analyzer yüzlerce MB tutar; kullanıcı bir kez tetikleyip
 /// uygulamayı açık bırakınca süreç sonuna kadar RAM'de kalıyordu).
 const IDLE_TIMEOUT_MS: u64 = 10 * 60 * 1000;
+/// Faz 10 — arka plan süpürme aralığı (sn). Eskiden `sweep_idle` yalnız yeni
+/// LSP isteğinde çalışıyordu; kullanıcı bir daha LSP çağırmazsa boşta sunucu
+/// uygulama kapanana kadar RAM'de kalıyordu.
+pub(crate) const IDLE_SWEEP_INTERVAL_SECS: u64 = 60;
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -876,7 +880,8 @@ impl LspState {
 
     /// Boşta kalan istemcileri kapatır (son istek `IDLE_TIMEOUT_MS`'ten eski).
     /// `skip_key` mevcut isteğin anahtarıdır — kullanılmakta olanı asla seçmez.
-    async fn sweep_idle(&self, skip_key: &str) {
+    /// Arka plan süpürücüsü boş string geçer (hiçbir anahtarla eşleşmez).
+    pub(crate) async fn sweep_idle(&self, skip_key: &str) {
         let now = now_ms();
         let stale: Vec<Arc<LspClient>> = {
             let mut map = self.clients.lock().unwrap();

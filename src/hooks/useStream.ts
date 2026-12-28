@@ -29,6 +29,7 @@ import { useT } from '../lib/i18n';
 import { t } from '../lib/i18n/core';
 import type { UsageLike } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
+import { hydrateImageItems, refImagesAsync } from '../lib/imageDepot';
 
 export { providerNeedsKey };
 
@@ -224,6 +225,8 @@ export function useStream() {
       const userId = createId();
       const assistantId = createId();
       const now = Date.now();
+      // Faz 10: görseller bellekte referans olarak tutulur (data URL değil).
+      const storedImages = images && images.length > 0 ? await refImagesAsync(images) : undefined;
       store().setStreaming(sessionId, true);
       store().addMessage(sessionId, {
         id: userId,
@@ -232,7 +235,7 @@ export function useStream() {
         timestamp: now,
         model,
         provider: providerName,
-        ...(images && images.length > 0 ? { images: [...images] } : {}),
+        ...(storedImages && storedImages.length > 0 ? { images: storedImages } : {}),
       });
       store().addMessage(sessionId, {
         id: assistantId,
@@ -382,12 +385,22 @@ export function useStream() {
         sawOutput = snap.sawOutput;
         usage = snap.usage;
       };
+      // Faz 10: sağlayıcıya giden geçmiş data URL görsellerle çözülür; memo
+      // referansları korur (bellekte base64 birikmesin).
+      let providerHistory: ChatItem[] = effHistory;
+      if (effHistory.some((m) => m.images?.length)) {
+        try {
+          providerHistory = await hydrateImageItems(effHistory);
+        } catch {
+          providerHistory = effHistory;
+        }
+      }
       const retryStream = (
         target: { provider: Provider; model: string },
         n: number,
       ): Promise<void> => {
         if (n > 0) attempt = captureAttempt();
-        return doStream(target, effHistory, onChunk, ctrl.signal);
+        return doStream(target, providerHistory, onChunk, ctrl.signal);
       };
       const retryOpts = {
         retries: 2,

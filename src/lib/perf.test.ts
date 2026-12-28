@@ -4,12 +4,17 @@ import {
   perfDisable,
   perfEnable,
   perfEnabled,
+  perfMemoryBreakdown,
   perfRecordDbSave,
   perfRecordTerminal,
   perfReportLines,
   perfReset,
+  perfSetExtrasSource,
+  perfSetSessionSource,
   perfSnapshot,
+  type ProcessMemoryReport,
 } from './perf';
+import type { Session } from '../types';
 
 /** Node test ortamında localStorage yok — minimal taklit. */
 function installLocalStorageStub(): Map<string, string> {
@@ -99,5 +104,91 @@ describe('Faz 0 — perf ölçüm altyapısı', () => {
     expect(lines.some((l) => l.includes('store:'))).toBe(true);
     expect(lines.some((l) => l.includes('db:'))).toBe(true);
     expect(lines.some((l) => l.includes('terminal:') && l.includes('cv on'))).toBe(true);
+  });
+
+  it('kaynak bağlı değilken bellek dökümü null döner', () => {
+    perfEnable();
+    expect(perfMemoryBreakdown()).toBeNull();
+    expect(perfSnapshot().memoryBreakdown).toBeNull();
+  });
+
+  it('oturum + extras kaynağından bellek dökümü üretir ve rapora yazar', () => {
+    perfEnable();
+    const sessions: Session[] = [
+      {
+        id: 's1',
+        name: 'uzun sohbet',
+        createdAt: 1,
+        updatedAt: 1,
+        messages: [
+          { id: 'm1', role: 'user', content: 'x'.repeat(100), timestamp: 1 },
+          {
+            id: 'm2',
+            role: 'assistant',
+            content: 'y'.repeat(50),
+            timestamp: 2,
+            images: ['data:image/jpeg;base64,' + 'A'.repeat(1000)],
+          },
+        ],
+        provider: 'openai',
+        model: 'm',
+        systemPrompt: '',
+      },
+      {
+        id: 's2',
+        name: 'arşiv',
+        createdAt: 1,
+        updatedAt: 1,
+        deletedAt: 3,
+        messages: [],
+        provider: 'openai',
+        model: 'm',
+        systemPrompt: '',
+      },
+    ];
+    perfSetSessionSource(() => ({ sessions, activeSessionId: 's1' }));
+    perfSetExtrasSource(() => ({
+      s1: [{ id: 'e1', ts: 1, type: 'sys', content: 'z'.repeat(10) }],
+    }));
+
+    const b = perfMemoryBreakdown();
+    expect(b).not.toBeNull();
+    expect(b!.sessions.count).toBe(2);
+    expect(b!.sessions.active).toBe(1);
+    expect(b!.sessions.archived).toBe(1);
+    expect(b!.sessions.imageCount).toBe(1);
+    expect(b!.sessions.top[0].id).toBe('s1');
+    expect(b!.extras.lines).toBe(1);
+
+    const lines = perfReportLines('kapalı');
+    expect(lines.some((l) => l.includes('mem: est'))).toBe(true);
+    expect(lines.some((l) => l.includes('sessions 2') && l.includes('archived 1'))).toBe(true);
+    expect(lines.some((l) => l.includes('"uzun sohbet"') && l.includes('[aktif]'))).toBe(true);
+    expect(lines.some((l) => l.includes('[arşiv]'))).toBe(true);
+    expect(lines.some((l) => l.includes('mem.extras:'))).toBe(true);
+    expect(lines.some((l) => l.includes('mem.storage:'))).toBe(true);
+  });
+
+  it('processMemory verilirse rss satırı büyükten küçüğe yazılır', () => {
+    perfEnable();
+    const mem: ProcessMemoryReport = {
+      supported: true,
+      totalRssKb: 512 * 1024,
+      processes: [
+        { pid: 2, name: 'WebKitWebProcess', role: 'webview', rssKb: 352 * 1024 },
+        { pid: 1, name: 'macrocode', role: 'main', rssKb: 160 * 1024 },
+      ],
+    };
+    const lines = perfReportLines('kapalı', mem);
+    const rss = lines.find((l) => l.includes('rss:'));
+    expect(rss).toBeDefined();
+    expect(rss).toContain('512.00MB total');
+    expect(rss!.indexOf('WebKitWebProcess')).toBeLessThan(rss!.indexOf('macrocode'));
+    // Desteklenmeyen platformda RSS satırı yok.
+    expect(
+      perfReportLines('kapalı', { supported: false, processes: [], totalRssKb: 0 }).some((l) =>
+        l.includes('rss:'),
+      ),
+    ).toBe(false);
   });
 });

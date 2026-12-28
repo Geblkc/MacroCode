@@ -13,7 +13,9 @@
  * - streaming: oturum sayısı/süresi + rAF frame dağılımı (p50/p95/max)
  * - long tasks: 50 ms üstü görev sayısı/süresi
  * - terminal: render süresi, DOM satır sayısı, content-visibility deneyi durumu
- * - bellek: `performance.memory` varsa JS heap
+ * - bellek: `performance.memory` varsa JS heap + uygulama düzeyi döküm
+ *   (`lib/memoryBreakdown.ts`: oturum başına metin/araç/reasoning/görsel,
+ *   extras, localStorage) + Rust `memory_report` (Linux RSS, `/perf` ile)
  *
  * Etkinleştirme: dev derlemesinde otomatik; release'te `localStorage`
  * `macrocode-perf=1` veya `/perf on` (oturum + sonraki açılışlar).
@@ -23,9 +25,79 @@
  * `perfMark('app:mounted')` App mount efektinde.
  */
 
+import type { ExtraLine, Session } from '../types';
+import {
+  IMAGE_BYTES_PER_CHAR,
+  TEXT_BYTES_PER_CHAR,
+  buildMemoryBreakdown,
+  type MemoryBreakdown,
+  type StorageLike,
+} from './memoryBreakdown';
+
 const FLAG_KEY = 'macrocode-perf';
 
 const active = { value: false };
+
+/* ───────────── bellek dökümü kaynakları (store bağımsız) ───────────── */
+
+interface SessionSourceResult {
+  sessions: readonly Session[];
+  activeSessionId: string | null;
+}
+
+let sessionSource: (() => SessionSourceResult) | null = null;
+let extrasSource: (() => Record<string, readonly ExtraLine[]> | undefined) | null = null;
+
+/**
+ * `/perf` bellek dökümü için oturum kaynağını bağlar (`main.tsx`, bir kez).
+ * Perf modülü store'u import etmez (döngüsel import olmasın).
+ */
+export function perfSetSessionSource(fn: (() => SessionSourceResult) | null): void {
+  sessionSource = fn;
+}
+
+/** Extras (geçici terminal satırları) kaynağı — `App.tsx` bağlar. */
+export function perfSetExtrasSource(
+  fn: (() => Record<string, readonly ExtraLine[]> | undefined) | null,
+): void {
+  extrasSource = fn;
+}
+
+/** Anlık bellek dökümü (kaynak bağlı değilse null). */
+export function perfMemoryBreakdown(): MemoryBreakdown | null {
+  if (!sessionSource) return null;
+  try {
+    const src = sessionSource();
+    let storage: StorageLike | null = null;
+    try {
+      if (typeof localStorage !== 'undefined') storage = localStorage as unknown as StorageLike;
+    } catch {
+      storage = null;
+    }
+    return buildMemoryBreakdown({
+      sessions: src.sessions,
+      activeSessionId: src.activeSessionId,
+      extras: extrasSource?.(),
+      storage,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Rust `memory_report` sonucu (Linux RSS; diğer platformlarda `supported=false`). */
+export interface ProcessMemoryEntry {
+  pid: number;
+  name: string;
+  role: string;
+  rssKb: number;
+}
+
+export interface ProcessMemoryReport {
+  supported: boolean;
+  processes: ProcessMemoryEntry[];
+  totalRssKb: number;
+}
 
 /** `import.meta.env.DEV` vitest/tsc'de de tanımlıdır. */
 function devBuild(): boolean {
@@ -341,6 +413,7 @@ export interface PerfSnapshot {
     optimized: boolean;
   };
   memory: { usedBytes: number; totalBytes: number } | null;
+  memoryBreakdown: MemoryBreakdown | null;
   marks: Record<string, number>;
   fcpMs: number | null;
   domContentLoadedMs: number | null;
@@ -390,6 +463,7 @@ export function perfSnapshot(): PerfSnapshot {
     longTasks: { ...stats.longTasks },
     terminal: { ...stats.terminal },
     memory: readMemory(),
+    memoryBreakdown: perfMemoryBreakdown(),
     marks: Object.fromEntries(marks),
     fcpMs: fcp && fcp.startTime > 0 ? fcp.startTime : null,
     domContentLoadedMs:
@@ -409,8 +483,19 @@ function fmtBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)}MB`;
 }
 
-/** `/perf` çıktısı — satır bazlı, terminale doğrudan yazılır. */
-export function perfReportLines(offLabel: string): string[] {
+function shortName(name: string, max = 24): string {
+  const clean = name.replace(/\s+/g, ' ').trim() || '(adsız)';
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+/**
+ * `/perf` çıktısı — satır bazlı, terminale doğrudan yazılır.
+ * `processMemory` verilirse (App `/perf` yolunda Rust'tan gelir) RSS satırı eklenir.
+ */
+export function perfReportLines(
+  offLabel: string,
+  processMemory?: ProcessMemoryReport | null,
+): string[] {
   if (!active.value) {
     return [`/// perf: ${offLabel} · /perf on`];
   }
@@ -477,6 +562,57 @@ export function perfReportLines(offLabel: string): string[] {
       `  heap: ${fmtBytes(s.memory.usedBytes)} used / ${fmtBytes(s.memory.totalBytes)} total`,
     );
   }
+  const m = s.memoryBreakdown;
+  if (m) {
+    const sess = m.sessions;
+    lines.push(
+      `  mem: est ${fmtBytes(m.estBytes)} · sessions ${sess.count} ` +
+        `(active ${sess.active} · archived ${sess.archived} · other ${sess.other}) · ` +
+        `messages ${sess.messages}`,
+    );
+    lines.push(
+      `  mem.sessions: text ${fmtBytes(sess.textChars * TEXT_BYTES_PER_CHAR)} · ` +
+        `tool ${fmtBytes(sess.toolChars * TEXT_BYTES_PER_CHAR)} · ` +
+        `reasoning ${fmtBytes(sess.reasoningChars * TEXT_BYTES_PER_CHAR)} · ` +
+        `callArgs ${fmtBytes(sess.callArgsChars * TEXT_BYTES_PER_CHAR)} · ` +
+        `images ${fmtBytes(sess.imageChars * IMAGE_BYTES_PER_CHAR)} (${sess.imageCount}) · ` +
+        `extras ${fmtBytes(m.extras.estBytes)}`,
+    );
+    if (sess.top.length > 0) {
+      const top = sess.top
+        .map(
+          (t) =>
+            `"${shortName(t.name, 20)}"${t.archived ? ' [arşiv]' : t.active ? ' [aktif]' : ''} ` +
+            `${fmtBytes(t.estBytes)}` +
+            (t.imageChars > 0 ? ` (img ${fmtBytes(t.imageChars * IMAGE_BYTES_PER_CHAR)})` : ''),
+        )
+        .join(' · ');
+      lines.push(`  mem.top: ${top}`);
+    }
+    lines.push(
+      `  mem.extras: ${m.extras.sessions} session · ${m.extras.lines} lines · ` +
+        `${fmtBytes(m.extras.estBytes)}`,
+    );
+    if (m.storage.available) {
+      const topKeys = m.storage.top
+        .map((k) => `${k.key} ${fmtBytes(k.chars * TEXT_BYTES_PER_CHAR)}`)
+        .join(' · ');
+      lines.push(
+        `  mem.storage: ${fmtBytes(m.storage.estBytes)} · ${m.storage.keys} keys` +
+          (topKeys ? ` · ${topKeys}` : ''),
+      );
+    } else {
+      lines.push('  mem.storage: unavailable');
+    }
+  }
+  if (processMemory?.supported && processMemory.processes.length > 0) {
+    const procs = processMemory.processes
+      .slice()
+      .sort((a, b) => b.rssKb - a.rssKb)
+      .map((p) => `${p.name || `pid ${p.pid}`} ${fmtBytes(p.rssKb * 1024)}`)
+      .join(' · ');
+    lines.push(`  rss: ${fmtBytes(processMemory.totalRssKb * 1024)} total · ${procs}`);
+  }
   lines.push('  hint: 60s stream + agent tool run → /perf');
   return lines;
 }
@@ -492,6 +628,7 @@ function exposeConsoleApi(): void {
     enable: perfEnable,
     disable: perfDisable,
     mark: perfMark,
+    memory: perfMemoryBreakdown,
   };
   (window as unknown as Record<string, unknown>).__macrocodePerf = api;
 }
@@ -500,6 +637,8 @@ function exposeConsoleApi(): void {
 export function __resetPerfForTests(): void {
   perfReset();
   active.value = false;
+  sessionSource = null;
+  extrasSource = null;
   marks.clear();
   if (longTaskObserver) {
     longTaskObserver.disconnect();

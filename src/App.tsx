@@ -53,7 +53,15 @@ import {
 import { isTauri } from './lib/tauri';
 import { recentLogs } from './lib/logger';
 import { buildDiagnosticReport, listCrashReports } from './lib/crashReports';
-import { perfDisable, perfEnable, perfMark, perfReportLines, perfReset } from './lib/perf';
+import {
+  perfDisable,
+  perfEnable,
+  perfMark,
+  perfReportLines,
+  perfReset,
+  perfSetExtrasSource,
+  type ProcessMemoryReport,
+} from './lib/perf';
 import { compactSessionMessagesDetailed } from './lib/engine/compact';
 import {
   compactBusyLine,
@@ -94,9 +102,16 @@ import {
   saveSessionsToDb,
   sqlError,
 } from './lib/db';
-import type { AgentMode, ExtraLine, Provider } from './types';
+import type { AgentMode, ExtraLine, Provider, Session } from './types';
 import type { RetryInfo } from './lib/providers/common';
 import { createId, isSessionArchived, useSessionStore } from './store/session';
+import { MAX_EXTRAS_PER_SESSION, capExtras } from './lib/extrasCap';
+import {
+  hydrateSessionImages,
+  isImageRef,
+  refImagesAsync,
+  refSessionImages,
+} from './lib/imageDepot';
 import { DEFAULT_MODELS, useSettingsStore } from './store/settings';
 import { APP_VERSION } from './lib/appInfo';
 import {
@@ -235,6 +250,10 @@ export default function App() {
     (s) => s.sessions.find((x) => x.id === s.activeSessionId) ?? null,
   );
   const sessionIds = useSessionStore(useShallow((s) => s.sessions.map((x) => x.id)));
+  /** Arşivlenen oturumların geçici extras'ı bellekte tutulmaz (RAM). */
+  const archivedSessionIds = useSessionStore(
+    useShallow((s) => s.sessions.filter(isSessionArchived).map((x) => x.id)),
+  );
   /** Akış durumu OTURUM bazlıdır — başka konuşma akıyorsa burası false kalır. */
   const streaming = useSessionStore((s) =>
     activeId ? s.streamingSessions[activeId] === true : false,
@@ -274,7 +293,6 @@ export default function App() {
     void useGitStore.getState().refresh(wsRoot);
   }, [wsRoot]);
 
-  const MAX_EXTRAS_PER_SESSION = 200;
   /**
    * Faz 7: extras cap — sayaç pushExtra içinde senkron tutulur (aynı tick'te
    * art arda gelen eklemelerde bile ilk-kırpma anı doğru görülür); uyarı
@@ -330,15 +348,11 @@ export default function App() {
             };
             const next = arr.slice();
             next[idx] = { ...before, type: line.type, content: line.content, tool };
-            return { ...prev, [sessionId]: next };
+            return { ...prev, [sessionId]: capExtras(next) };
           }
         }
         const next = [...arr, full, ...(warn ? [warn] : [])];
-        const capped =
-          next.length > MAX_EXTRAS_PER_SESSION
-            ? next.slice(next.length - MAX_EXTRAS_PER_SESSION)
-            : next;
-        return { ...prev, [sessionId]: capped };
+        return { ...prev, [sessionId]: capExtras(next) };
       });
     },
     [t],
@@ -357,10 +371,7 @@ export default function App() {
       const next = [...arr, { id: RETRY_LINE_ID, ts: Date.now(), type: 'warn' as const, content }];
       return {
         ...prev,
-        [sessionId]:
-          next.length > MAX_EXTRAS_PER_SESSION
-            ? next.slice(next.length - MAX_EXTRAS_PER_SESSION)
-            : next,
+        [sessionId]: capExtras(next),
       };
     });
   }, []);
@@ -986,7 +997,10 @@ export default function App() {
           return;
         }
         const copyArg = trimmed.slice(5).trim().toLowerCase();
-        const text = copyArg === 'json' ? buildSessionBackup(active) : buildExportMarkdown(active);
+        // Faz 10: JSON yedeğe görseller data URL olarak girmeli (referans değil).
+        const backupSource = copyArg === 'json' ? await hydrateSessionImages(active) : active;
+        const text =
+          copyArg === 'json' ? buildSessionBackup(backupSource) : buildExportMarkdown(backupSource);
         const ok = await copyText(text);
         pushExtra(sessionId, {
           type: ok ? 'sys' : 'err',
@@ -1012,7 +1026,18 @@ export default function App() {
           pushExtra(sessionId, { type: 'sys', content: t('commands.perfReset') });
           return;
         }
-        for (const line of perfReportLines(t('commands.perfOff'))) {
+        // Süreç RSS'i (Linux): Rust `/proc` taraması; desteklenmeyen platformda
+        // null kalır, JS bellek dökümü yine raporlanır.
+        let processMemory: ProcessMemoryReport | null = null;
+        if (isTauri()) {
+          try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            processMemory = await invoke<ProcessMemoryReport>('memory_report');
+          } catch {
+            processMemory = null;
+          }
+        }
+        for (const line of perfReportLines(t('commands.perfOff'), processMemory)) {
           pushExtra(sessionId, { type: 'sys', content: line });
         }
         return;
@@ -1611,8 +1636,26 @@ export default function App() {
             return;
           }
         }
+        // Faz 10: JSON dışa aktarım/yedek görselleri data URL olarak taşımalı;
+        // komut katmanı saf/senkron kalsın diye oturum burada çözülür.
+        let hydratedForExport: Session | null = null;
+        let useHydratedForExport = false;
+        if (low === '/backup' || /^\/export\s+json$/.test(low)) {
+          const active = useSessionStore.getState().getActiveSession();
+          if (active) {
+            try {
+              hydratedForExport = await hydrateSessionImages(active);
+            } catch {
+              hydratedForExport = active;
+            }
+          }
+          useHydratedForExport = true;
+        }
         const ctx: CommandContext = {
-          getSession: () => useSessionStore.getState().getActiveSession(),
+          getSession: () =>
+            useHydratedForExport
+              ? hydratedForExport
+              : useSessionStore.getState().getActiveSession(),
           provider: () =>
             useSessionStore.getState().getActiveSession()?.provider ??
             useSettingsStore.getState().currentProvider,
@@ -1714,6 +1757,10 @@ export default function App() {
         }
       }
 
+      // Faz 10: görselleri bir kez diske yaz ve referans olarak ilet; retry
+      // kapanışı da referans taşısın (data URL closure'da tutulmasın).
+      const sendImages = images.length > 0 ? await refImagesAsync(images) : images;
+
       // Workspace seçiliyse agent yolu (Faz 1: duraklatılabilir run).
       const wsRoot = useWorkspaceStore.getState().root;
       if (wsRoot) {
@@ -1732,7 +1779,7 @@ export default function App() {
         const err = await sendAgent(
           trimmed,
           (line) => pushExtra(sessionId, line),
-          images,
+          sendImages,
           (pending: ToolCall[], agentId?: string) => mergePending(sessionId, pending, agentId),
           (info) => reportRetry(sessionId, info),
         );
@@ -1740,14 +1787,14 @@ export default function App() {
           pushExtra(sessionId, {
             type: 'err',
             content: err,
-            retry: () => handleSendRef.current?.(trimmed, images),
+            retry: () => handleSendRef.current?.(trimmed, sendImages),
           });
         return;
       }
 
       const err = await send(
         trimmed,
-        images,
+        sendImages,
         (fb) =>
           pushExtra(sessionId, { type: 'sys', content: t('agent.fallbackUsed', { model: fb }) }),
         (line) => pushExtra(sessionId, { type: 'sys', content: line }),
@@ -1757,7 +1804,7 @@ export default function App() {
         pushExtra(sessionId, {
           type: 'err',
           content: err,
-          retry: () => handleSendRef.current?.(trimmed, images),
+          retry: () => handleSendRef.current?.(trimmed, sendImages),
         });
     },
     [
@@ -1888,6 +1935,24 @@ export default function App() {
         }
       } catch {
         // Açılış hatası boot'u durdurmaz; aşağıdaki "oturum yoksa aç" yedeği var.
+      }
+      // Faz 10 (P2-14): eski kayıtlardaki data URL görselleri diske taşıyıp
+      // referansa çevir (bellek + DB). Yalnız o oturumun mesaj dizisi hâlâ
+      // aynıysa değiştir (kullanıcı bu sırada yazmış olabilir). Hata boot'u
+      // durdurmaz; görseller data URL olarak çalışmaya devam eder.
+      try {
+        for (const original of useSessionStore.getState().sessions) {
+          if (!original.messages.some((m) => m.images?.some((v) => !isImageRef(v)))) continue;
+          const migrated = await refSessionImages(original);
+          if (migrated === original) continue;
+          useSessionStore.setState((s) => ({
+            sessions: s.sessions.map((sess) =>
+              sess.id === original.id && sess.messages === original.messages ? migrated : sess,
+            ),
+          }));
+        }
+      } catch {
+        // Migration başarısızsa oturumlar data URL ile çalışmaya devam eder.
       }
       // Faz 9 P9.0: boot sonrası DB senkronizasyonu.
       // Yazma yalnızca *state değişince* tetiklendiği için (debounce persister),
@@ -2081,6 +2146,14 @@ export default function App() {
     perfMark('app:mounted');
   }, []);
 
+  // `/perf` bellek dökümü extras kaynağı (ref üzerinden, render tetiklemez).
+  const extrasForPerfRef = useRef(extrasBySession);
+  extrasForPerfRef.current = extrasBySession;
+  useEffect(() => {
+    perfSetExtrasSource(() => extrasForPerfRef.current);
+    return () => perfSetExtrasSource(null);
+  }, []);
+
   // Dil ayarı -> modül geneli locale + <html lang> (React dışı çağıranlar için).
   useEffect(() => {
     setLocale(resolveLocale(language));
@@ -2143,27 +2216,31 @@ export default function App() {
     };
   }, []);
 
-  // Silinen session'ların extras/cleared/pending kayıtlarını temizle (memory leak önlemi).
+  // Silinen/arşivlenen session'ların extras/cleared/pending kayıtlarını temizle
+  // (memory leak önlemi). Arşivlenen oturumun geçici terminal satırları da
+  // bellekte kalmasın; geri yüklenince yeniden oluşur.
   useEffect(() => {
     const ids = new Set(sessionIds);
-    // Faz 7: silinen oturumların compaction hafızası temizlenir (bellek sızıntısı yok).
+    const archived = new Set(archivedSessionIds);
+    const keep = (id: string) => ids.has(id) && !archived.has(id);
+    // Faz 7: silinen/arşivlenen oturumların compaction hafızası temizlenir.
     for (const id of prevSessionIdsRef.current) {
-      if (!ids.has(id)) clearMemo(id);
+      if (!keep(id)) clearMemo(id);
     }
     prevSessionIdsRef.current = ids;
     // Faz 7: extras cap sayaçları da yalnız yaşayan oturumlar için tutulur.
     for (const id of [...extrasCountRef.current.keys()]) {
-      if (!ids.has(id)) {
+      if (!keep(id)) {
         extrasCountRef.current.delete(id);
         extrasCappedRef.current.delete(id);
       }
     }
-    // P0.2: silinen oturumların tool kartı kimlikleri de bırakılmaz.
+    // P0.2: silinen/arşivlenen oturumların tool kartı kimlikleri de bırakılmaz.
     for (const id of [...toolLineIdsRef.current.keys()]) {
-      if (!ids.has(id)) toolLineIdsRef.current.delete(id);
+      if (!keep(id)) toolLineIdsRef.current.delete(id);
     }
     setExtrasBySession((prev) => {
-      const dead = Object.keys(prev).filter((k) => !ids.has(k));
+      const dead = Object.keys(prev).filter((k) => !keep(k));
       if (dead.length === 0) return prev;
       const next = { ...prev };
       for (const k of dead) delete next[k];
@@ -2177,17 +2254,17 @@ export default function App() {
       return next;
     });
     setPendingBySession((prev) => {
-      const dead = Object.keys(prev).filter((k) => !ids.has(k));
+      const dead = Object.keys(prev).filter((k) => !keep(k));
       if (dead.length === 0) return prev;
       const next = { ...prev };
       for (const k of dead) delete next[k];
       return next;
     });
-  }, [sessionIds]);
+  }, [sessionIds, archivedSessionIds]);
 
   // JSON yedegini ice aktar: dogrula, id cakismasinda yeni id ver, sona al.
   const importBackupText = useCallback(
-    (text: string) => {
+    async (text: string) => {
       let sess = useSessionStore.getState().getActiveSession();
       if (!sess) sess = useSessionStore.getState().createSession();
       const sessionId = sess.id;
@@ -2205,15 +2282,18 @@ export default function App() {
       }
       const store = useSessionStore.getState();
       const existing = new Set(store.sessions.map((s) => s.id));
-      const fresh = imported.map((s) => {
-        if (existing.has(s.id)) {
-          const next = { ...s, id: createId(), updatedAt: Date.now() };
-          existing.add(next.id);
-          return next;
-        }
-        existing.add(s.id);
-        return s;
-      });
+      // Faz 10: yedekteki data URL görseller diske yazılıp referansa çevrilir.
+      const fresh = await Promise.all(
+        imported.map(async (s) => {
+          if (existing.has(s.id)) {
+            const next = { ...s, id: createId(), updatedAt: Date.now() };
+            existing.add(next.id);
+            return refSessionImages(next);
+          }
+          existing.add(s.id);
+          return refSessionImages(s);
+        }),
+      );
       const lastImported = fresh[fresh.length - 1];
       const scope = useWorkspaceStore.getState().root;
       useSessionStore.setState((s) => ({
@@ -2243,15 +2323,22 @@ export default function App() {
     [pushExtra, t],
   );
 
-  const exportActiveJson = useCallback(() => {
+  const exportActiveJson = useCallback(async () => {
     const sess = useSessionStore.getState().getActiveSession();
     if (!sess) return;
     if (sess.messages.length === 0) {
       pushExtra(sess.id, { type: 'warn', content: t('commands.backupEmpty') });
       return;
     }
+    // Faz 10: yedeğe görseller data URL olarak yazılır (referans değil).
+    let source = sess;
+    try {
+      source = await hydrateSessionImages(sess);
+    } catch {
+      source = sess;
+    }
     downloadFile(
-      buildSessionBackup(sess),
+      buildSessionBackup(source),
       stampedFilename('macrocode-session', 'json'),
       'application/json;charset=utf-8',
     );
@@ -2262,7 +2349,7 @@ export default function App() {
     (file: File) => {
       void file
         .text()
-        .then(importBackupText)
+        .then((text) => importBackupText(text))
         .catch(() => {
           const sess =
             useSessionStore.getState().getActiveSession() ??

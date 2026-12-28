@@ -7,6 +7,7 @@ import { getProvider, supportsToolsForModel, getProviderDef } from '../providers
 import type { ProviderConfig } from '../providers/common';
 import type { CustomModel, Provider } from '../../types';
 import type { ToolDefinition } from './types';
+import { hydrateImageItems } from '../imageDepot';
 
 /** Model bazlı tool desteği; modelId yoksa provider default modeline bakılır. */
 export function supportsTools(
@@ -27,8 +28,11 @@ export async function streamWithTools(
   const tools = config.tools && config.tools.length > 0 ? config.tools : undefined;
   // Desteklemeyen modelde tools sessizce düşer (text-only davranış korunur).
   const ok = supportsTools(provider, config.model);
+  // Faz 10: görsel referansları sağlayıcı sınırında data URL'ye çözülür.
+  const messages = await hydrateImageItems(config.messages);
   await getProvider(provider).stream({
     ...config,
+    messages,
     ...(ok ? { tools } : { tools: undefined }),
   });
 }

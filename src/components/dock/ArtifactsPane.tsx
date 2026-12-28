@@ -10,6 +10,7 @@ import {
 } from '../../lib/artifacts';
 import { shortId } from '../../lib/turns';
 import type { ChangedFile } from '../../lib/sessionInsights';
+import { useResolvedImages } from '../../hooks/useResolvedImages';
 import { Icon } from '../icons';
 
 /** Dosya durum harfinin tam açıklaması (hover `title`). */
@@ -47,6 +48,9 @@ export default function ArtifactsPane({ onOpenChanges, onRestoreSnapshot }: Prop
   );
 
   const artifacts = useMemo(() => buildSessionArtifacts(session, insights), [session, insights]);
+  // Faz 10: `artifacts.images[].src` referans olabilir → görüntülemede çözülür.
+  const imageSources = useMemo(() => artifacts.images.map((img) => img.src), [artifacts.images]);
+  const resolvedSources = useResolvedImages(imageSources);
 
   const pct = artifactProgress(artifacts.done, artifacts.total);
   const upcoming = nextTask(artifacts.tasks);
@@ -203,18 +207,22 @@ export default function ArtifactsPane({ onOpenChanges, onRestoreSnapshot }: Prop
             </div>
             {artifacts.images.length > 0 ? (
               <div className="artifact-media">
-                {artifacts.images.map((img, i) => (
-                  <a
-                    key={`${img.ts}-${i}`}
-                    className="artifact-shot"
-                    href={img.src}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={t('artifacts.media')}
-                  >
-                    <img src={img.src} alt={`${t('artifacts.media')} ${i + 1}`} loading="lazy" />
-                  </a>
-                ))}
+                {artifacts.images.map((img, i) => {
+                  const src = resolvedSources[i];
+                  if (!src) return null;
+                  return (
+                    <a
+                      key={`${img.ts}-${i}`}
+                      className="artifact-shot"
+                      href={src}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={t('artifacts.media')}
+                    >
+                      <img src={src} alt={`${t('artifacts.media')} ${i + 1}`} loading="lazy" />
+                    </a>
+                  );
+                })}
               </div>
             ) : (
               <p className="empty-note">{t('artifacts.noMedia')}</p>

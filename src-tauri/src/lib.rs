@@ -1,5 +1,6 @@
 mod commands;
 
+use std::time::Duration;
 use tauri::Manager;
 
 use commands::{
@@ -8,13 +9,13 @@ use commands::{
     git_diff, git_discard, git_fetch, git_init, git_log, git_pull, git_push, git_remotes, git_show,
     git_stage, git_status, git_switch, git_team_commit, git_team_merge, git_team_merge_preview,
     git_team_worktree_add, git_team_worktree_list, git_team_worktree_remove, git_unstage,
-    glob_files, grep_files, has_any_key, key_hint, key_status, list_dir, list_snapshots, list_tree,
-    lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, lsp_status, lsp_stop, mcp_kill,
-    mcp_read, mcp_spawn, mcp_write, memory_append, memory_read, migrate_tool_outputs, proxy_abort,
-    proxy_fetch, read_file, read_file_full, read_files_batch, repo_team_defs, restore_snapshot,
-    set_api_key, skills_list, store_tool_output, stream_anthropic, undo_patch, update_support,
-    window_is_fullscreen, window_set_fullscreen, write_file, ExecState, LspState, McpState,
-    ProxyState,
+    glob_files, grep_files, has_any_key, image_delete, image_get, image_put, key_hint, key_status,
+    list_dir, list_snapshots, list_tree, lsp_definition, lsp_diagnostics, lsp_hover,
+    lsp_references, lsp_status, lsp_stop, mcp_kill, mcp_read, mcp_spawn, mcp_write, memory_append,
+    memory_read, memory_report, migrate_tool_outputs, proxy_abort, proxy_fetch, read_file,
+    read_file_full, read_files_batch, repo_team_defs, restore_snapshot, set_api_key, skills_list,
+    store_tool_output, stream_anthropic, undo_patch, update_support, window_is_fullscreen,
+    window_set_fullscreen, write_file, ExecState, LspState, McpState, ProxyState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -102,6 +103,20 @@ pub fn run() {
             let _migration = tauri::async_runtime::spawn_blocking(move || {
                 commands::keystore::migrate_legacy_keys(&handle);
             });
+            // Faz 10 — LSP boşta süpürmesi periyodik: yeni istek gelmese de
+            // IDLE_TIMEOUT_MS'i geçen dil sunucuları kapatılır (RAM).
+            let lsp_handle = app.handle().clone();
+            let _lsp_sweeper = tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(
+                    commands::lsp::IDLE_SWEEP_INTERVAL_SECS,
+                ));
+                loop {
+                    ticker.tick().await;
+                    if let Some(state) = lsp_handle.try_state::<LspState>() {
+                        state.sweep_idle("").await;
+                    }
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -171,6 +186,10 @@ pub fn run() {
             git_team_merge,
             proxy_fetch,
             proxy_abort,
+            memory_report,
+            image_put,
+            image_get,
+            image_delete,
             update_support,
             window_is_fullscreen,
             window_set_fullscreen

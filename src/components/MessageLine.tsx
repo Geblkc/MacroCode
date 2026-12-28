@@ -3,6 +3,7 @@ import { createMarkdownRenderer, type MarkdownRenderer } from '../lib/markdown';
 import { stripSysMarks } from '../lib/sysMarks';
 import type { LineType } from '../types';
 import { useT } from '../lib/i18n';
+import { useResolvedImages } from '../hooks/useResolvedImages';
 import { Icon } from './icons';
 
 interface Props {
@@ -72,6 +73,9 @@ function MessageLineInner({
   variant = 'row',
 }: Props) {
   const t = useT();
+  // Faz 10: `images` referans (`img:<hash>`) taşıyabilir → görüntülemeden
+  // önce data URL'ye çözülür (bellekte base64 tutulmaz).
+  const resolvedImages = useResolvedImages(images);
   const mdRef = useRef<HTMLDivElement>(null);
   const compact = variant === 'turn';
   // Kök satır sınıfı: satır varyantında `msg msg-<tip>`, turn varyantında sade
@@ -224,11 +228,11 @@ function MessageLineInner({
         <div className="card-user">{content}</div>
       )}
 
-      {images && images.length > 0 && (
+      {resolvedImages.some((src) => src !== '') && (
         <div className="msg-images">
-          {images.map((src, i) => (
-            <img key={i} src={src} alt={t('message.imageAlt', { n: i + 1 })} />
-          ))}
+          {resolvedImages.map((src, i) =>
+            src ? <img key={i} src={src} alt={t('message.imageAlt', { n: i + 1 })} /> : null,
+          )}
         </div>
       )}
     </>

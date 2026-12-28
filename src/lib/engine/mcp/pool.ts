@@ -40,10 +40,41 @@ interface PooledEntry {
   /** Araç şemalarının tahmini token maliyeti (ölçüm; kesme kararı değil). */
   tokens: number;
   listedAt: number;
+  /** Faz 10 — son kullanım (boşta eviction için); araç listeleme/çağrıda tazelenir. */
+  lastUsed: number;
   fingerprint: string;
 }
 
 const LIST_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Faz 10 — MCP havuzu boşta eviction (RAM). Stdio MCP sunucuları alt süreç
+ * tutar; `pruneMcpPool` yalnız ayar değişince çalışıyordu, kullanılmayan
+ * kökün süreçleri uygulama kapanana kadar açık kalabiliyordu.
+ */
+export const MCP_POOL_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const MCP_POOL_SWEEP_INTERVAL_MS = 60 * 1000;
+
+type TimerHandle = ReturnType<typeof setTimeout>;
+let idleTimer: TimerHandle | null = null;
+
+function clearIdleTimer(): void {
+  if (!idleTimer) return;
+  clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function scheduleIdleSweep(): void {
+  if (idleTimer) return;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    void sweepIdleMcpPool().finally(() => {
+      if (pool.size > 0) scheduleIdleSweep();
+    });
+  }, MCP_POOL_SWEEP_INTERVAL_MS);
+  // Node/vitest: zamanlayıcı süreci asılı tutmasın (tarayıcıda no-op).
+  (idleTimer as unknown as { unref?: () => void }).unref?.();
+}
 
 const EMPTY_CONTEXT: McpContext = { servers: [], secrets: {} };
 
@@ -80,8 +111,33 @@ function dropPooled(key: string, serverId: string): PooledEntry | undefined {
   const entry = entries?.get(serverId);
   if (!entries || !entry) return undefined;
   entries.delete(serverId);
-  if (entries.size === 0) pool.delete(key);
+  if (entries.size === 0) {
+    pool.delete(key);
+    if (pool.size === 0) clearIdleTimer();
+  }
   return entry;
+}
+
+/**
+ * Faz 10 — boşta kalmış havuz girdilerini kapatır (son kullanımı
+ * `idleMs`'ten eski). Periyodik zamanlayıcı + testlerden doğrudan çağrılır.
+ */
+export async function sweepIdleMcpPool(
+  now: number = Date.now(),
+  idleMs: number = MCP_POOL_IDLE_TIMEOUT_MS,
+): Promise<number> {
+  const stale: PooledEntry[] = [];
+  for (const { key, serverId, entry } of allPooled()) {
+    if (now - entry.lastUsed > idleMs) {
+      dropPooled(key, serverId);
+      stale.push(entry);
+    }
+  }
+  for (const entry of stale) {
+    await entry.client.close().catch(() => {});
+  }
+  if (pool.size === 0) clearIdleTimer();
+  return stale.length;
 }
 
 function allPooled(): Array<{ key: string; serverId: string; entry: PooledEntry }> {
@@ -170,6 +226,7 @@ async function ensureListed(
   const fp = fingerprint(srv, ctx);
   const cached = pooledEntry(key, srv.id);
   if (cached && cached.fingerprint === fp && Date.now() - cached.listedAt < LIST_TTL_MS) {
+    cached.lastUsed = Date.now();
     return cached;
   }
   if (cached) {
@@ -184,14 +241,17 @@ async function ensureListed(
   try {
     await client.initialize();
     const tools = filterAllowed(srv, toToolDefinitions(srv.id, await client.listTools()));
+    const now = Date.now();
     const entry: PooledEntry = {
       client,
       tools,
       tokens: toolSchemaBudget(tools).total,
-      listedAt: Date.now(),
+      listedAt: now,
+      lastUsed: now,
       fingerprint: fp,
     };
     poolFor(key).set(srv.id, entry);
+    scheduleIdleSweep();
     return entry;
   } catch (e) {
     // O7: bağlantı kurulumu yarım kalanı derhal kapat (stdio child öksüz
@@ -393,6 +453,7 @@ export async function runMcpTool(call: ToolCall, root?: string): Promise<string>
   } catch (e) {
     throw new Error(`mcp bağlanamadı (${srv.name}): ${e instanceof Error ? e.message : String(e)}`);
   }
+  entry.lastUsed = Date.now();
   try {
     const res = await entry.client.callTool(
       parsed.tool,
@@ -410,6 +471,7 @@ export async function runMcpTool(call: ToolCall, root?: string): Promise<string>
 
 /** Tüm köklerin MCP bağlantılarını kapatır ve bağlam kaydını temizler. */
 export async function closeMcpPool(): Promise<void> {
+  clearIdleTimer();
   for (const { entry } of allPooled()) {
     await entry.client.close().catch(() => {});
   }

@@ -70,6 +70,27 @@ interface AcpStore {
 let seq = 0;
 const nextId = (): string => `acp-item-${++seq}`;
 
+/**
+ * Faz 10 — ACP transkripti sınırı (RAM). Transkript kalıcı değildir (uygulama
+ * kapanınca süreç ölür) ama uzun bir ACP oturumunda `items` dizisi sınırsız
+ * büyüyordu: tüm metin, düşünme ve araç özetleri bellekte kalıyordu. En yeni
+ * `MAX_ACP_TRANSCRIPT_ITEMS` öğe tutulur.
+ */
+export const MAX_ACP_TRANSCRIPT_ITEMS = 500;
+
+/** Diziyi son `MAX_ACP_TRANSCRIPT_ITEMS` öğeyle sınırlar (gerekirse kopyalar). */
+export function capAcpItems(items: readonly AcpTranscriptItem[]): AcpTranscriptItem[] {
+  if (items.length <= MAX_ACP_TRANSCRIPT_ITEMS) return items as AcpTranscriptItem[];
+  return items.slice(items.length - MAX_ACP_TRANSCRIPT_ITEMS);
+}
+
+function appendAcpItem(
+  items: readonly AcpTranscriptItem[],
+  item: AcpTranscriptItem,
+): AcpTranscriptItem[] {
+  return capAcpItems([...items, item]);
+}
+
 export const useAcpStore = create<AcpStore>((set, get) => ({
   status: 'idle',
   agentName: '',
@@ -106,7 +127,7 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
     const items = get().items;
     switch (e.k) {
       case 'user_message': {
-        set({ items: [...items, { kind: 'user', id: nextId(), text: e.text }] });
+        set({ items: appendAcpItem(items, { kind: 'user', id: nextId(), text: e.text }) });
         return;
       }
       case 'agent_message': {
@@ -116,7 +137,7 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
           next[next.length - 1] = { ...last, text: last.text + e.delta };
           set({ items: next });
         } else {
-          set({ items: [...items, { kind: 'assistant', id: nextId(), text: e.delta }] });
+          set({ items: appendAcpItem(items, { kind: 'assistant', id: nextId(), text: e.delta }) });
         }
         return;
       }
@@ -127,7 +148,7 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
           next[next.length - 1] = { ...last, text: last.text + e.delta };
           set({ items: next });
         } else {
-          set({ items: [...items, { kind: 'thought', id: nextId(), text: e.delta }] });
+          set({ items: appendAcpItem(items, { kind: 'thought', id: nextId(), text: e.delta }) });
         }
         return;
       }
@@ -150,18 +171,15 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
           return;
         }
         set({
-          items: [
-            ...items,
-            {
-              kind: 'tool',
-              toolCallId: e.toolCallId,
-              title: e.title ?? e.toolCallId,
-              toolKind: e.kind,
-              status: e.status ?? 'pending',
-              summary: e.summary,
-              locations: e.locations,
-            },
-          ],
+          items: appendAcpItem(items, {
+            kind: 'tool',
+            toolCallId: e.toolCallId,
+            title: e.title ?? e.toolCallId,
+            toolKind: e.kind,
+            status: e.status ?? 'pending',
+            summary: e.summary,
+            locations: e.locations,
+          }),
         });
         return;
       }
@@ -169,18 +187,15 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
         const idx = items.findIndex((i) => i.kind === 'tool' && i.toolCallId === e.toolCallId);
         if (idx < 0) {
           set({
-            items: [
-              ...items,
-              {
-                kind: 'tool',
-                toolCallId: e.toolCallId,
-                title: e.title ?? e.toolCallId,
-                toolKind: e.kind,
-                status: e.status ?? 'in_progress',
-                summary: e.summary,
-                locations: e.locations,
-              },
-            ],
+            items: appendAcpItem(items, {
+              kind: 'tool',
+              toolCallId: e.toolCallId,
+              title: e.title ?? e.toolCallId,
+              toolKind: e.kind,
+              status: e.status ?? 'in_progress',
+              summary: e.summary,
+              locations: e.locations,
+            }),
           });
           return;
         }
@@ -199,14 +214,14 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
       }
       case 'plan':
         set({
-          items: [...items, { kind: 'plan', id: nextId(), entries: e.entries }],
+          items: appendAcpItem(items, { kind: 'plan', id: nextId(), entries: e.entries }),
         });
         return;
       case 'notice':
-        set({ items: [...items, { kind: 'notice', id: nextId(), text: e.text }] });
+        set({ items: appendAcpItem(items, { kind: 'notice', id: nextId(), text: e.text }) });
         return;
       case 'error':
-        set({ items: [...items, { kind: 'error', id: nextId(), text: e.message }] });
+        set({ items: appendAcpItem(items, { kind: 'error', id: nextId(), text: e.message }) });
         return;
       case 'permission': {
         // İzin isteği applyEvent'ten değil `requestPermission` üzerinden gelir;
@@ -229,7 +244,7 @@ export const useAcpStore = create<AcpStore>((set, get) => ({
           busy: false,
           handle: null,
           pending: null,
-          items: [...get().items, { kind: 'notice', id: nextId(), text: e.reason }],
+          items: appendAcpItem(get().items, { kind: 'notice', id: nextId(), text: e.reason }),
         });
         return;
       }

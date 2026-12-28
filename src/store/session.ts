@@ -18,7 +18,7 @@ import {
 } from '../lib/workspaceScope';
 import { useWorkspaceStore } from './workspace';
 import { clearComposerDraft } from '../lib/composerDrafts';
-import { isImageRef, refImages, resolveImages } from '../lib/imageDepot';
+import { isImageRef, refImages } from '../lib/imageDepot';
 import { dropSessionInsights } from '../lib/sessionInsightsCache';
 
 export function createId(): string {
@@ -61,19 +61,10 @@ export function normalizePersistedSessions(sessions: readonly Session[]): Sessio
   return sessions.map((sess) => {
     if (!sess || typeof sess !== 'object') return sess;
     let next = sess;
-    // Faz 8 (P2-14): localStorage'dan gelen görsel referansları data URL'ye
-    // çözülür. Bellek sözleşmesi `Message.images` = data URL'dir (sağlayıcılar
-    // ve görünüm bunu bekler); depodan düşmüş (LRU) referanslar atlanır.
-    if (Array.isArray(next.messages) && next.messages.length > 0) {
-      let imagesChanged = false;
-      const messages = next.messages.map((m) => {
-        if (!m || !Array.isArray(m.images) || m.images.length === 0) return m;
-        if (!m.images.some((v) => isImageRef(v))) return m;
-        imagesChanged = true;
-        return { ...m, images: resolveImages(m.images) };
-      });
-      if (imagesChanged) next = { ...next, messages };
-    }
+    // Faz 10 (P2-14): görsel referansları **referans olarak** kalır. Bellek
+    // sözleşmesi artık `Message.images` = `img:<hash>` referansı; data URL
+    // yalnız görüntülenirken/sağlayıcıya gönderilirken çözülür (eski Faz 8'de
+    // burada data URL'ye çevriliyordu → tüm görseller heap'e dönüyordu).
     if ('agentMode' in next) {
       next = { ...next, agentMode: normalizeAgentMode(next.agentMode, 'plan') };
     }
@@ -271,16 +262,20 @@ type PersistedSessionState = Pick<SessionStore, 'sessions' | 'activeSessionId'>;
 const refMessageCache = new WeakMap<Message, Message>();
 
 function imageRefMessage(m: Message): Message {
-  if ((m.images?.length ?? 0) === 0) return m;
+  const images = m.images;
+  if (!images || images.length === 0) return m;
+  // Faz 10: mesaj zaten referans taşıyorsa dokunma (bellekteki sözleşme).
+  if (images.every(isImageRef)) return m;
   const cached = refMessageCache.get(m);
   if (cached) return cached;
-  const out = { ...m, images: refImages(m.images!) };
+  const out = { ...m, images: refImages(images) };
   refMessageCache.set(m, out);
   return out;
 }
 
 function imageRefSession(sess: Session): Session {
-  if (!sess.messages.some((m) => (m.images?.length ?? 0) > 0)) return sess;
+  // Faz 10: mesajlar zaten referans taşıyorsa oturum aynen döner (kopya yok).
+  if (!sess.messages.some((m) => m.images?.some((v) => !isImageRef(v)))) return sess;
   return { ...sess, messages: sess.messages.map(imageRefMessage) };
 }
 

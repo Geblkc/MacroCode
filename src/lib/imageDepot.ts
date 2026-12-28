@@ -1,24 +1,28 @@
 /**
- * Faz 8 (P2-14) — görsel deposu: data URL'ler oturum kaydından **ayrılır**.
+ * Görsel deposu — ekli görseller data URL yerine **içerik-adresli referansla**
+ * (`img:<hash>`) tutulur.
  *
- * Sorun: ekli görseller mesajın `images` alanında tam data URL olarak
- * duruyordu (JPEG başına ~200–400 KB). Zustand `persist` her oturum
- * yazımında (debounce'lı da olsa) tüm transkripti serialize ederken bu
- * base64 yükü de kopyalıyordu; birkaç ekli sohbet localStorage'ın ~5 MB
- * kotasını doldurup **tüm** oturum kaydını düşürüyordu.
+ * Faz 8 (P2-14) yalnız localStorage kaydından görselleri çıkarmıştı; bellekteki
+ * `Message.images` ve SQLite satırı hâlâ tam base64 data URL taşıyordu (JPEG
+ * başına ~200–400 KB) → boot'ta tüm arşivin görselleri heap'e giriyordu.
  *
- * Çözüm: içerik-adresli (content-addressed) ayrı bir depo.
- *  - `put(dataUrl)` → `img:<hash>` referansı; data URL depoda kendi
- *    anahtarında (`macrocode-image:<hash>`) tutulur.
- *  - Oturum kaydı yalnız kısa referansı taşır (`images: ['img:abc123']`).
- *  - Hidrasyonda (`resolve`) referans data URL'ye geri çözülür; bellek içi
- *    `Message.images` sözleşmesi (data URL) **değişmez** → sağlayıcı/mesaj
- *    kodunda hiçbir değişiklik gerekmez.
- *  - Depo kendi bütçesiyle (LRU) sınırlıdır: kota dolunca en eski görsel
- *    düşer; oturum metni asla görsel yüzünden kaybolmaz. Düşen görsel
- *    hidrasyonda sessizce atlanır (mesaj metni kalır).
+ * Faz 10 (P2-14) — bellek sözleşmesi de referansa geçti:
+ *  - Tauri'de asıl baytlar `app_data_dir/images/<hash>.dat` altında tutulur
+ *    (`src-tauri/src/commands/image.rs`, `image_put/image_get/image_delete`).
+ *    Yazma içerik-adresli ve idempotenttir.
+ *  - Tarayıcı/dev (Tauri yok) ve disk hatasında localStorage deposu devrede
+ *    kalır (`macrocode-image:<hash>`, LRU bütçesi `IMAGE_DEPOT_BUDGET`).
+ *  - Bellekteki/kalıcı `Message.images` = referans listesi. Data URL yalnız
+ *    görüntülenirken (`useResolvedImages`), sağlayıcıya istek kurulurken
+ *    (`hydrateImageItems` — `streamOneTurn`, `useStream`, `streamWithTools`)
+ *    ve JSON dışa aktarımında (`hydrateSessionImages`) geçici çözülür.
+ *  - Eski kayıtlardaki data URL'ler boot'ta bir kez referansa çevrilir
+ *    (`refSessionImages`); kalıcı önbellek yoktur → heap görsellerle büyümez.
  */
+import { invoke } from '@tauri-apps/api/core';
 import { logInfo } from './logger';
+import { isTauri } from './tauri';
+import type { Session } from '../types';
 
 /** Referans öneki — data URL ile karışmaması için (`data:` değil). */
 export const IMAGE_REF_PREFIX = 'img:';
@@ -71,17 +75,31 @@ export function imageId(dataUrl: string): string {
  * data URL'in kendisidir — mesaj zaten onu bellekte tuttuğu için ek sızıntı yok.
  */
 const idCache = new Map<string, string>();
-const ID_CACHE_MAX = 256;
+const ID_CACHE_MAX = 64;
+/**
+ * Faz 10 — önbellek anahtarları tam data URL'lerdir; yalnız adet sınırı
+ * (256 × ~300 KB) on MB'larca görseli GC'den alıkoyabiliyordu. Toplam
+ * karakter bütçesi ~1–2 görsel tutar (tekrarlanan `partialize` çağrıları
+ * için yeterli), eski kayıtlar düşer.
+ */
+export const IMAGE_ID_CACHE_MAX_CHARS = 600_000;
+let idCacheChars = 0;
 
 function cachedImageId(dataUrl: string): string {
   const hit = idCache.get(dataUrl);
   if (hit) return hit;
   const id = imageId(dataUrl);
-  if (idCache.size >= ID_CACHE_MAX) {
-    const oldest = idCache.keys().next().value;
-    if (oldest !== undefined) idCache.delete(oldest);
+  while (
+    idCache.size > 0 &&
+    (idCache.size >= ID_CACHE_MAX || idCacheChars + dataUrl.length > IMAGE_ID_CACHE_MAX_CHARS)
+  ) {
+    const oldest = idCache.keys().next();
+    if (oldest.done) break;
+    idCache.delete(oldest.value);
+    idCacheChars -= oldest.value.length;
   }
   idCache.set(dataUrl, id);
+  idCacheChars += dataUrl.length;
   return id;
 }
 
@@ -201,10 +219,139 @@ export function clearImageDepot(): void {
     }
   }
   known.clear();
+  idCache.clear();
+  idCacheChars = 0;
 }
 
 /** Test: bu süreçte bilinen kimlikleri sıfırla (depoyu silmeden). */
 export function __resetImageRefCache(): void {
   known.clear();
   idCache.clear();
+  idCacheChars = 0;
+}
+
+/** Test/teşhis: `idCache` durumu (adet + toplam karakter). */
+export function __imageIdCacheStats(): { size: number; chars: number } {
+  return { size: idCache.size, chars: idCacheChars };
+}
+
+/* ───────────── Faz 10 (P2-14) — disk deposu + async çözme ─────────────
+ *
+ * Faz 8'de görseller yalnız localStorage kaydından çıkarılmıştı; bellekteki
+ * `Message.images` hâlâ tam data URL (base64) tutuyordu ve DB satırına da
+ * öyle yazılıyordu → boot'ta tüm arşivin görselleri heap'e giriyordu.
+ *
+ * Yeni sözleşme (Faz 10):
+ *  - Bellekteki `Message.images` **referanstır** (`img:<hash>`). Data URL
+ *    yalnız görüntülenirken / sağlayıcıya istek kurulurken / dışa aktarımda
+ *    geçici çözülür, iş bitince bırakılır.
+ *  - Tauri'de asıl baytlar `app_data_dir/images/<hash>.dat` altında tutulur
+ *    (`commands/image.rs`). Tarayıcı/dev'de localStorage deposuna düşer.
+ *  - Eski kayıtlar (data URL'li DB/localStorage) boot'ta bir kez referansa
+ *    çevrilir (`refSessionImages`), böylece heap'teki base64 serbest kalır.
+ */
+
+/** Tauri disk komutunu çağırır (tarayıcı ortamında çağrılmaz). */
+async function invokeImage<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  return invoke<T>(cmd, args);
+}
+
+/**
+ * Görseli kalıcı depoya yazar ve referansını döner (Faz 10 async).
+ * Tauri'de diske, değilse localStorage'a yazar; ikisi de başarısızsa data
+ * URL'yi olduğu gibi döner (veri kaybı yok).
+ */
+export async function putImageAsync(dataUrl: string): Promise<string> {
+  if (isImageRef(dataUrl)) return dataUrl;
+  const id = cachedImageId(dataUrl);
+  if (isTauri()) {
+    try {
+      await invokeImage('image_put', { id, data: dataUrl });
+      known.add(id);
+      return id;
+    } catch (e) {
+      // Disk yazılamadı (izin/disk dolu): localStorage yedeğine düş.
+      logInfo('imageDepot.disk.put.failed', {
+        id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  return putImage(dataUrl);
+}
+
+/**
+ * Referansı data URL'ye çözer (Faz 10 async). Tauri'de diskten okur; diskte
+ * yoksa (eski Faz 8 localStorage kaydı) oraya düşer.
+ */
+export async function resolveImageAsync(refOrUrl: string): Promise<string | null> {
+  if (!isImageRef(refOrUrl)) return refOrUrl;
+  if (isTauri()) {
+    try {
+      const value = await invokeImage<string | null>('image_get', { id: refOrUrl });
+      if (value) {
+        known.add(refOrUrl);
+        return value;
+      }
+    } catch {
+      // Disk okunamadı → localStorage yedeğine düş.
+    }
+  }
+  return resolveImage(refOrUrl);
+}
+
+/** Referans listesini data URL'ye çözer; çözülemeyenler atlanır. */
+export async function resolveImagesAsync(images: readonly string[]): Promise<string[]> {
+  const resolved = await Promise.all(images.map((value) => resolveImageAsync(value)));
+  return resolved.filter((value): value is string => value !== null && value !== '');
+}
+
+/** Görsel listesini referanslara çevirir (async; disk deposu). */
+export async function refImagesAsync(images: readonly string[]): Promise<string[]> {
+  if (images.every(isImageRef)) return [...images];
+  return Promise.all(images.map((value) => (isImageRef(value) ? value : putImageAsync(value))));
+}
+
+/** `images` alanı taşıyan öğelerin referanslarını data URL'ye çözer (kopya). */
+export async function hydrateImageItems<T extends { images?: string[] }>(
+  items: readonly T[],
+): Promise<T[]> {
+  if (!items.some((item) => item.images?.some(isImageRef))) return items as T[];
+  return Promise.all(
+    items.map(async (item) => {
+      if (!item.images || !item.images.some(isImageRef)) return item;
+      const images = await resolveImagesAsync(item.images);
+      return { ...item, images };
+    }),
+  );
+}
+
+/** Bir mesaj listesinde çözülmemiş data URL görsel var mı? (migration kapısı) */
+export function hasInlineImages<T extends { images?: string[] }>(items: readonly T[]): boolean {
+  return items.some((item) => item.images?.some((v) => !isImageRef(v)));
+}
+
+/** Oturumu sağlayıcı/dışa aktarım için data URL'li kopyasına çevirir. */
+export async function hydrateSessionImages(session: Session): Promise<Session> {
+  if (!session.messages.some((m) => m.images?.some(isImageRef))) return session;
+  const messages = await hydrateImageItems(session.messages);
+  return { ...session, messages };
+}
+
+/**
+ * Oturumdaki data URL görselleri depoya yazıp referansa çevirir (migration).
+ * Değişiklik yoksa **aynı** oturum referansını döner (gereksiz kopya yok).
+ */
+export async function refSessionImages(session: Session): Promise<Session> {
+  if (!session.messages.some((m) => m.images?.some((v) => !isImageRef(v)))) return session;
+  let changed = false;
+  const messages = await Promise.all(
+    session.messages.map(async (m) => {
+      if (!m.images?.length || m.images.every(isImageRef)) return m;
+      const images = await refImagesAsync(m.images);
+      changed = true;
+      return { ...m, images };
+    }),
+  );
+  return changed ? { ...session, messages } : session;
 }

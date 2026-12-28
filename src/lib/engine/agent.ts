@@ -29,6 +29,7 @@ import { decideTool } from './policy';
 import { DEFAULT_COMMAND_POLICY, isCommandTool } from './commandPolicy';
 import { t } from '../i18n/core';
 import { logWarn, redact } from '../logger';
+import { hydrateImageItems } from '../imageDepot';
 import { runFsTool } from './tools/fs';
 import { runLspTool } from './tools/lsp';
 import {
@@ -692,10 +693,18 @@ async function streamOneTurn(
     ];
     tools = filterToolsForMode(rawTools, deps.toolsMode ?? deps.agentMode ?? 'build');
   }
-  const runStream = () => {
+  const runStream = async () => {
+    // Faz 10: geçmişteki görsel referansları sağlayıcıya gönderirken data
+    // URL'ye çözülür; run durumu (journal/serialize) referansları korur.
+    let providerMessages: ChatItem[];
+    try {
+      providerMessages = await hydrateImageItems(toProviderMessages(msgs));
+    } catch {
+      providerMessages = toProviderMessages(msgs);
+    }
     if (deps.streamImpl) {
       return deps.streamImpl({
-        messages: toProviderMessages(msgs),
+        messages: providerMessages,
         tools: tools ?? [],
         onChunk,
         signal: deps.signal,
@@ -705,7 +714,7 @@ async function streamOneTurn(
       apiKey: deps.apiKey,
       model: deps.model,
       systemPrompt: deps.systemPrompt,
-      messages: toProviderMessages(msgs),
+      messages: providerMessages,
       ...(tools ? { tools } : {}),
       onChunk,
       signal: deps.signal,
