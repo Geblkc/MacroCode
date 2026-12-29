@@ -233,7 +233,11 @@ export function listCrashReports(): CrashReport[] {
   const merged = new Map<string, CrashReport>();
   for (const item of readStored()) merged.set(item.id, item);
   for (const item of memory) merged.set(item.id, item);
-  return [...merged.values()].sort((a, b) => b.ts - a.ts);
+  // Aynı milisaniyede üretilen raporlarda `ts` eşittir; Map sırası eskiden
+  // yeniye olduğu için eşitlikte sonraki (daha yeni) önce gelmelidir.
+  const ordered = [...merged.values()];
+  const order = new Map(ordered.map((item, index) => [item.id, index]));
+  return ordered.sort((a, b) => b.ts - a.ts || (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0));
 }
 
 /** Son kayıtlı rapor (yoksa `null`). */

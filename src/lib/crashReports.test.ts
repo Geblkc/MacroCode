@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CRASH_REPORT_STORAGE_KEY,
   MAX_CRASH_REPORTS,
@@ -93,6 +93,26 @@ describe('çökme/hata raporları (gizlilik dostu, yerel)', () => {
     clearCrashReports();
     expect(listCrashReports()).toHaveLength(0);
     expect(globalThis.localStorage.getItem(CRASH_REPORT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('aynı milisaniyedeki raporlarda da en yeni ilk sırada döner', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_750_000_000_000);
+    try {
+      for (let i = 0; i < 5; i++) {
+        captureCrashReport(new Error(`aynı-ms-${i}`), { source: 'unhandled' });
+      }
+      const reports = listCrashReports();
+      expect(reports.map((r) => r.message)).toEqual([
+        'aynı-ms-4',
+        'aynı-ms-3',
+        'aynı-ms-2',
+        'aynı-ms-1',
+        'aynı-ms-0',
+      ]);
+      expect(getLastCrashReport()?.message).toBe('aynı-ms-4');
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('Error olmayan değerleri de güvenle raporlar', () => {
