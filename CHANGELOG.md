@@ -2,6 +2,47 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.6] — 2026-12-29
+
+Full notes: [`docs/releases/v1.4.6.md`](docs/releases/v1.4.6.md).
+
+### Added
+- `/perf` application memory breakdown (sessions, text, tool output, reasoning,
+  images, extras, localStorage) and Linux process RSS via `memory_report`.
+- Redacted local crash reports and `/report` diagnostics.
+- Line-level diff previews for `write_file`, `edit_file` and `propose_patch`
+  approval cards, with real base content captured for `propose_patch`.
+- Multi-root workspace groups in the sidebar and per-root MCP connection pools.
+- Team shared task board, run budget limits (tokens and USD), run-scoped worker
+  approvals with a delegation journal, ACP agents as team workers and repo team
+  definitions from `.macrocode`.
+- Brand logos for additional providers and an app-logo fallback for providers
+  without a real brand mark.
+- Running and pending-approval state indicators on sidebar session rows.
+
+### Changed
+- Attached images use content-addressed disk storage and `img:<hash>`
+  references; data URLs are resolved only for display, provider requests and
+  exports.
+- Archived session bodies are lazy-loaded from SQLite summaries and dropped
+  from memory after a successful save.
+- Bounded memory use: extras, ACP transcripts, image-id cache, MCP pool entries,
+  LSP servers, blocking file tasks and stream accumulators have limits or idle
+  sweeps.
+- `full-access` command policy now auto-approves file writes and delegation
+  (except explicit `auto-read`); loosening the policy requires confirmation and
+  applies immediately.
+- Agent activity moved to the composer prefix ring with a screen-reader live
+  region; tool rows are compact status rows.
+- Team workers use the global agent max-steps setting.
+
+### Fixed
+- Restoring or purging archived sessions handles lazy-loaded bodies safely.
+- Approval, ACP and agent policy checks agree on `full-access` write behavior.
+
+### Removed
+- MacroCode Review GitHub Actions section from the README.
+
 ## [1.4.5] — 2026-12-25
 
 Full notes: [`docs/releases/v1.4.5.md`](docs/releases/v1.4.5.md).
