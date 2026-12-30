@@ -1,40 +1,45 @@
 <div align="center">
   <img src="public/macrocode-logo.svg" width="110" alt="MacroCode logo" />
   <h1>MacroCode</h1>
-  <p><strong>Kontrol sende olan bir AI terminali — kendi anahtarını getir, verilerin sende kalsın.</strong></p>
+  <p><strong>Açık kaynaklı kodlama ajanı — kendi anahtarını getir, verilerin sende kalsın.</strong></p>
   <p>
     <a href="https://github.com/Geblkc/MacroCode/releases"><img src="https://img.shields.io/github/v/release/Geblkc/MacroCode?label=release&color=0a7ea4" alt="Sürüm" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-0a7ea4" alt="Platform" />
     <img src="https://img.shields.io/badge/Tauri-v2-24c8db" alt="Tauri v2" />
-    <a href="https://github.com/Geblkc/macrocode-action"><img src="https://img.shields.io/badge/GitHub%20Action-MacroCode%20Review-0a7ea4?logo=githubactions&logoColor=white" alt="GitHub Action: MacroCode Review" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-blue.svg" alt="Lisans: GPL-2.0-only" /></a>
   </p>
   <p><a href="README.md">English</a> · <strong>Türkçe</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a></p>
 </div>
 
-<img width="960" height="540" alt="MacroCode demosu — ajan testleri çalıştırıp dosya okuyor" src="design/macrocode-en.gif" />
+<img width="800" alt="MacroCode demosu — ajan bir projeyi okuyor, dosyaları düzenliyor ve komutlar çalıştırıyor" src="design/macrocode-demo.gif" />
 
-<p align="center">
-  <strong>Demo</strong> (21 saniye) ·
-  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-en.gif">İngilizce</a> ·
-  <a href="https://github.com/Geblkc/MacroCode/releases/download/v1.3.5/macrocode-tr.gif">Türkçe</a> ·
-  <a href="https://github.com/Geblkc/MacroCode/releases">tüm sürümler</a>
-</p>
+<p align="center"><em>Demo (32 saniye) · <a href="design/MacroCode.mp4">MP4 olarak izle</a></em></p>
+
+<img width="960" alt="MacroCode masaüstü uygulaması — v1.4.6 yeni oturum ekranı" src="design/MacroCode.png" />
 
 ## MacroCode nedir?
 
-MacroCode, açık kaynaklı bir kodlama ajanı uygulamasıdır. Bir proje klasörünü
-gösterir, görevi düz metin olarak yazarsın; ajan kodunu okur, değişiklikler yapar
-ve komutlar çalıştırır — hiçbir şey yazılmadan veya çalıştırılmadan önce onayını alır.
+MacroCode, açık kaynaklı bir masaüstü kodlama ajanıdır. Bir proje klasörünü gösterir,
+görevi düz metin olarak yazarsın; ajan kodunu okur, değişiklikler yapar ve komutlar
+çalıştırır — hiçbir şey yazılmadan veya çalıştırılmadan önce onayını alır. Yerel bir
+Tauri uygulaması olarak çalışır, API anahtarlarını işletim sistemi anahtar zincirinde
+tutar ve doğrudan seçtiğin AI sağlayıcısıyla konuşur.
 
 ## Neler yapabilir?
 
-- **Projen üzerinde çalışır:** dosyaları okur, kodda arama yapar, dosyaları düzenler ve shell komutları çalıştırır.
-- **Salt okunur başlar:** `ask` yalnızca soruları yanıtlar; `plan` hiçbir şey değiştirmeden analiz eder.
-- **Kendi AI sağlayıcını ve modelini kullanırsın:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA ve EVREN LLM.
-- **Hataları geri alır:** riskli işlerden önce proje anlık görüntüsü alır, sonra geri yüklersin.
-- **Yerleşik Git:** durum ve diff'leri görür, dosya stage eder, commit atar ve uygulama içinden senkronize edersin.
-- **Oturumlarını saklar:** konuşmayı istediğin zaman dışa aktarır, yedeklersin veya kopyalarsın.
+- **Projen üzerinde çalışır:** dosyaları okur ve arar, kodu düzenler, shell komutları çalıştırır ve `exec_readonly` ile güvenli salt-okunur kabuk incelemesi yapar.
+- **Salt okunur başlar:** `ask` yalnızca soruları yanıtlar; `plan` hiçbir şey değiştirmeden analiz eder; `build` dosya düzenleyebilir ve komut çalıştırabilir. `Shift+Tab` ile dönersin.
+- **Kendi sağlayıcını ve modelini kullanırsın:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA ve EVREN LLM — ayrıca OpenAI uyumlu her uç nokta.
+- **Çoklu çalışma alanı:** kenar çubuğu oturumları proje klasörüne göre gruplar; bir oturumu açmak kendi çalışma alanına geçer.
+- **Ajan takımları:** `/team` ile takım arkadaşları ekle, isteğe bağlı yazma yetkisi ve koşu başına token/maliyet bütçesiyle paralel görev devret.
+- **MCP sunucuları:** HTTP/SSE veya stdio üzerinden dış araçlar bağla; her MCP araç çağrısı onay ister.
+- **Skills ve notlar:** `~/.macrocode/skills/<isim>/SKILL.md` dosyalarından yeniden kullanılabilir beceriler yükle, `/note` ile kalıcı proje notları tut.
+- **Sohbete görsel ekle:** `Ctrl+V` ile yapıştır veya sürükle-bırak; isteme en fazla 4 görsel eklenir.
+- **Hataları geri alır:** `/snapshot` ile proje anlık görüntüsü al, `/restore <id>` ile sonra geri yükle.
+- **Yerleşik Git:** `/git` ile durum ve diff'leri gör, dosya stage et, commit at, pull ve push yap.
+- **Kişiselleştir:** 5 arayüz dili (TR/EN/DE/FR/ES), yüksek kontrast modu, özel fontlar, arka planlar ve temalar.
+- **Oturumlarını saklar:** konuşmayı yeniden adlandır, ara, dışa aktar, yedekle veya kopyala.
+- **Tasarımı gereği gizli:** API anahtarları işletim sistemi anahtar zincirindedir; MacroCode sunucusu ya da telemetri yoktur.
 
 ## Kurulum
 
@@ -47,7 +52,39 @@ Ya da kaynaktan derle:
 npm install
 npm run tauri dev    # tam masaüstü uygulaması (Rust + Tauri araç zinciri gerekir)
 npm run build        # tip kontrolü + web derlemesi
+npm test             # birim testleri
 ```
+
+## Headless CLI (container)
+
+Aynı agent motoru GUI, Tauri veya Xvfb olmadan Node tabanlı bir CLI olarak da
+çalışır (benchmark ve container otomasyonu için). API anahtarını ortam
+değişkeninden okur, yalnızca verdiğiniz model endpoint'ine istek atar; models.dev,
+updater veya başka bir servise çağrı yapmaz.
+
+```bash
+npm ci
+npm run build:cli                     # → dist-cli/macrocode.js
+docker build -f Dockerfile.headless -t macrocode-headless:1.4.6 .
+docker run --rm \
+  -v "$PWD:/workspace" -w /workspace \
+  -e MACROCODE_API_KEY="$MACROCODE_API_KEY" \
+  macrocode-headless:1.4.6 \
+  --prompt "Görevi tamamla" \
+  --provider openai --api-format openai-chat \
+  --base-url "$PROXY_URL/v1" --model "$MODEL" \
+  --context-window 128000 --max-output-tokens 32768 \
+  --auto-approve
+```
+
+- **Biçimler:** `openai-chat`, `anthropic-messages`, `gemini` — her biri kendi
+  `--base-url` proxy'nizle.
+- **Çıkış kodları:** `0` başarılı, `1` hata, `2` geçersiz argüman/config,
+  `3` max adım, `4` onay gerekli (`--auto-approve` yok), `130` interrupt.
+- **Çıktı:** final yanıt stdout'a, araç günlükleri stderr'e; `--json` JSONL akar.
+
+Ayrıntılı başvuru: [`docs/HEADLESS.md`](docs/HEADLESS.md) · kurulum ve sürüm
+sabitleme: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 ## Nasıl kullanılır?
 
@@ -72,16 +109,20 @@ Komut önerilerini görmek için `/` yaz, tüm listeyi görmek için `/help` yaz
 | Ne yapacaksın | Komut |
 |---|---|
 | API anahtarı ekle veya değiştir | `/key` |
-| Sağlayıcı / model değiştir | `/provider <ad>`, `/model` |
-| Proje klasörü aç / dosyaları listele | `/root`, `/files` |
+| Sağlayıcı / model / çaba değiştir | `/provider <ad>`, `/model`, `/effort` |
+| Proje klasörü aç / dosyaları ve bağlamı gör | `/root`, `/files`, `/context` |
 | Kodlama modunu değiştir | `/mode`, `/build`, `/plan`, `/ask` |
-| Kabuk komutlarını sınırla | `/permissions [off\|readonly\|ask\|auto]` |
+| Kabuk komutlarını sınırla | `/permissions [off\|readonly\|ask\|auto]`, `/approval [mod]` |
+| Takım arkadaşlarını yönet | `/team [add\|remove\|clear\|delegate]` |
+| Skill yükle / proje notu düş | `/skill`, `/skill refresh`, `/note <metin>` |
 | Geri yükleme noktası kaydet / geri dön | `/snapshot`, `/snapshots`, `/restore <id>` |
 | Bekleyen değişikliği geri al / uygula | `/undo`, `/apply` |
 | Git durumu, diff, commit… | `/git` |
+| Bağlamı sıkıştır | `/compact [force]` |
 | Token kullanımını ve maliyeti gör | `/tokens` |
 | Konuşmayı kaydet veya kopyala | `/export`, `/backup`, `/copy` |
-| Ekranı temizle / sıfırdan başla | `/clear`, `/reset` |
+| Tanılama | `/log`, `/audit`, `/report`, `/perf` |
+| Ekranı temizle / sıfırdan başla | `/clear`, `/reset`, `/session` |
 | Tüm komutları gör | `/help` |
 
 ### Klavye kısayolları
@@ -89,54 +130,27 @@ Komut önerilerini görmek için `/` yaz, tüm listeyi görmek için `/help` yaz
 | Tuşlar | İşlem |
 |---|---|
 | `Enter` | Mesajı gönder |
+| `Shift+Enter` | Alt satıra geç |
 | Giriş kutusunda `↑` `↓` | Komut geçmişi |
-| `Shift+Tab` (giriş kutusunda) | `ask → plan → build` döngüsü |
+| `Shift+Tab` (giriş kutusunda) | `ask → plan → build` döngüsü (geriye: `Alt+Shift+Tab`) |
+| `Ctrl+V` / sürükle-bırak | Görsel ekle |
+| `Ctrl+C` (akış sırasında) | Koşuyu iptal et |
 | `Ctrl+N` | Yeni oturum |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Oturumlar arası geçiş |
 | `Ctrl+F` | Konuşmada ara |
 
-## GitHub Actions — MacroCode Review
+## Yapılandırma ve gizlilik
 
-MacroCode ayrıca yapay zekâ destekli pull request incelemeleri için bir GitHub
-Action olarak da yayınlanır. Kendi sağlayıcı anahtarını depo gizli anahtarı
-(secret) olarak verirsin; Action PR diff'ini GitHub API üzerinden okur, modelinden
-somut bulgular ister ve bunları satır içi inceleme yorumu olarak yayınlar. PR
-kodunu hiçbir zaman checkout etmez veya çalıştırmaz; arada MacroCode sunucusu ya
-da telemetri yoktur.
+- **Ayarlar:** sağlayıcılar, modeller, MCP sunucuları, sohbet davranışı, takım bütçeleri, görünüm ve dil sekmeli **Ayarlar** penceresinde.
+- **Anahtar deposu:** API anahtarları işletim sistemi anahtar zincirinde tutulur (anahtar zinciri yoksa yalnızca yerel yedek) ve yapılandırdığın sağlayıcı dışında makinenden çıkmaz.
+- **Onaylar:** dosya yazma ve kabuk komutları onaya tabidir; `/approval` ve `/permissions` ile politikayı sıkılaştırıp gevşetebilirsin.
+- **Mobil:** ayrı ve bağımsız bir mobil yoldaş uygulama [`mobile/`](mobile/README.md) klasöründe yaşar.
 
-Action ayrı bir depoda yaşar:
-**[Geblkc/macrocode-action](https://github.com/Geblkc/macrocode-action)** (GPL-2.0-only).
+## Katkı
 
-1. Sağlayıcı anahtarını depo gizli anahtarı olarak ekle, örneğin `ANTHROPIC_API_KEY`.
-2. `.github/workflows/review.yml` dosyasını oluştur — bkz.
-   [`examples/macrocode-review.yml`](examples/macrocode-review.yml):
-
-```yaml
-name: review
-
-on:
-  pull_request:
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  macrocode:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: Geblkc/macrocode-action@v1
-        with:
-          api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-          provider: anthropic
-          model: claude-sonnet-4-5
-```
-
-Desteklenen sağlayıcılar: Anthropic, OpenAI, OpenRouter, DeepSeek, xAI, Gemini ve
-OpenAI uyumlu her uç nokta (`custom` + `base-url`). Fork PR'ları salt okunur token
-alır; action README'sinde anlatıldığı gibi `comment-mode: annotations` kullan veya
-`pull_request_target` ile tetikle. Tüm girdiler, çıktılar ve maliyet kontrolleri
-o depoda belgelenmiştir.
+Geliştirme kurulumu, kod kuralları ve pull request kontrol listesi için
+[`CONTRIBUTING.md`](CONTRIBUTING.md) dosyasına bak. Güvenlik bildirimleri için
+[`SECURITY.md`](SECURITY.md) adımlarını izle.
 
 ## Lisans
 
