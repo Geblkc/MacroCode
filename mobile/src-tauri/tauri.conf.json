@@ -1,0 +1,38 @@
+{
+  "productName": "MacroCode Mobile",
+  "version": "0.1.0",
+  "identifier": "com.macrocode.mobile",
+  "build": {
+    "devUrl": "http://localhost:1421",
+    "frontendDist": "../dist",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MacroCode",
+        "width": 390,
+        "height": 844,
+        "minWidth": 320,
+        "minHeight": 480,
+        "backgroundColor": "#07090b",
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https: http: ws: wss:; object-src 'none'; frame-src 'none'; base-uri 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "MacroCode",
+    "homepage": "https://github.com/Geblkc/MacroCode",
+    "category": "DeveloperTool",
+    "copyright": "GPL-2.0-only · Copyright (C) 2026 Gökhan Efe Balıkçı",
+    "shortDescription": "MacroCode Mobile — BYOK AI chat",
+    "longDescription": "MacroCode Mobile: bring-your-own-key multi-provider AI chat in your pocket, plus a companion for MacroCode Desktop sessions.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

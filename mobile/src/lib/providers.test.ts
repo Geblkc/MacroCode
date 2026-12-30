@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PROVIDER_IDS,
+  PROVIDERS,
+  allModels,
+  createLineParser,
+  createSSEParser,
+  defaultModelFor,
+  extractErrorMessage,
+  findModel,
+  normalizeBaseUrl,
+} from './providers';
+
+describe('provider registry', () => {
+  it('her sağlayıcının en az bir modeli vardır ve kimlikler benzersizdir', () => {
+    const ids = allModels().map((m) => `${m.provider}:${m.id}`);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of PROVIDER_IDS) {
+      expect(PROVIDERS[id].models.length).toBeGreaterThan(0);
+      expect(defaultModelFor(id)).toBe(PROVIDERS[id].models[0].id);
+      expect(findModel(defaultModelFor(id))?.provider).toBe(id);
+    }
+  });
+
+  it('findModel bilinmeyen kimlik için null döner', () => {
+    expect(findModel('does-not-exist')).toBeNull();
+  });
+
+  it('normalizeBaseUrl boşsa varsayılanı, doluysa kırpılmış özel URL’yi döner', () => {
+    expect(normalizeBaseUrl('openai', '')).toBe('https://api.openai.com/v1');
+    expect(normalizeBaseUrl('openai', ' https://proxy.example.com/v1/// ')).toBe(
+      'https://proxy.example.com/v1',
+    );
+  });
+});
+
+describe('createSSEParser', () => {
+  it('parçalara bölünmüş olayları birleştirir', () => {
+    const events: Array<[string, string]> = [];
+    const feed = createSSEParser((event, data) => events.push([event, data]));
+    feed('event: content_block_delta\ndata: {"delta":');
+    feed('{"text":"merhaba"}}\n\ndata: [DONE]\n\n');
+    expect(events).toEqual([
+      ['content_block_delta', '{"delta":{"text":"merhaba"}}'],
+      ['', '[DONE]'],
+    ]);
+  });
+
+  it('CRLF satır sonlarını ve çok satırlı data alanlarını destekler', () => {
+    const events: Array<[string, string]> = [];
+    const feed = createSSEParser((event, data) => events.push([event, data]));
+    feed('data: satır 1\r\ndata: satır 2\r\n\r\n');
+    expect(events).toEqual([['', 'satır 1\nsatır 2']]);
+  });
+});
+
+describe('createLineParser', () => {
+  it('NDJSON satırlarını parçalardan ayırır', () => {
+    const lines: string[] = [];
+    const feed = createLineParser((line) => lines.push(line));
+    feed('{"a":1}\n{"b":');
+    feed('2}\n');
+    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
+  });
+
+  it('kalan tamponu yeni satır gelince boşaltır', () => {
+    const lines: string[] = [];
+    const feed = createLineParser((line) => lines.push(line));
+    feed('{"done":true}');
+    expect(lines).toEqual([]);
+    feed('\n');
+    expect(lines).toEqual(['{"done":true}']);
+  });
+});
+
+describe('extractErrorMessage', () => {
+  it('OpenAI/Anthropic hata gövdesinden mesajı çıkarır', () => {
+    expect(extractErrorMessage('{"error":{"message":"invalid api key"}}')).toBe('invalid api key');
+    expect(extractErrorMessage('{"error":"rate limited"}')).toBe('rate limited');
+    expect(extractErrorMessage('{"message":"bad request"}')).toBe('bad request');
+  });
+
+  it('JSON olmayan gövdeyi kırparak döndürür', () => {
+    expect(extractErrorMessage('<html>Bad Gateway</html>')).toBe('<html>Bad Gateway</html>');
+    expect(extractErrorMessage('x'.repeat(500)).length).toBe(300);
+  });
+});

@@ -1,0 +1,39 @@
+{
+  "name": "macrocode-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "productName": "MacroCode Mobile",
+  "description": "MacroCode Mobile — BYOK çoklu-ajan sohbeti ve masaüstü MacroCode companion uygulaması (Tauri v2 mobile)",
+  "license": "GPL-2.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "tauri": "tauri",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build",
+    "ios:init": "tauri ios init",
+    "ios:dev": "tauri ios dev"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "5.0.15"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "20.19.43",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.21",
+    "vitest": "4.1.11"
+  }
+}

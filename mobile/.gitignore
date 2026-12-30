@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+# Tauri / mobil üretilen dosyalar
+src-tauri/target/
+src-tauri/gen/
+src-tauri/gen/android/app/build/
+*.keystore
+*.jks
+keystore.properties
