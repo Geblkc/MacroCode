@@ -29,7 +29,7 @@ tutar ve doğrudan seçtiğin AI sağlayıcısıyla konuşur.
 
 - **Projen üzerinde çalışır:** dosyaları okur ve arar, kodu düzenler, shell komutları çalıştırır ve `exec_readonly` ile güvenli salt-okunur kabuk incelemesi yapar.
 - **Salt okunur başlar:** `ask` yalnızca soruları yanıtlar; `plan` hiçbir şey değiştirmeden analiz eder; `build` dosya düzenleyebilir ve komut çalıştırabilir. `Shift+Tab` ile dönersin.
-- **Kendi sağlayıcını ve modelini kullanırsın:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA ve EVREN LLM — ayrıca OpenAI uyumlu her uç nokta.
+- **Kendi sağlayıcını ve modelini kullanırsın:** 25 yerleşik sağlayıcı — Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI Grok, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA, EVREN LLM, GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo Gateway, Meta (Llama API), Mistral, Vercel AI Gateway ve OpenCode Zen — ayrıca OpenAI uyumlu her uç nokta veya özel taban URL.
 - **Çoklu çalışma alanı:** kenar çubuğu oturumları proje klasörüne göre gruplar; bir oturumu açmak kendi çalışma alanına geçer.
 - **Ajan takımları:** `/team` ile takım arkadaşları ekle, isteğe bağlı yazma yetkisi ve koşu başına token/maliyet bütçesiyle paralel görev devret.
 - **MCP sunucuları:** HTTP/SSE veya stdio üzerinden dış araçlar bağla; her MCP araç çağrısı onay ister.
@@ -54,37 +54,6 @@ npm run tauri dev    # tam masaüstü uygulaması (Rust + Tauri araç zinciri ge
 npm run build        # tip kontrolü + web derlemesi
 npm test             # birim testleri
 ```
-
-## Headless CLI (container)
-
-Aynı agent motoru GUI, Tauri veya Xvfb olmadan Node tabanlı bir CLI olarak da
-çalışır (benchmark ve container otomasyonu için). API anahtarını ortam
-değişkeninden okur, yalnızca verdiğiniz model endpoint'ine istek atar; models.dev,
-updater veya başka bir servise çağrı yapmaz.
-
-```bash
-npm ci
-npm run build:cli                     # → dist-cli/macrocode.js
-docker build -f Dockerfile.headless -t macrocode-headless:1.4.6 .
-docker run --rm \
-  -v "$PWD:/workspace" -w /workspace \
-  -e MACROCODE_API_KEY="$MACROCODE_API_KEY" \
-  macrocode-headless:1.4.6 \
-  --prompt "Görevi tamamla" \
-  --provider openai --api-format openai-chat \
-  --base-url "$PROXY_URL/v1" --model "$MODEL" \
-  --context-window 128000 --max-output-tokens 32768 \
-  --auto-approve
-```
-
-- **Biçimler:** `openai-chat`, `anthropic-messages`, `gemini` — her biri kendi
-  `--base-url` proxy'nizle.
-- **Çıkış kodları:** `0` başarılı, `1` hata, `2` geçersiz argüman/config,
-  `3` max adım, `4` onay gerekli (`--auto-approve` yok), `130` interrupt.
-- **Çıktı:** final yanıt stdout'a, araç günlükleri stderr'e; `--json` JSONL akar.
-
-Ayrıntılı başvuru: [`docs/HEADLESS.md`](docs/HEADLESS.md) · kurulum ve sürüm
-sabitleme: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 ## Nasıl kullanılır?
 

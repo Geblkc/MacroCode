@@ -29,7 +29,7 @@ dans le trousseau du système et dialogue directement avec le fournisseur que vo
 
 - **Travailler sur votre projet :** lire et chercher les fichiers, modifier le code, exécuter des commandes shell et inspecter le terminal en lecture seule avec `exec_readonly`.
 - **Commencer en lecture seule :** `ask` répond simplement aux questions ; `plan` analyse sans rien changer ; `build` peut modifier des fichiers et exécuter des commandes. Basculez avec `Shift+Tab`.
-- **Votre fournisseur et votre modèle :** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA et EVREN LLM — plus tout point de terminaison compatible OpenAI.
+- **Votre fournisseur et votre modèle :** 25 fournisseurs intégrés — Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI Grok, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA, EVREN LLM, GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo Gateway, Meta (Llama API), Mistral, Vercel AI Gateway et OpenCode Zen — plus tout point de terminaison compatible OpenAI ou URL de base personnalisée.
 - **Plusieurs espaces de travail :** la barre latérale regroupe les sessions par dossier de projet ; ouvrir une session bascule vers son espace de travail.
 - **Équipes d'agents :** ajoutez des coéquipiers avec `/team` et déléguez du travail en parallèle, avec droit d'écriture optionnel et budgets jetons/coût par exécution.
 - **Serveurs MCP :** connectez des outils externes via HTTP/SSE ou stdio ; chaque appel d'outil MCP demande votre accord.

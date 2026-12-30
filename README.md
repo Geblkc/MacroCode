@@ -29,7 +29,7 @@ directly to the AI provider you choose.
 
 - **Work on your project:** read and search files, edit code, run shell commands and use `exec_readonly` for safe read-only shell inspection.
 - **Start read-only:** `ask` just answers questions; `plan` analyses without changing anything; `build` may edit files and run commands. Cycle with `Shift+Tab`.
-- **Bring your own provider and model:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA and EVREN LLM — plus any OpenAI-compatible endpoint.
+- **Bring your own provider and model:** 25 built-in providers — Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI Grok, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA, EVREN LLM, GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo Gateway, Meta (Llama API), Mistral, Vercel AI Gateway and OpenCode Zen — plus any OpenAI-compatible endpoint or custom base URL.
 - **Multiple workspaces:** the sidebar groups sessions by project folder; opening a session switches to its workspace.
 - **Teams of agents:** add teammates with `/team` and delegate parallel work with optional write access and per-run token/cost budgets.
 - **MCP servers:** connect external tools over HTTP/SSE or stdio; every MCP tool call asks for approval.
@@ -110,44 +110,6 @@ Type `/` to see command suggestions, or `/help` for the full list.
 | `Ctrl+N` | New session |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch session |
 | `Ctrl+F` | Search in the conversation |
-
-## Headless CLI (container)
-
-The same agent engine also runs without a GUI, Tauri or Xvfb as a Node CLI for
-benchmarks and containerized automation. It talks only to the model endpoint
-you pass, reads the API key from an environment variable and never contacts
-models.dev, the updater or any other service.
-
-```bash
-npm ci
-npm run build:cli                     # → dist-cli/macrocode.js
-docker build -f Dockerfile.headless -t macrocode-headless:1.4.6 .
-docker run --rm \
-  -v "$PWD:/workspace" -w /workspace \
-  -e MACROCODE_API_KEY="$MACROCODE_API_KEY" \
-  macrocode-headless:1.4.6 \
-  --prompt "Complete the task" \
-  --provider openai \
-  --api-format openai-chat \
-  --base-url "$PROXY_URL/v1" \
-  --model "$MODEL" \
-  --context-window 128000 \
-  --max-output-tokens 32768 \
-  --auto-approve
-```
-
-- **Formats:** `openai-chat`, `anthropic-messages`, `gemini` — each against
-  your own `--base-url` proxy.
-- **Exit codes:** `0` success, `1` model/API/network/tool error, `2` invalid
-  arguments/config, `3` max steps reached, `4` approval required (no
-  `--auto-approve`), `130` interrupted.
-- **Output:** the final answer goes to stdout, tool logs to stderr; `--json`
-  streams JSONL events.
-- **Scope:** `read_file`, `list_dir`, `grep`, `glob`, `write_file`,
-  `edit_file`, `propose_patch`, `exec`, `exec_readonly`.
-
-Full reference: [`docs/HEADLESS.md`](docs/HEADLESS.md) · install and version
-pinning: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 ## Configuration & privacy
 

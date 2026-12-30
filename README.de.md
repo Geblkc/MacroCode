@@ -29,7 +29,7 @@ im Schlüsselbund des Betriebssystems auf und spricht direkt mit dem von dir gew
 
 - **An deinem Projekt arbeiten:** Dateien lesen und durchsuchen, Code bearbeiten, Shell-Befehle ausführen und mit `exec_readonly` sicher nur lesend im Terminal nachsehen.
 - **Zuerst nur lesend starten:** `ask` beantwortet nur Fragen; `plan` analysiert, ohne etwas zu verändern; `build` darf Dateien bearbeiten und Befehle ausführen. Wechsel mit `Shift+Tab`.
-- **Eigenen Anbieter und eigenes Modell nutzen:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA und EVREN LLM — plus jeden OpenAI-kompatiblen Endpunkt.
+- **Eigenen Anbieter und eigenes Modell nutzen:** 25 eingebaute Anbieter — Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI Grok, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA, EVREN LLM, GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo Gateway, Meta (Llama API), Mistral, Vercel AI Gateway und OpenCode Zen — plus jeder OpenAI-kompatible Endpunkt oder eine eigene Basis-URL.
 - **Mehrere Arbeitsbereiche:** Die Seitenleiste gruppiert Sessions nach Projektordner; das Öffnen einer Session wechselt in deren Arbeitsbereich.
 - **Agent-Teams:** Mit `/team` Teammitglieder hinzufügen und parallele Arbeit delegieren — optional mit Schreibrechten und Token-/Kostenbudget pro Lauf.
 - **MCP-Server:** Externe Werkzeuge über HTTP/SSE oder stdio anbinden; jeder MCP-Werkzeugaufruf fragt um Freigabe.

@@ -29,7 +29,7 @@ MacroCode — открытый десктопный кодинг-агент. В�
 
 - **Работа с проектом:** читает и ищет файлы, редактирует код, запускает команды оболочки и безопасно исследует терминал только для чтения через `exec_readonly`.
 - **Начинает с чтения:** `ask` только отвечает на вопросы; `plan` анализирует, ничего не меняя; `build` может редактировать файлы и запускать команды. Переключение — `Shift+Tab`.
-- **Свой провайдер и модель:** Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA и EVREN LLM — плюс любой OpenAI-совместимый эндпоинт.
+- **Свой провайдер и модель:** 25 встроенных провайдеров — Anthropic, OpenAI, Google Gemini, Ollama, OpenRouter, DeepSeek, xAI Grok, MiniMax, Kimi (Moonshot AI), GLM (Zhipu AI), NVIDIA, EVREN LLM, GitHub Copilot, Abacus.AI, Alibaba (Qwen), Amazon Bedrock, Cloudflare AI Gateway, Command Code, DeepInfra, Hugging Face, Kilo Gateway, Meta (Llama API), Mistral, Vercel AI Gateway и OpenCode Zen — плюс любой OpenAI-совместимый эндпоинт или свой базовый URL.
 - **Несколько рабочих пространств:** боковая панель группирует сессии по папкам проектов; открытие сессии переключает на её рабочее пространство.
 - **Команды агентов:** добавляйте напарников через `/team` и делегируйте параллельную работу с опциональным правом записи и бюджетом токенов/стоимости на запуск.
 - **MCP-серверы:** подключайте внешние инструменты по HTTP/SSE или stdio; каждый вызов MCP-инструмента требует подтверждения.
