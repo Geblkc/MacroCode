@@ -17,13 +17,11 @@ export interface TokenUsage {
 }
 
 /**
- * İstek başına maksimum çıktı token tavanı (maliyet güvencesi).
- * Provider registry'leri 64k–128k `maxOutput` reklam eder; istekte hepsi bu
- * değere kırpılır. Tek kaynak: anthropic / openai-uyumlu / gemini aynı sabiti
- * kullanır (Gemini'de eskiden tavan yoktu — 65k/131k aynen gidiyordu).
- * Kullanıcının `maxTokens` girdisi de bu tavana tabidir.
+ * Çıktı limiti güvenlik tavanı — tek kaynak `lib/modelLimits.ts`.
+ * Eski 16k kırpması kaldırıldı: açık kullanıcı/CLI değeri aynen gider, yalnızca
+ * patolojik değerler 2M güvenlik tavanına çekilir.
  */
-export const MAX_OUTPUT_TOKEN_CAP = 16384;
+export { MAX_OUTPUT_TOKEN_CAP } from '../modelLimits';
 
 /** Yerel modellerde ek tavan (Ollama `num_predict`). */
 export const OLLAMA_MAX_OUTPUT_CAP = 8192;

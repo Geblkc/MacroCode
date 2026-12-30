@@ -112,7 +112,7 @@ describe('openaiCompatible — registry maxOutput + reasoning', () => {
     ],
   });
 
-  it('registry’deki özel model maxOutput’u kullanılır (16k tavanıyla)', async () => {
+  it('registry’deki özel model maxOutput’u aynen kullanılır (16k kırpması kalktı)', async () => {
     const fetchImpl = vi.fn(async () => sseResponse(['data: [DONE]']));
     const customModel: Model = {
       id: 'benim-model',
@@ -131,8 +131,8 @@ describe('openaiCompatible — registry maxOutput + reasoning', () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
       registry: [customModel],
     });
-    // 64000 kayıt dışı; tavan 16384.
-    expect(capture(fetchImpl)(0).max_tokens).toBe(16384);
+    // Açık model kaydı 64000 → aynen gider (yalnızca 2M güvenlik tavanı).
+    expect(capture(fetchImpl)(0).max_tokens).toBe(64000);
   });
 
   it('registry yoksa 8192 default’u korunur', async () => {
@@ -192,10 +192,10 @@ describe('anthropic — registry maxOutput + thinking', () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
       registry: [customModel],
     });
-    // 32000 → 16384 tavanı.
+    // 32000 kayıt → aynen gider (16k kırpması kalktı).
     const [, opts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(opts.body)) as Record<string, unknown>;
-    expect(body.max_tokens).toBe(16384);
+    expect(body.max_tokens).toBe(32000);
   });
 
   it('registry’de reasoning true ise thinking gönderilir', async () => {
@@ -279,8 +279,8 @@ describe('gemini / ollama — registry maxOutput', () => {
     });
     const [, opts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(opts.body)) as Record<string, unknown>;
-    // 65536 kayıt; tavana (16384) kırpılır — İş 4.
-    expect((body.generationConfig as Record<string, unknown>).maxOutputTokens).toBe(16384);
+    // 65536 kayıt → aynen gider (16k kırpması kalktı).
+    expect((body.generationConfig as Record<string, unknown>).maxOutputTokens).toBe(65536);
   });
 
   it('gemini registry değeri tavanın altındaysa aynen kullanılır', async () => {
@@ -385,13 +385,13 @@ describe('registry akışı chunk taşır (davranış korunur)', () => {
   });
 });
 
-describe('İş 4 — çıktı tavanı tutarlılığı (MAX_OUTPUT_TOKEN_CAP)', () => {
-  it('tavan tek sabittir', () => {
-    expect(MAX_OUTPUT_TOKEN_CAP).toBe(16384);
+describe('Faz 1 — çıktı limiti sözleşmesi (güvenlik tavanı 2M)', () => {
+  it('güvenlik tavanı tek sabittir (16k kırpması kalktı)', () => {
+    expect(MAX_OUTPUT_TOKEN_CAP).toBe(2_000_000);
     expect(OLLAMA_MAX_OUTPUT_CAP).toBe(8192);
   });
 
-  it('gemini 131072 registry değeri 16384’e kırparelır (eski asimetri)', async () => {
+  it('gemini 131072 registry değeri aynen gider', async () => {
     const fetchImpl = vi.fn(async () => sseResponse(['data: [DONE]']));
     const pro: Model = {
       id: 'gemini-3-pro',
@@ -412,10 +412,10 @@ describe('İş 4 — çıktı tavanı tutarlılığı (MAX_OUTPUT_TOKEN_CAP)', (
     });
     const [, opts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(opts.body)) as Record<string, unknown>;
-    expect((body.generationConfig as Record<string, unknown>).maxOutputTokens).toBe(16384);
+    expect((body.generationConfig as Record<string, unknown>).maxOutputTokens).toBe(131072);
   });
 
-  it('anthropic’te kullanıcı maxTokens girdisi de tavana tabidir', async () => {
+  it('anthropic’te açık kullanıcı maxTokens girdisi aynen gider', async () => {
     const fetchImpl = vi.fn(async () => sseResponse(['data: [DONE]']));
     await anthropicProvider.stream({
       apiKey: 'sk-ant-test',
@@ -427,10 +427,10 @@ describe('İş 4 — çıktı tavanı tutarlılığı (MAX_OUTPUT_TOKEN_CAP)', (
     });
     const [, opts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(opts.body)) as Record<string, unknown>;
-    expect(body.max_tokens).toBe(16384);
+    expect(body.max_tokens).toBe(120000);
   });
 
-  it('openai-uyumlu kullanıcı maxTokens girdisi de tavana tabidir', async () => {
+  it('openai-uyumlu açık maxTokens güvenlik tavanına (2M) kırpılır', async () => {
     const fetchImpl = vi.fn(async () => sseResponse(['data: [DONE]']));
     const prov = createOpenAICompatibleProvider({
       name: 'openai',
@@ -443,11 +443,11 @@ describe('İş 4 — çıktı tavanı tutarlılığı (MAX_OUTPUT_TOKEN_CAP)', (
       messages: [],
       onChunk: () => {},
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      params: { maxTokens: 999999 },
+      params: { maxTokens: 3_000_000 },
     });
     const [, opts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(opts.body)) as Record<string, unknown>;
-    expect(body.max_tokens).toBe(16384);
+    expect(body.max_tokens).toBe(2_000_000);
   });
 
   it('ollama kendi (düşük) tavanını korur', async () => {

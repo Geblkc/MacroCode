@@ -1,6 +1,5 @@
 import type { AIProvider, ProviderConfig } from './common';
 import {
-  MAX_OUTPUT_TOKEN_CAP,
   ProviderError,
   feedSSELines,
   lookupModel,
@@ -9,6 +8,8 @@ import {
   throwIfHttpError,
   toUsage,
 } from './common';
+import { geminiModelsUrl, geminiStreamUrl } from './endpoint';
+import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { sanitizeParams } from './params';
 import { effortThinkingBudget, geminiThinkingLevel } from './effort';
 import { geminiFunctionCallToToolCall, toGeminiTools } from '../engine/toolspec';
@@ -190,15 +191,19 @@ export const geminiProvider: AIProvider = {
       return out;
     };
     const contents = buildGeminiContents(messages);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?key=${encodeURIComponent(apiKey)}&alt=sse`;
+    const url = geminiStreamUrl(
+      config.baseUrl?.trim() || 'https://generativelanguage.googleapis.com',
+      model,
+      apiKey,
+    );
     const tools = config.tools && config.tools.length > 0 ? toGeminiTools(config.tools) : undefined;
     const p = sanitizeParams(config.params);
     // İş 4: 16k tavanı artık Gemini için de geçerli (registry 65k/131k reklam
     // eder; istekte hepsi tek tavana kırpılır — openai-uyumlu ile aynı kural).
     const record = lookupModel(model, config.registry, geminiProvider.models);
-    const maxOutputTokens = Math.min(
-      p.maxTokens ?? record?.maxOutput ?? 8192,
-      MAX_OUTPUT_TOKEN_CAP,
+    const maxOutputTokens = capMaxOutputTokens(
+      p.maxTokens ?? record?.maxOutput,
+      DEFAULT_MAX_OUTPUT_TOKENS,
     );
     // Gemini 3/4 `thinkingLevel`, 2.5 ise `thinkingBudget` kullanır.
     const usesThinkingLevel = model.startsWith('gemini-3') || model.startsWith('gemini-4');
@@ -281,12 +286,12 @@ export const geminiProvider: AIProvider = {
     onChunk({ text: '', done: true });
   },
 
-  async validateKey(key: string, fetchImpl?: typeof fetch): Promise<boolean> {
+  async validateKey(key: string, fetchImpl?: typeof fetch, baseUrl?: string): Promise<boolean> {
     if (!key.trim()) return false;
     try {
       const f = fetchImpl ?? globalThis.fetch;
       const res = await f(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+        geminiModelsUrl(baseUrl?.trim() || 'https://generativelanguage.googleapis.com', key),
       );
       return res.ok;
     } catch {

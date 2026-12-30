@@ -4,6 +4,7 @@
  */
 import type { CustomModel } from '../../types';
 import { getModel } from '../providers';
+import { DEFAULT_CONTEXT_WINDOW } from '../modelLimits';
 
 export interface TokenCountable {
   content: string;
@@ -14,7 +15,8 @@ export interface TokenCountable {
 
 export const MESSAGE_OVERHEAD_TOKENS = 8;
 export const IMAGE_TOKENS = 1000;
-export const UNKNOWN_MODEL_WINDOW = 200_000;
+/** Bilinmeyen model bağlam penceresi — tek kaynak `lib/modelLimits.ts` (128.000). */
+export const UNKNOWN_MODEL_WINDOW = DEFAULT_CONTEXT_WINDOW;
 
 /** Otomatik compaction, pencere doluluğunun bu oranında tetiklenir. */
 export const CONTEXT_COMPACT_RATIO = 0.75;

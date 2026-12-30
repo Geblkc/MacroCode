@@ -30,6 +30,7 @@ import { normalizeTeamTasks, teamTasksPrompt, type TeamTaskContext } from '../li
 import { createTeamBudgetTracker, normalizeTeamBudgetLimits } from '../lib/engine/teamBudget';
 import { apiKeyFor, providerDisabledMessage, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
+import { buildCustomProvider } from '../lib/providers/custom';
 import { PROVIDER_IDS, resolveModels } from '../lib/providers';
 import { compactionLimitFor, windowFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
@@ -710,29 +711,41 @@ export function useAgent() {
       if (!runRoot) {
         return t('agent.noWorkspace');
       }
-      if (settings.activeEndpointId) {
-        return t('agent.errCustomEndpoint');
-      }
-
+      // Faz 1 (Harness): özel uç (OpenAI-uyumlu proxy) artık agent modunda da
+      // çalışır — ortak ProviderTarget çözümlemesiyle aynı yol.
+      const activeEndpoint = settings.activeEndpointId
+        ? (settings.customEndpoints.find((e) => e.id === settings.activeEndpointId) ?? null)
+        : null;
       const providerName: Provider = session.provider ?? settings.currentProvider;
-      const model = session.model || settings.currentModel;
-      if (!supportsTools(providerName, model, settings.customModels)) {
-        return t('agent.errNoTools', {
-          provider: providerName,
-          model,
-          providers: PROVIDER_IDS.join('|'),
-        });
+      let model = session.model || settings.currentModel;
+      if (activeEndpoint) {
+        if (activeEndpoint.models.length > 0 && !activeEndpoint.models.includes(model)) {
+          model = activeEndpoint.models[0];
+        }
+        const endpointKey = settings.customSecrets[activeEndpoint.id] ?? '';
+        if (!endpointKey.trim()) return t('errors.apiKeyMissing');
+      } else {
+        if (!supportsTools(providerName, model, settings.customModels)) {
+          return t('agent.errNoTools', {
+            provider: providerName,
+            model,
+            providers: PROVIDER_IDS.join('|'),
+          });
+        }
+        if (settings.disabledProviders.includes(providerName)) {
+          return (
+            providerDisabledMessage(providerName, settings.disabledProviders) ??
+            t('agent.errNoApiKey')
+          );
+        }
+        const preKey = apiKeyFor(providerName, settings.apiKeys);
+        if (providerNeedsKey(providerName) && !preKey.trim()) {
+          return t('agent.errNoApiKey');
+        }
       }
-      if (settings.disabledProviders.includes(providerName)) {
-        return (
-          providerDisabledMessage(providerName, settings.disabledProviders) ??
-          t('agent.errNoApiKey')
-        );
-      }
-      const apiKey = apiKeyFor(providerName, settings.apiKeys);
-      if (providerNeedsKey(providerName) && !apiKey.trim()) {
-        return t('agent.errNoApiKey');
-      }
+      const apiKey = activeEndpoint
+        ? (settings.customSecrets[activeEndpoint.id] ?? '')
+        : apiKeyFor(providerName, settings.apiKeys);
 
       const userId = createId();
       const assistantId = createId();
@@ -1049,6 +1062,15 @@ export function useAgent() {
           // Faz 2: yazma kilidi sahibi/kuyruk etiketi + oturum bazlı iptal.
           sessionId,
           workspaceRoot: runRoot,
+          // Faz 1 (Harness): özel taban URL (proxy) agent isteğine geçirilir.
+          ...(activeEndpoint
+            ? {
+                baseUrl: activeEndpoint.baseUrl,
+                streamProvider: buildCustomProvider(activeEndpoint),
+              }
+            : settings.baseUrlOverride[providerName]?.trim()
+              ? { baseUrl: settings.baseUrlOverride[providerName]?.trim() }
+              : {}),
           approvalMode: runApprovalMode,
           signal: ctrl.signal,
           params: settings.modelParams[model],

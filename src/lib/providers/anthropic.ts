@@ -1,6 +1,5 @@
 import type { AIProvider, ChatItem, ProviderConfig, ThinkingBlock } from './common';
 import {
-  MAX_OUTPUT_TOKEN_CAP,
   ProviderError,
   feedSSELines,
   lookupModel,
@@ -11,6 +10,8 @@ import {
   toUsage,
   toUsageCount,
 } from './common';
+import { anthropicMessagesUrl } from './endpoint';
+import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { sanitizeParams } from './params';
 import { approxTokens, cacheableBySize, markCacheControl } from './promptCache';
 import { safeParseArgs, toAnthropicTools } from '../engine/toolspec';
@@ -213,7 +214,7 @@ export const anthropicProvider: AIProvider = {
     const p = sanitizeParams(config.params);
     // Kullanıcının maxTokens girdisi de tavana tabidir (tutarlılık: openai-uyumlu
     // sağlayıcılar zaten böyle yapıyordu).
-    const maxTokens = Math.min(p.maxTokens ?? registryMax ?? 4096, MAX_OUTPUT_TOKEN_CAP);
+    const maxTokens = capMaxOutputTokens(p.maxTokens ?? registryMax, DEFAULT_MAX_OUTPUT_TOKENS);
     // Thinking yalnızca reasoning capability'li modelde anlamlıdır. Thinking'te
     // temperature 1'e sabitlenir ve top_p gönderilmez (API 400 verir).
     const hasThinking = p.thinkingBudget !== undefined && (record?.capabilities.reasoning ?? false);
@@ -264,6 +265,7 @@ export const anthropicProvider: AIProvider = {
           outputConfig,
           temperature: hasThinking ? 1 : p.temperature,
           topP: hasThinking ? undefined : p.topP,
+          baseUrl: config.baseUrl,
           onChunk: (c) => {
             if (c.text || c.reasoning) sawContent = true;
             onChunk(c);
@@ -276,7 +278,8 @@ export const anthropicProvider: AIProvider = {
         if (signal?.aborted) throw e;
       }
     }
-    const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+    const messagesUrl = anthropicMessagesUrl(config.baseUrl?.trim() || 'https://api.anthropic.com');
+    const res = await fetchImpl(messagesUrl, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

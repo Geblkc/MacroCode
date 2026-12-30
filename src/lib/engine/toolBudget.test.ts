@@ -66,8 +66,8 @@ describe('Faz A — tool şeması token bütçesi', () => {
     expect(mcpToolBudgetFor(8_000)).toBe(500);
     // 100k → %2 = 2000 (tavanın altında).
     expect(mcpToolBudgetFor(100_000)).toBe(2000);
-    // Bilinmeyen pencere güvenli varsayılana düşer.
-    expect(mcpToolBudgetFor(0)).toBe(MCP_TOOL_BUDGET_TOKENS);
+    // Bilinmeyen pencere güvenli varsayılana (128k) düşer: %2 = 2560.
+    expect(mcpToolBudgetFor(0)).toBe(2560);
   });
 
   it('eşik kontrolü', () => {

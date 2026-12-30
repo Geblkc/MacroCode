@@ -68,6 +68,29 @@ describe('Faz F — agent loop', () => {
     }
   });
 
+  it('Faz 1: baseUrl ve streamProvider sağlayıcı isteğine geçirilir', async () => {
+    const cfgSeen: Array<Record<string, unknown>> = [];
+    const run = createAgentRun([{ role: 'user', content: 'x' }], {
+      provider: 'openai',
+      apiKey: 'k',
+      model: 'm',
+      workspaceRoot: '/tmp',
+      baseUrl: 'http://proxy:8080/v1',
+      streamProvider: {
+        stream: async (cfg) => {
+          cfgSeen.push(cfg as unknown as Record<string, unknown>);
+          cfg.onChunk({ text: 'ok', done: false });
+          cfg.onChunk({ text: '', done: true });
+        },
+      },
+      onEvent: () => {},
+    });
+    const r = await run.step();
+    expect(r.kind).toBe('done');
+    expect(cfgSeen[0].baseUrl).toBe('http://proxy:8080/v1');
+    expect(cfgSeen[0].model).toBe('m');
+  });
+
   it('text-only akışta tek turda biter', async () => {
     const events: AgentEvent[] = [];
     const r = await runAgentCompat('merhaba', [], {

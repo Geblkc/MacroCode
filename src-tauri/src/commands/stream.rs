@@ -383,15 +383,79 @@ fn build_request_body(
     body
 }
 
+/// Varsayılan Anthropic Messages uç noktası (`base_url` verilmediğinde).
+const DEFAULT_ANTHROPIC_MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
+
+/// `base_url` → tam Messages URL'i çözümlemesi (saf fonksiyon, test dostu).
+///
+/// Kurallar:
+/// - `None` (veya boş değil ama belirtilmemişse) → varsayılan uç nokta,
+/// - sondaki `/` temizlenir,
+/// - `/v1/messages` ile biten yol aynen korunur,
+/// - `/v1` ile biten yola `/messages` eklenir,
+/// - diğer yolların sonuna `/v1/messages` eklenir (`https://proxy` → `…/v1/messages`),
+/// - yalnızca `http`/`https` şemaları kabul edilir,
+/// - kimlik bilgisi (`user:pass@`) ve query/fragment reddedilir.
+fn resolve_messages_url(base_url: Option<&str>) -> Result<String, String> {
+    let Some(raw) = base_url else {
+        return Ok(DEFAULT_ANTHROPIC_MESSAGES_URL.to_string());
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("base_url geçersiz: boş adres · http(s)://host gerekli".to_string());
+    }
+    // URL parse etmeden önce ham metinde reddet: parse bazı biçimleri normalize
+    // edip sessizce yutabilir (ör. `#frag` veya `?a=1`).
+    if trimmed.contains('?') {
+        return Err("base_url geçersiz: query string içeremez".to_string());
+    }
+    if trimmed.contains('#') {
+        return Err("base_url geçersiz: fragment içeremez".to_string());
+    }
+    let url = reqwest::Url::parse(trimmed).map_err(|e| format!("base_url geçersiz: {e}"))?;
+    match url.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(format!(
+                "base_url geçersiz: desteklenmeyen şema `{other}` · yalnızca http/https"
+            ))
+        }
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("base_url geçersiz: kimlik bilgisi (user:pass@) içeremez".to_string());
+    }
+    if url.host_str().map(str::is_empty).unwrap_or(true) {
+        return Err("base_url geçersiz: host eksik".to_string());
+    }
+    let path = url.path().trim_end_matches('/');
+    let path = if path.ends_with("/v1/messages") {
+        path.to_string()
+    } else if path.ends_with("/v1") {
+        format!("{path}/messages")
+    } else {
+        format!("{path}/v1/messages")
+    };
+    let mut out = url;
+    out.set_path(&path);
+    out.set_query(None);
+    out.set_fragment(None);
+    Ok(out.to_string())
+}
+
 /// İlk bağlantıyı kurar. Hata mesajı `ag hatasi:` ile başlar — frontend bunu
 /// `NetworkStreamError(phase: before-response)` olarak sınıflandırır.
+///
+/// `base_url` verilirse istek oraya (`resolve_messages_url` kurallarıyla)
+/// gider; `None` → `https://api.anthropic.com/v1/messages`.
 async fn send_anthropic(
     client: &reqwest::Client,
     api_key: &str,
     body: &serde_json::Value,
+    base_url: Option<&str>,
 ) -> Result<reqwest::Response, String> {
+    let url = resolve_messages_url(base_url)?;
     client
-        .post("https://api.anthropic.com/v1/messages")
+        .post(url)
         .header("content-type", "application/json")
         .header("x-api-key", api_key)
         .header("anthropic-version", "2023-06-01")
@@ -427,10 +491,17 @@ pub async fn stream_anthropic(
     top_p: Option<f64>,
     max_tokens: Option<u32>,
     on_chunk: Channel<StreamEvent>,
+    // Opsiyonel özel taban adres (ör. `https://proxy/v1`). `None` → resmî
+    // Anthropic uç noktası. Çözümleme `resolve_messages_url` ile yapılır;
+    // geçersiz adres istek atılmadan `Err(...)` döner. (Parametre listesinde
+    // doc yorumu Rust'ta yasak olduğu için düz yorum kullanılır.)
+    base_url: Option<String>,
 ) -> Result<(), String> {
     if api_key.trim().is_empty() {
         return Err("http 401: api anahtarı eksik".to_string());
     }
+    // Geçersiz base_url'yi istek/retry öncesi net biçimde reddet.
+    resolve_messages_url(base_url.as_deref())?;
     let body = build_request_body(
         &model,
         max_tokens,
@@ -450,11 +521,12 @@ pub async fn stream_anthropic(
     // Havuzda kalmış bayat bir bağlantı tek seferlik "connection reset"
     // üretebiliyordu. Hiçbir byte okunmadığı için ilk `.send()` hatasında
     // bir kez yeniden denemek güvenlidir (usage/token kaydı oluşmaz).
-    let res = match send_anthropic(client, &api_key, &body).await {
+    let base = base_url.as_deref();
+    let res = match send_anthropic(client, &api_key, &body, base).await {
         Ok(res) => res,
         Err(first) => {
             tokio::time::sleep(Duration::from_millis(250)).await;
-            send_anthropic(client, &api_key, &body)
+            send_anthropic(client, &api_key, &body, base)
                 .await
                 .map_err(|second| format!("{first} (tekrar denemesi: {second})"))?
         }
@@ -963,5 +1035,76 @@ mod tests {
         .unwrap();
         assert_eq!(evs.len(), 1);
         assert_eq!(evs[0].reasoning.as_deref(), Some("hmm"));
+    }
+
+    // ---- base_url çözümlemesi (resolve_messages_url) ----
+
+    #[test]
+    fn resolve_messages_url_varsayilan_resmi_uc_nokta() {
+        assert_eq!(
+            resolve_messages_url(None).unwrap(),
+            "https://api.anthropic.com/v1/messages"
+        );
+    }
+
+    #[test]
+    fn resolve_messages_url_v1_ekini_tamamlar() {
+        assert_eq!(
+            resolve_messages_url(Some("http://proxy:8080/v1")).unwrap(),
+            "http://proxy:8080/v1/messages"
+        );
+        // Sondaki '/' temizlenir.
+        assert_eq!(
+            resolve_messages_url(Some("http://proxy:8080/v1/")).unwrap(),
+            "http://proxy:8080/v1/messages"
+        );
+    }
+
+    #[test]
+    fn resolve_messages_url_tam_yolu_aynen_korur() {
+        assert_eq!(
+            resolve_messages_url(Some("https://proxy/v1/messages")).unwrap(),
+            "https://proxy/v1/messages"
+        );
+        assert_eq!(
+            resolve_messages_url(Some("https://proxy/v1/messages/")).unwrap(),
+            "https://proxy/v1/messages"
+        );
+    }
+
+    #[test]
+    fn resolve_messages_url_host_kokune_v1_messages_ekler() {
+        assert_eq!(
+            resolve_messages_url(Some("https://api.anthropic.com")).unwrap(),
+            "https://api.anthropic.com/v1/messages"
+        );
+        assert_eq!(
+            resolve_messages_url(Some("https://proxy/")).unwrap(),
+            "https://proxy/v1/messages"
+        );
+        assert_eq!(
+            resolve_messages_url(Some("  https://proxy  ")).unwrap(),
+            "https://proxy/v1/messages"
+        );
+    }
+
+    #[test]
+    fn resolve_messages_url_semayi_reddeder() {
+        let err = resolve_messages_url(Some("ftp://host/v1")).unwrap_err();
+        assert!(err.contains("şema"), "beklenen mesaj: {err}");
+        assert!(resolve_messages_url(Some("file:///etc/passwd")).is_err());
+        assert!(resolve_messages_url(Some("data:text/plain,x")).is_err());
+    }
+
+    #[test]
+    fn resolve_messages_url_kimlik_bilgisi_ve_query_fragment_reddedilir() {
+        let err = resolve_messages_url(Some("http://u:p@host")).unwrap_err();
+        assert!(err.contains("kimlik bilgisi"), "beklenen mesaj: {err}");
+        assert!(resolve_messages_url(Some("https://user@host")).is_err());
+        assert!(resolve_messages_url(Some("https://host/v1?x=1")).is_err());
+        assert!(resolve_messages_url(Some("https://host/v1#frag")).is_err());
+        assert!(resolve_messages_url(Some("")).is_err());
+        assert!(resolve_messages_url(Some("   ")).is_err());
+        assert!(resolve_messages_url(Some("host/v1")).is_err());
     }
 }

@@ -1,6 +1,5 @@
 import type { AIProvider, ProviderConfig } from './common';
 import {
-  MAX_OUTPUT_TOKEN_CAP,
   ProviderError,
   feedSSELines,
   lookupModel,
@@ -12,6 +11,8 @@ import {
   toUsageCount,
   withoutSystemMessages,
 } from './common';
+import { openaiChatUrl, openaiModelsUrl } from './endpoint';
+import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { fetchFor } from './rustFetch';
 import { sanitizeParams } from './params';
 import { reasoningModeForModel } from './effort';
@@ -38,11 +39,13 @@ export interface OpenAICompatibleOptions {
  */
 export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): AIProvider {
   const mapRole = opts.mapRole ?? ((_m, r) => r);
-  /** Modelin maxOutput'u, 16k tavanla istek limitine çevrilir (maliyet güvenliği). */
+  /**
+   * Modelin çıktı limiti: açık `maxTokens` → model kaydı → varsayılan.
+   * Yalnızca güvenlik tavanına (2M) kırpılır; 16k kırpma kaldırıldı.
+   */
   const maxFor = (model: string, registry?: Model[]): number => {
     const found = lookupModel(model, registry, opts.models);
-    const cap = found?.maxOutput ?? 8192;
-    return Math.min(cap, MAX_OUTPUT_TOKEN_CAP);
+    return capMaxOutputTokens(found?.maxOutput, DEFAULT_MAX_OUTPUT_TOKENS);
   };
   return {
     name: opts.name,
@@ -99,9 +102,9 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
         config.tools && config.tools.length > 0 ? toOpenAITools(config.tools) : undefined;
       const p = sanitizeParams(config.params);
       const record = lookupModel(model, config.registry, opts.models);
-      const maxTokens = Math.min(
+      const maxTokens = capMaxOutputTokens(
         p.maxTokens ?? maxFor(model, config.registry),
-        MAX_OUTPUT_TOKEN_CAP,
+        DEFAULT_MAX_OUTPUT_TOKENS,
       );
       // Model eforu: OpenRouter birleşik `reasoning` nesnesini, diğer
       // OpenAI-uyumlu sağlayıcılar standart `reasoning_effort` alanını kullanır.
@@ -153,7 +156,7 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
       const reasoning = record?.capabilities.reasoning ?? false;
       const limitField =
         reasoning && opts.name === 'openai' ? 'max_completion_tokens' : 'max_tokens';
-      const endpoint = `${base}/chat/completions`;
+      const endpoint = openaiChatUrl(base);
       // Registry kimliği API kimliğinden farklı olabilir (ör. çakışmayı önlemek
       // için `evren/` öneği eklenen modeller) → gövdeye API kimliği yazılır.
       const apiModel = opts.mapModel ? opts.mapModel(model) : model;
@@ -263,7 +266,7 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
       if (!key.trim()) return false;
       try {
         const base = (baseUrl?.trim() || opts.baseUrl).replace(/\/+$/, '');
-        const url = opts.validateUrl ?? `${base}/models`;
+        const url = opts.validateUrl ?? openaiModelsUrl(base);
         // Özel taban URL CSP dışında olabilir → Rust proxy.
         const res = await fetchFor(url, fetchImpl)(url, {
           headers: { authorization: `Bearer ${key}` },

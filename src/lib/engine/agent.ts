@@ -102,6 +102,17 @@ export interface AgentDeps {
   model: string;
   systemPrompt?: string;
   workspaceRoot: string;
+  /** Özel taban URL (proxy) — sağlayıcı isteğine aynen geçirilir. */
+  baseUrl?: string;
+  /**
+   * Sağlayıcı uygulaması doğrudan (ör. özel uç / CLI ProviderTarget). Verilirse
+   * `getProvider(deps.provider)` yerine bu kullanılır; `baseUrl` yine geçirilir.
+   */
+  streamProvider?: { stream: (cfg: import('../providers/common').ProviderConfig) => Promise<void> };
+  /** CLI/env/config açık bağlam penceresi (compaction ve limitler için). */
+  contextWindow?: number;
+  /** CLI/env/config açık azami çıktı token'ı. */
+  maxOutputTokens?: number;
   /**
    * Faz 3 (çok-köklü çalışma) — MCP havuzunda bu koşunun bağlamını seçen kök.
    * Verilmezse `workspaceRoot` kullanılır. Worker'lar worktree'de yazsa bile
@@ -710,11 +721,13 @@ async function streamOneTurn(
         signal: deps.signal,
       });
     }
-    return getProvider(deps.provider).stream({
+    const providerImpl = deps.streamProvider ?? getProvider(deps.provider);
+    return providerImpl.stream({
       apiKey: deps.apiKey,
       model: deps.model,
       systemPrompt: deps.systemPrompt,
       messages: providerMessages,
+      ...(deps.baseUrl ? { baseUrl: deps.baseUrl } : {}),
       ...(tools ? { tools } : {}),
       onChunk,
       signal: deps.signal,

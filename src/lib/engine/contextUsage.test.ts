@@ -34,9 +34,10 @@ describe('bağlam göstergesi — contextUsage', () => {
     ];
     const ctx = contextUsage(msgs, 'yok-boyle-model');
     expect(ctx.used).toBe(151_000);
-    expect(ctx.window).toBe(200_000);
-    expect(ctx.percent).toBe(76);
-    expect(ctx.level).toBe('warn');
+    // Bilinmeyen model varsayılanı 128.000 (lib/modelLimits.ts).
+    expect(ctx.window).toBe(128_000);
+    expect(ctx.percent).toBe(100);
+    expect(ctx.level).toBe('err');
     expect(ctx.compactAt).toBe(75);
     expect(ctx.estimated).toBe(false);
   });
@@ -46,17 +47,17 @@ describe('bağlam göstergesi — contextUsage', () => {
     expect(CONTEXT_ERR_PERCENT).toBe(90);
 
     const warn = contextUsage(
-      [msg({ lastRequest: { input: 149_000, output: 0 } })],
+      [msg({ lastRequest: { input: 96_000, output: 0 } })],
       'yok-boyle-model',
     );
     expect(warn.percent).toBe(75);
     expect(warn.level).toBe('warn');
 
     const err = contextUsage(
-      [msg({ lastRequest: { input: 180_000, output: 5_000 } })],
+      [msg({ lastRequest: { input: 118_000, output: 5_000 } })],
       'yok-boyle-model',
     );
-    expect(err.percent).toBe(93);
+    expect(err.percent).toBe(96);
     expect(err.level).toBe('err');
   });
 

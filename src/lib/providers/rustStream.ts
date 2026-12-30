@@ -42,6 +42,8 @@ interface RustStreamArgs {
   temperature?: number;
   topP?: number;
   maxTokens?: number;
+  /** Özel taban URL (proxy) — verilmezse resmî Anthropic uç noktası. */
+  baseUrl?: string;
   onChunk: (chunk: StreamChunk) => void;
   signal?: AbortSignal;
 }
@@ -75,6 +77,7 @@ export async function streamAnthropicViaRust(args: RustStreamArgs): Promise<void
     temperature,
     topP,
     maxTokens,
+    baseUrl,
     onChunk,
     signal,
   } = args;
@@ -124,6 +127,7 @@ export async function streamAnthropicViaRust(args: RustStreamArgs): Promise<void
         temperature: temperature ?? null,
         topP: topP ?? null,
         maxTokens: maxTokens ?? null,
+        baseUrl: baseUrl ?? null,
         onChunk: channel,
       });
     } catch (err) {
