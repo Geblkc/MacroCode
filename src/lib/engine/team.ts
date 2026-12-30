@@ -172,6 +172,43 @@ export const MAX_VERIFIER_ROUNDS = 2;
 /** Bir worker koşusunun duvar saati üst sınırı (ms). */
 export const TEAM_WORKER_TIMEOUT_MS = 5 * 60_000;
 
+/**
+ * Eşzamanlılık kapısı (sayaç + FIFO bekleyenler).
+ *
+ * Slot **doğrudan devredilir**: `release` bekleyen varsa sayacı azaltmaz,
+ * sahipliği ona devreder; bekleyen de `acquire` dönüşünde sayacı artırmaz.
+ * Aksi halde (sayaç azalt → waiter'ı uyandır → o microtask'ta artır) araya
+ * giren yeni bir `acquire` sınırı 1 aşabilir.
+ */
+export function createSlotLimiter(limit: number): {
+  acquire: () => Promise<void>;
+  release: () => void;
+  /** Test/teşhis: şu an tutulan slot sayısı. */
+  active: () => number;
+} {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  return {
+    async acquire(): Promise<void> {
+      if (active < limit) {
+        active++;
+        return;
+      }
+      // Sayaç burada artırılmaz — `release` sahipliği devreder.
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    },
+    release(): void {
+      const waiter = waiters.shift();
+      if (waiter) {
+        waiter();
+        return;
+      }
+      if (active > 0) active--;
+    },
+    active: () => active,
+  };
+}
+
 export interface DelegateTask {
   agentId: string;
   task: string;
@@ -852,20 +889,9 @@ export async function runDelegation(
   }
   // A3: worktree'ler pahalı (disk kopyası) — eşzamanlı izole yazma koşusu
   // sınırlanır. Salt-okunur görevler bu kapıya girmez.
-  let activeWorktrees = 0;
-  const worktreeWaiters: Array<() => void> = [];
-  const acquireWorktreeSlot = async (): Promise<void> => {
-    if (activeWorktrees < MAX_CONCURRENT_WORKTREES) {
-      activeWorktrees++;
-      return;
-    }
-    await new Promise<void>((resolve) => worktreeWaiters.push(resolve));
-    activeWorktrees++;
-  };
-  const releaseWorktreeSlot = (): void => {
-    activeWorktrees--;
-    worktreeWaiters.shift()?.();
-  };
+  const worktreeSlots = createSlotLimiter(MAX_CONCURRENT_WORKTREES);
+  const acquireWorktreeSlot = worktreeSlots.acquire;
+  const releaseWorktreeSlot = worktreeSlots.release;
   // Sağlayıcı başına eşzamanlı worker kapısı: aynı provider'a 6 paralel istek
   // atmak 429/kota yakabilir; farklı sağlayıcılar birbirini beklemez.
   const providerActive = new Map<string, number>();

@@ -27,6 +27,7 @@ import {
   executeMergeWorker,
   formatMergeReport,
   teamIsolationOf,
+  createSlotLimiter,
   MAX_CONCURRENT_WORKTREES,
   MAX_CONCURRENT_PER_PROVIDER,
   MAX_VERIFIER_ROUNDS,
@@ -888,6 +889,55 @@ describe('A3 — runDelegation eşzamanlılık sınırı', () => {
     expect(outcomes.every((o) => o.ok)).toBe(true);
     expect(peak).toBeLessThanOrEqual(MAX_CONCURRENT_WORKTREES);
     expect(peak).toBeGreaterThan(1);
+  });
+
+  it('slot devri: release bekleyene devreder, araya giren acquire sınırı aşamaz', async () => {
+    const limiter = createSlotLimiter(MAX_CONCURRENT_WORKTREES);
+    // Sınırı doldur.
+    for (let i = 0; i < MAX_CONCURRENT_WORKTREES; i++) await limiter.acquire();
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    // İki bekleyen sıraya girsin.
+    let b1 = false;
+    let b2 = false;
+    const p1 = limiter.acquire().then(() => {
+      b1 = true;
+    });
+    const p2 = limiter.acquire().then(() => {
+      b2 = true;
+    });
+    await Promise.resolve();
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    // Bir slot serbest bırakılır: sahiplik doğrudan ilk bekleyene devredilir,
+    // sayaç azaltılıp yeniden artırılmaz.
+    limiter.release();
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    // Microtask'tan ÖNCE araya giren yeni bir acquire sıraya girer, sınırı aşmaz.
+    const p3 = limiter.acquire();
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    await p1;
+    expect(b1).toBe(true);
+    expect(b2).toBe(false);
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    // Kalan slotlar sırayla devredilir; sayaç hiçbir an sınırı aşmaz.
+    limiter.release();
+    await p2;
+    expect(b2).toBe(true);
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+    limiter.release();
+    await p3;
+    expect(limiter.active()).toBe(MAX_CONCURRENT_WORKTREES);
+
+    // Tüm slotlar bırakılınca sayaç sıfırlanır.
+    for (let i = 0; i < MAX_CONCURRENT_WORKTREES; i++) limiter.release();
+    expect(limiter.active()).toBe(0);
+    // Fazla release sayacı negatife düşürmez.
+    limiter.release();
+    expect(limiter.active()).toBe(0);
   });
 
   it('shared modda worktree sınırı uygulanmaz (farklı sağlayıcılar paralel)', async () => {
