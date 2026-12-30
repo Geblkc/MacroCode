@@ -1530,9 +1530,13 @@ export function createAgentRun(
               deps,
               entry.call.name,
               async () =>
-                // Meta-araçlar (delegate/subagent) yalnız executeTool'da çözülür;
-                // defaultRunTool'a doğrudan gitmek onları "bilinmeyen araç" yapardı.
-                entry.call.name === 'delegate' || entry.call.name === 'subagent'
+                // Meta-araçlar (delegate/subagent/merge_worker) yalnız executeTool'da
+                // çözülür; defaultRunTool'a doğrudan gitmek onları "bilinmeyen araç"
+                // yapardı. `merge_worker` her modda onaya düştüğü için bu yol
+                // zorunludur (onay sonrası kök yazma kilidi executeTool'da alınır).
+                entry.call.name === 'delegate' ||
+                entry.call.name === 'subagent' ||
+                entry.call.name === 'merge_worker'
                   ? executeTool(deps, mode, entry.call, msgs, delegateOpts)
                   : deps.runToolImpl
                     ? deps.runToolImpl(entry.call)
