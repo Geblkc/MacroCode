@@ -58,6 +58,8 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     teamBudgetTokens: 0,
     teamBudgetUsd: 0,
     auditEnabled: true,
+    offlineMode: false,
+    disableCatalogRefresh: false,
     contrast: 'high',
     uiFont: 'inter',
     clockFormat: '24h',

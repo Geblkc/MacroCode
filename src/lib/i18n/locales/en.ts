@@ -701,6 +701,12 @@ export const en: Record<TranslationKey, Message> = {
   },
   'settings.chat.audit': 'Audit log',
   'settings.chat.auditNote': 'Keep an audit log',
+  'settings.chat.offlineMode': 'Model endpoint only',
+  'settings.chat.offlineModeNote':
+    'When on, external services (models.dev, live model lists, update checks) are not contacted',
+  'settings.chat.disableCatalogRefresh': 'Disable catalog refresh',
+  'settings.chat.disableCatalogRefreshNote':
+    'The model catalog (models.dev + live list) is not fetched from the network; only the local cache is used',
   'settings.chat.execTimeout': 'Command timeout upper bound (seconds)',
   'settings.chat.execTimeoutNote':
     'Global upper bound for long build/test commands (1–600 s). Default: 300 s.',

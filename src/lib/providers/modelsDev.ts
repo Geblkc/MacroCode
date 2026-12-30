@@ -25,6 +25,21 @@ import { t } from '../i18n/core';
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 
 /**
+ * Faz 5 (Harness): çevrimdışı bayrağı. Açıkken `fetchModelsDevCatalog` ağ
+ * çağrısı yapmadan reddeder. Store bunu `offlineMode`/`disableCatalogRefresh`
+ * değişiminde günceller (döngüsel import olmaması için setter fonksiyonu).
+ */
+let catalogOffline = false;
+
+export function setCatalogOffline(offline: boolean): void {
+  catalogOffline = offline;
+}
+
+export function isCatalogOffline(): boolean {
+  return catalogOffline;
+}
+
+/**
  * MacroCode sağlayıcısı → models.dev sağlayıcı anahtarı.
  * `ollama` burada YOK: models.dev yerel modelleri listelemez (Ollama keşfi
  * `discoverOllama(baseUrl)` ile yapılır).
@@ -215,6 +230,9 @@ export function parseModelsDev(raw: unknown, now: number = Date.now()): ModelsDe
  * `fetchImpl` verilirse (test) o, yoksa `fetchFor` (Tauri'da Rust proxy) kullanılır.
  */
 export async function fetchModelsDevCatalog(fetchImpl?: typeof fetch): Promise<ModelsDevCatalog> {
+  if (catalogOffline) {
+    throw new Error(t('errors.catalogFailed', { status: 'offline' }));
+  }
   const res = await fetchFor(MODELS_DEV_URL, fetchImpl)(MODELS_DEV_URL, {
     headers: { accept: 'application/json' },
   });

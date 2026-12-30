@@ -719,6 +719,12 @@ export const fr: Record<TranslationKey, Message> = {
   },
   'settings.chat.audit': 'Journal d’audit',
   'settings.chat.auditNote': 'Conserver un journal d’audit',
+  'settings.chat.offlineMode': 'Endpoint du modèle uniquement',
+  'settings.chat.offlineModeNote':
+    'Lorsque cette option est active, aucun service externe (models.dev, listes de modèles en direct, vérification des mises à jour) n’est contacté',
+  'settings.chat.disableCatalogRefresh': 'Désactiver l’actualisation du catalogue',
+  'settings.chat.disableCatalogRefreshNote':
+    'Le catalogue des modèles (models.dev + liste en direct) n’est pas récupéré sur le réseau ; seul le cache local est utilisé',
   'settings.chat.execTimeout': 'Limite supérieure du délai des commandes (secondes)',
   'settings.chat.execTimeoutNote':
     'Limite globale pour les longues commandes de build/test (1–600 s). Par défaut : 300 s.',

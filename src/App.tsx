@@ -1872,23 +1872,29 @@ export default function App() {
       // Canlı model listeleri: önbellekten anında yükle; anahtarı olan
       // sağlayıcılar için bayatsa arka planda API'den yenile.
       useSettingsStore.getState().loadLiveCatalog();
-      void (async () => {
-        const st = useSettingsStore.getState();
-        if (!st.modelsDevCatalog || isStale(st.modelsDevCatalog)) {
-          try {
-            await st.refreshModelsDevCatalog();
-          } catch {
-            // Katalog kritik değil — hata sessizce geçer.
+      // Faz 5 (Harness): çevrimdışı / katalog yenileme kapalıyken dış servis
+      // çağrısı yapılmaz (yalnızca yerel önbellek kullanılır).
+      const bootSt = useSettingsStore.getState();
+      const catalogOffline = bootSt.offlineMode || bootSt.disableCatalogRefresh;
+      if (!catalogOffline) {
+        void (async () => {
+          const st = useSettingsStore.getState();
+          if (!st.modelsDevCatalog || isStale(st.modelsDevCatalog)) {
+            try {
+              await st.refreshModelsDevCatalog();
+            } catch {
+              // Katalog kritik değil — hata sessizce geçer.
+            }
           }
-        }
-      })();
-      void (async () => {
-        try {
-          await useSettingsStore.getState().refreshLiveCatalog();
-        } catch {
-          // API listesi kritik değil — mevcut katalog kullanılır.
-        }
-      })();
+        })();
+        void (async () => {
+          try {
+            await useSettingsStore.getState().refreshLiveCatalog();
+          } catch {
+            // API listesi kritik değil — mevcut katalog kullanılır.
+          }
+        })();
+      }
       // Retansiyon: usage_events/audit_log tabloları hiç budanmıyordu.
       // Boot'ta bir kez, arka planda; açılışı bloklamaz (hata yutar).
       void sweepRetentionOnce();
@@ -2086,7 +2092,11 @@ export default function App() {
       // Güncelleme: açılışta günde en fazla bir kez, arka planda (boot'u durdurmaz).
       if (isTauri()) {
         const updState = useSettingsStore.getState();
-        if (updState.autoUpdateCheck && shouldCheckNow(updState.lastUpdateCheck)) {
+        if (
+          updState.autoUpdateCheck &&
+          !updState.offlineMode &&
+          shouldCheckNow(updState.lastUpdateCheck)
+        ) {
           void (async () => {
             try {
               const info = await checkForUpdate();

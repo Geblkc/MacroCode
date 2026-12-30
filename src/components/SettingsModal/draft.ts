@@ -49,6 +49,8 @@ export function blankDraft(): Draft {
     teamBudgetTokens: 0,
     teamBudgetUsd: 0,
     auditEnabled: true,
+    offlineMode: false,
+    disableCatalogRefresh: false,
     // Store varsayılanlarıyla aynı: normal kontrast + Inter arayüz fontu açık.
     contrast: 'normal',
     uiFont: 'inter',
@@ -93,6 +95,8 @@ export function draftFromStore(s: SettingsState): Draft {
   next.teamBudgetTokens = s.teamBudgetTokens ?? 0;
   next.teamBudgetUsd = s.teamBudgetUsd ?? 0;
   next.auditEnabled = s.auditEnabled;
+  next.offlineMode = s.offlineMode;
+  next.disableCatalogRefresh = s.disableCatalogRefresh;
   next.contrast = s.contrast;
   next.uiFont = s.uiFont;
   next.clockFormat = s.clockFormat;

@@ -56,6 +56,8 @@ describe('draftFromStore — store → taslak kopyalaması', () => {
         teamBudgetTokens: 50000,
         teamBudgetUsd: 2.5,
         auditEnabled: false,
+        offlineMode: true,
+        disableCatalogRefresh: true,
         contrast: 'high',
         uiFont: 'mono',
         clockFormat: '12h',
@@ -94,6 +96,8 @@ describe('draftFromStore — store → taslak kopyalaması', () => {
     expect(d.mcpTimeoutMs).toBe(30_000);
     expect(d.agentMaxSteps).toBe(7);
     expect(d.auditEnabled).toBe(false);
+    expect(d.offlineMode).toBe(true);
+    expect(d.disableCatalogRefresh).toBe(true);
     expect(d.contrast).toBe('high');
     expect(d.uiFont).toBe('mono');
     expect(d.clockFormat).toBe('12h');

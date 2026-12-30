@@ -33,6 +33,7 @@ import {
   fetchModelsDevCatalog,
   loadCachedCatalog,
   saveCachedCatalog,
+  setCatalogOffline,
 } from '../lib/providers/modelsDev';
 import {
   isLiveStale,
@@ -248,6 +249,13 @@ interface SettingsStore {
   lastUpdateCheck: number;
   /** Açılış bildirimi susturulan sürüm (boş = yok). */
   ignoredUpdateVersion: string;
+  /**
+   * Faz 5 (Harness): "Yalnızca model endpoint'i" — açıkken models.dev, canlı
+   * katalog ve güncelleme kontrolü gibi dış servis çağrıları yapılmaz.
+   */
+  offlineMode: boolean;
+  /** Faz 5 (Harness): katalog (models.dev + canlı liste) yenilemesini kapat. */
+  disableCatalogRefresh: boolean;
 
   setApiKey: (provider: Provider, key: string) => void;
   /** Sağlayıcıyı etkinleştir/devre dışı bırak (anahtar korunur). */
@@ -311,6 +319,10 @@ interface SettingsStore {
   /** P1: takım USD tavanı (0 = sınırsız, üst sınır 10.000). */
   setTeamBudgetUsd: (n: number) => void;
   setAuditEnabled: (v: boolean) => void;
+  /** Faz 5 (Harness): yalnızca model endpoint'i modu. */
+  setOfflineMode: (v: boolean) => void;
+  /** Faz 5 (Harness): katalog yenilemesini kapat. */
+  setDisableCatalogRefresh: (v: boolean) => void;
   setContrast: (v: ContrastMode) => void;
   setUiFont: (v: UiFontMode) => void;
   setClockFormat: (v: ClockFormat) => void;
@@ -433,6 +445,8 @@ export const useSettingsStore = create<SettingsStore>()(
       autoUpdateCheck: true,
       lastUpdateCheck: 0,
       ignoredUpdateVersion: '',
+      offlineMode: false,
+      disableCatalogRefresh: false,
 
       setApiKey: (provider, key) => {
         const field = fieldOf(provider);
@@ -442,8 +456,12 @@ export const useSettingsStore = create<SettingsStore>()(
           .saveToStore()
           .catch(() => {});
         // Anahtar eklenince canlı model listesini hemen çek; silinince temizle.
-        if (key.trim()) void get().refreshLiveCatalog(provider, true);
-        else get().clearLiveCatalog(provider);
+        // Çevrimdışı modda dış servis çağrısı yapılmaz (Faz 5).
+        if (key.trim()) {
+          if (!get().offlineMode && !get().disableCatalogRefresh) {
+            void get().refreshLiveCatalog(provider, true);
+          }
+        } else get().clearLiveCatalog(provider);
       },
 
       setProviderEnabled: (provider, enabled) =>
@@ -484,7 +502,7 @@ export const useSettingsStore = create<SettingsStore>()(
           return { baseUrlOverride: next };
         });
         const st = get();
-        if (hasProviderKey(provider, st.apiKeys)) {
+        if (hasProviderKey(provider, st.apiKeys) && !st.offlineMode && !st.disableCatalogRefresh) {
           void st.refreshLiveCatalog(provider, true);
         }
       },
@@ -601,6 +619,11 @@ export const useSettingsStore = create<SettingsStore>()(
       },
 
       refreshModelsDevCatalog: async (fetchImpl) => {
+        // Faz 5: çevrimdışı / katalog yenileme kapalıyken ağ çağrısı yok.
+        const st = get();
+        if (st.offlineMode || st.disableCatalogRefresh) {
+          return st.modelsDevCatalog ?? { fetchedAt: 0, providers: {} };
+        }
         const catalog = await fetchModelsDevCatalog(fetchImpl);
         saveCachedCatalog(catalog);
         get().setModelsDevCatalog(catalog);
@@ -614,6 +637,9 @@ export const useSettingsStore = create<SettingsStore>()(
       },
 
       refreshLiveCatalog: async (only, force = false) => {
+        // Faz 5: çevrimdışı modda sağlayıcı API'lerine model listesi istenmez.
+        const pre = get();
+        if (pre.offlineMode || pre.disableCatalogRefresh) return;
         const targets = (only ? [only] : PROVIDER_IDS).filter((p) => !liveInFlight.has(p));
         await Promise.all(
           targets.map(async (p) => {
@@ -751,6 +777,17 @@ export const useSettingsStore = create<SettingsStore>()(
         }),
 
       setAuditEnabled: (v) => set({ auditEnabled: v }),
+
+      setOfflineMode: (v) => {
+        set({ offlineMode: v });
+        const st = get();
+        setCatalogOffline(v || st.disableCatalogRefresh);
+      },
+      setDisableCatalogRefresh: (v) => {
+        set({ disableCatalogRefresh: v });
+        const st = get();
+        setCatalogOffline(v || st.offlineMode);
+      },
 
       setContrast: (v) => set({ contrast: v }),
       setUiFont: (v) => set({ uiFont: v }),
@@ -986,6 +1023,8 @@ export const useSettingsStore = create<SettingsStore>()(
               autoUpdateCheck: s.autoUpdateCheck,
               lastUpdateCheck: s.lastUpdateCheck,
               ignoredUpdateVersion: s.ignoredUpdateVersion,
+              offlineMode: s.offlineMode,
+              disableCatalogRefresh: s.disableCatalogRefresh,
             }
           : { ...s, modelsDevCatalog: null, liveCatalog: null, liveErrors: {}, liveBusy: {} },
       /**
@@ -1026,6 +1065,10 @@ export const useSettingsStore = create<SettingsStore>()(
         merged.commandPolicy = normalizeCommandPolicy(rawCommandPolicy);
         // Kapatılan sağlayıcılar: bilinmeyen/eski değerler ayıklanır.
         merged.disabledProviders = normalizeDisabledProviders(p.disabledProviders);
+        // Faz 5 (Harness): eksik/bozuk değerler varsayılan (kapalı) olur.
+        merged.offlineMode = merged.offlineMode === true;
+        merged.disableCatalogRefresh = merged.disableCatalogRefresh === true;
+        setCatalogOffline(merged.offlineMode || merged.disableCatalogRefresh);
         // Yalnız görünüm alanları normalize edilir (diğer alanlar olduğu gibi).
         return { ...merged, ...normalizeAppearance(merged) };
       },

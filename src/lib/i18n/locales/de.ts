@@ -720,6 +720,12 @@ export const de: Record<TranslationKey, Message> = {
   },
   'settings.chat.audit': 'Prüfprotokoll',
   'settings.chat.auditNote': 'Prüfprotokoll führen',
+  'settings.chat.offlineMode': 'Nur Modell-Endpunkt',
+  'settings.chat.offlineModeNote':
+    'Wenn aktiv, werden externe Dienste (models.dev, Live-Modelllisten, Update-Prüfung) nicht kontaktiert',
+  'settings.chat.disableCatalogRefresh': 'Katalogaktualisierung deaktivieren',
+  'settings.chat.disableCatalogRefreshNote':
+    'Der Modellkatalog (models.dev + Live-Liste) wird nicht aus dem Netz geladen; nur der lokale Cache wird verwendet',
   'settings.chat.execTimeout': 'Obergrenze für Befehls-Timeout (Sekunden)',
   'settings.chat.execTimeoutNote':
     'Globale Obergrenze für lange Build-/Test-Befehle (1–600 s). Standard: 300 s.',

@@ -837,6 +837,8 @@ export default function SettingsModal({ open, onClose }: Props) {
     s.setTeamBudgetTokens(draft.teamBudgetTokens);
     s.setTeamBudgetUsd(draft.teamBudgetUsd);
     s.setAuditEnabled(draft.auditEnabled);
+    s.setOfflineMode(draft.offlineMode);
+    s.setDisableCatalogRefresh(draft.disableCatalogRefresh);
     s.setContrast(draft.contrast);
     s.setUiFont(draft.uiFont);
     s.setClockFormat(draft.clockFormat);

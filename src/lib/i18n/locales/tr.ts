@@ -708,6 +708,12 @@ export const tr = {
   },
   'settings.chat.audit': 'Denetim kaydı',
   'settings.chat.auditNote': 'Denetim kaydını tut',
+  'settings.chat.offlineMode': 'Yalnızca model endpoint’i',
+  'settings.chat.offlineModeNote':
+    'Açıkken models.dev, canlı model listesi ve güncelleme kontrolü gibi dış servis çağrıları yapılmaz',
+  'settings.chat.disableCatalogRefresh': 'Katalog yenilemesini kapat',
+  'settings.chat.disableCatalogRefreshNote':
+    'Model kataloğu (models.dev + canlı liste) ağdan yenilenmez; yalnızca yerel önbellek kullanılır',
   'settings.chat.execTimeout': 'Komut zaman aşımı üst sınırı (saniye)',
   'settings.chat.execTimeoutNote':
     'Uzun build/test komutları için genel üst sınır (1–600 sn). Varsayılan: 300 sn.',

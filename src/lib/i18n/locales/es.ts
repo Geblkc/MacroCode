@@ -721,6 +721,12 @@ export const es: Record<TranslationKey, Message> = {
   },
   'settings.chat.audit': 'Registro de auditoría',
   'settings.chat.auditNote': 'Mantener un registro de auditoría',
+  'settings.chat.offlineMode': 'Solo el endpoint del modelo',
+  'settings.chat.offlineModeNote':
+    'Cuando está activado no se contacta con servicios externos (models.dev, listas de modelos en vivo, comprobación de actualizaciones)',
+  'settings.chat.disableCatalogRefresh': 'Desactivar la actualización del catálogo',
+  'settings.chat.disableCatalogRefreshNote':
+    'El catálogo de modelos (models.dev + lista en vivo) no se descarga de la red; solo se usa la caché local',
   'settings.chat.execTimeout': 'Límite superior del tiempo de comando (segundos)',
   'settings.chat.execTimeoutNote':
     'Límite global para comandos largos de build/test (1–600 s). Por defecto: 300 s.',

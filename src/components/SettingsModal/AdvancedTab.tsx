@@ -171,6 +171,24 @@ export default function AdvancedTab({ draft, patch, onCommandPolicyChange }: Pro
           />
           <span>{t('settings.chat.auditNote')}</span>
         </div>
+
+        <div className="checkrow" id="setting-offlineMode">
+          <Switch
+            checked={draft.offlineMode}
+            onChange={(v) => patch({ offlineMode: v })}
+            label={t('settings.chat.offlineMode')}
+          />
+          <span>{t('settings.chat.offlineModeNote')}</span>
+        </div>
+
+        <div className="checkrow" id="setting-disableCatalogRefresh">
+          <Switch
+            checked={draft.disableCatalogRefresh}
+            onChange={(v) => patch({ disableCatalogRefresh: v })}
+            label={t('settings.chat.disableCatalogRefresh')}
+          />
+          <span>{t('settings.chat.disableCatalogRefreshNote')}</span>
+        </div>
       </div>
       <ConfirmDialog
         open={pendingPolicy !== null}

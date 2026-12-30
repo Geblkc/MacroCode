@@ -130,6 +130,10 @@ export interface Draft {
   teamBudgetTokens: number;
   teamBudgetUsd: number;
   auditEnabled: boolean;
+  /** Faz 5 (Harness): yalnızca model endpoint'i modu. */
+  offlineMode: boolean;
+  /** Faz 5 (Harness): katalog yenilemesini kapat. */
+  disableCatalogRefresh: boolean;
   /** Görünüm: yüksek kontrast paleti. */
   contrast: 'normal' | 'high';
   /** Görünüm: arayüz kabuğu fontu. */
@@ -301,7 +305,15 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
   chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],
   mcp: ['mcps', 'mcpTimeoutMs'],
   acp: ['acps'],
-  advanced: ['commandPolicy', 'customAllowList', 'execTimeoutMs', 'agentMaxSteps', 'auditEnabled'],
+  advanced: [
+    'commandPolicy',
+    'customAllowList',
+    'execTimeoutMs',
+    'agentMaxSteps',
+    'auditEnabled',
+    'offlineMode',
+    'disableCatalogRefresh',
+  ],
   about: [],
 };
 
