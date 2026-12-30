@@ -4,11 +4,17 @@
 
 # Build / bağımlılık çıktıları
 dist/
+dist-cli/
 node_modules/
 bundles/
 coverage/
 src-tauri/target/
 src-tauri/gen/
+mobile/src-tauri/target/
+mobile/src-tauri/gen/
+mobile/src-tauri/icons/
+mobile/public/
+mobile/package-lock.json
 
 # Kilit dosyaları (Dependabot yönetir)
 package-lock.json

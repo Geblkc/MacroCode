@@ -2,8 +2,16 @@
 node_modules/
 # build
 dist/
+dist-cli/
 src-tauri/target/
 src-tauri/gen/
+# mobil (Tauri v2) üretilen dosyalar — /mobile kendi .gitignore'una da sahiptir
+mobile/node_modules/
+mobile/dist/
+mobile/src-tauri/target/
+mobile/src-tauri/gen/
+mobile/android/
+mobile/ios/
 # dağıtım çıktıları (scripts/build-linux.sh toplar)
 bundles/
 # os

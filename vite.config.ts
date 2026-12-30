@@ -37,6 +37,12 @@ export default defineConfig({
   test: {
     // `.macrocode/backups` ajan tarafından workspace'e yazılır; yedekler
     // orijinal adı taşısa bile test olarak toplanmamalı.
-    exclude: [...configDefaults.exclude, '**/.macrocode/**', '**/src-tauri/**'],
+    exclude: [
+      ...configDefaults.exclude,
+      '**/.macrocode/**',
+      '**/src-tauri/**',
+      // Mobil uygulama kendi package.json/tsconfig'ine ve test komutuna sahip.
+      '**/mobile/**',
+    ],
   },
 });

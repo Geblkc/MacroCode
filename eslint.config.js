@@ -14,10 +14,12 @@ export default tseslint.config(
   {
     ignores: [
       'dist/',
+      'dist-cli/',
       'node_modules/',
       'bundles/',
       'src-tauri/target/',
       'src-tauri/gen/',
+      'mobile/',
       'public/fonts/',
       'coverage/',
       '.macrocode/',
