@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+#
+# MacroCode headless CLI imajı — GUI, WebKitGTK, GTK, Xvfb veya Rust gerekmez.
+# Yalnızca Node 22 ile derlenen `dist-cli/macrocode.js` paketini çalıştırır.
+#
+#   docker build -f Dockerfile.headless -t macrocode-headless:1.4.6 .
+#   docker run --rm -v "$PWD:/workspace" -w /workspace \
+#     -e MACROCODE_API_KEY="$MACROCODE_API_KEY" \
+#     macrocode-headless:1.4.6 --prompt "Görevi tamamla" ...
+#
+# Ayrıntı: docs/HEADLESS.md
+
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+
+# Bağımlılıklar lockfile üzerinden sabitlenir (npm ci).
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+
+# Kaynak + CLI paketleme betiği
+COPY tsconfig.json ./
+COPY scripts ./scripts
+COPY src ./src
+RUN npm run build:cli
+
+# ── Runtime aşaması ────────────────────────────────────────────────────────
+FROM node:22-bookworm-slim AS runtime
+WORKDIR /app
+
+ENV NODE_ENV=production
+# /workspace mount edildiğinde yazılabilir olmalı; kök olmayan kullanıcı.
+RUN groupadd --gid 10001 macrocode \
+  && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin macrocode \
+  && mkdir -p /workspace \
+  && chown -R macrocode:macrocode /workspace /app
+
+# Yalnızca derlenmiş CLI paketi kopyalanır — node_modules, React, Tauri yok.
+COPY --from=build /app/dist-cli ./dist-cli
+
+USER macrocode
+WORKDIR /workspace
+
+# Her ortamda tek komut: macrocode
+RUN printf '#!/bin/sh\nexec node /app/dist-cli/macrocode.js "$@"\n' > /usr/local/bin/macrocode \
+  && chmod +x /usr/local/bin/macrocode
+
+ENTRYPOINT ["macrocode"]

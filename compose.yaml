@@ -1,0 +1,62 @@
+# MacroCode headless — örnek Compose yapılandırması
+#
+# Harness + (isteğe bağlı) bir model proxy'si aynı ağda çalışır.
+# `docker compose run --rm harness ...` ile görev verilir;
+# `--network none` ya da `internal: true` ağ desteği benchmark koşuları için
+# önerilir (dışarıya çıkış yok, yalnızca proxy'ye erişim).
+#
+#   MACROCODE_API_KEY=... docker compose run --rm harness \
+#     --prompt "Görevi tamamla" --provider openai --api-format openai-chat \
+#     --base-url http://proxy:8080/v1 --model model-adi --auto-approve
+
+services:
+  harness:
+    image: macrocode-headless:1.4.6 # digest ile sabitlemek için: image@sha256:...
+    build:
+      context: .
+      dockerfile: Dockerfile.headless
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    environment:
+      MACROCODE_API_KEY: ${MACROCODE_API_KEY:?MACROCODE_API_KEY gerekli}
+      # MACROCODE_PROVIDER: openai
+      # MACROCODE_API_FORMAT: openai-chat
+      # MACROCODE_BASE_URL: http://proxy:8080/v1
+      # MACROCODE_MODEL: model-adi
+      # MACROCODE_CONTEXT_WINDOW: "128000"
+      # MACROCODE_MAX_OUTPUT_TOKENS: "32768"
+    networks:
+      - harness
+    # Yalnızca harici ağ çıkışı kapalı, proxy'ye iç ağdan erişilir:
+    # (Benchmark koşularında `docker run --network none` de kullanılabilir.)
+    # extra_hosts:
+    #   - "proxy:10.0.0.2"
+
+  # Örnek model proxy'si (kendi OpenAI-uyumlu proxy'nizi buraya koyun).
+  # Yorumu kaldırıp `base-url: http://proxy:8080/v1` ile kullanın.
+  #
+  # proxy:
+  #   image: ghcr.io/ornek/model-proxy:1.0.0
+  #   environment:
+  #     UPSTREAM_API_KEY: ${PROXY_UPSTREAM_KEY}
+  #   networks:
+  #     - harness
+  #     - egress
+
+networks:
+  harness:
+    driver: bridge
+    # internal: true  # dış ağa çıkışı tamamen kapatmak için açın
+  # egress:
+
+# Benchmark koşuları için önerilen tam komut:
+#
+#   docker build -f Dockerfile.headless -t macrocode-headless:1.4.6 .
+#   docker run --rm --network none \
+#     -v "$PWD:/workspace" -w /workspace \
+#     -e MACROCODE_API_KEY="$MACROCODE_API_KEY" \
+#     macrocode-headless:1.4.6 \
+#     --prompt "Görevi tamamla" \
+#     --provider openai --api-format openai-chat \
+#     --base-url http://127.0.0.1:1/v1 --model test --auto-approve

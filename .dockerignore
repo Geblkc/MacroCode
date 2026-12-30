@@ -1,0 +1,44 @@
+# Sürüm kontrolü / araçlar
+.git
+.gitignore
+.github
+.husky
+.editorconfig
+
+# Bağımlılıklar ve build çıktıları (imaj içinde yeniden üretilir)
+node_modules
+dist
+dist-cli
+bundles
+coverage
+src-tauri/target
+src-tauri/gen
+
+# Masaüstü / mobil / tasarım / belgeler — headless imajı için gereksiz
+mobile
+design
+promo
+docs
+examples
+src-tauri
+.vscode
+.idea
+
+# Ajan çalışma alanı ve yerel dosyalar
+.macrocode
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+keys.json
+tmp
+.tmp
+.tmp-*
+
+# README alternatif dilleri ve tasarım varlıkları
+public
+*.gif
+*.mp4
+*.png
