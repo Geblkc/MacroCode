@@ -215,8 +215,19 @@ export interface AgentDeps {
   onAttemptStart?: () => unknown;
   /** `onAttemptStart` ile alınan görüntüyü geri yükler. */
   onAttemptRollback?: (snapshot: unknown) => void;
-  /** Faz 6: doluysa her tool kararı audit_log'a yazılır. */
+  /** Faz 6: doluysa her tool kararı audit_log'a yazılır (masaüstü SQLite). */
   auditSessionId?: string;
+  /**
+   * Alternatif denetim yazıcısı (runtime.audit). Verilirse `auditSessionId`
+   * yerine bu kullanılır — headless CLI'da SQLite'a dokunulmaz.
+   */
+  audit?: (entry: {
+    sessionId: string;
+    tool: string;
+    argsPreview: string;
+    decision: string;
+    result: string;
+  }) => void | Promise<void>;
   /**
    * Faz 11: prompt cache — agent döngüsünde en büyük maliyet kalemi budur
    * (sistem prompt'u + geçmiş her turda yeniden gönderilir).
@@ -944,16 +955,21 @@ type AuditDecision = 'allowed-auto' | 'allowed-approval' | 'denied' | 'approved'
 
 function audit(deps: AgentDeps, call: ToolCall, decision: AuditDecision, result: string): void {
   const sessionId = deps.auditSessionId;
-  if (!sessionId) return;
-  void appendAudit({
-    sessionId,
+  if (!sessionId && !deps.audit) return;
+  const entry = {
+    sessionId: sessionId ?? 'cli',
     tool: boundedToolName(call.name),
     // L6/L7: alan-adı redaksiyonu (apiKey/token/secret…) yapısal olarak
     // uygulanır; appendAudit ayrıca değer kalıplarını maskeler.
     argsPreview: JSON.stringify(redact(call.args ?? {})).slice(0, 200),
     decision,
     result: result.slice(0, 200),
-  }).catch(() => {});
+  };
+  if (deps.audit) {
+    void Promise.resolve(deps.audit(entry)).catch(() => {});
+    return;
+  }
+  void appendAudit(entry).catch(() => {});
 }
 
 /**

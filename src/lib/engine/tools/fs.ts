@@ -1,43 +1,22 @@
 /**
- * Faz C — FS araçları (Tauri invoke wrapper).
- * Tarayıcı-dev'de Rust yoksa açıklayıcı hata döner.
+ * Faz C — FS araçları (ToolRuntime üzerinden: masaüstünde Tauri, CLI'da Node).
  */
 import { strArg } from '../toolspec';
 import type { ToolCall } from '../types';
 import { decideTool } from '../policy';
 import { t } from '../../i18n/core';
+import { getToolRuntime } from '../../runtime';
+import type { DirEntry, ReadFileResult } from '../../runtime/types';
 
-export interface DirEntry {
-  name: string;
-  is_dir: boolean;
-}
-
-async function invokeRust<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
-  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<T>(cmd, args);
-  }
-  throw new Error(
-    `${cmd} yalnızca Tauri'de çalışır · /root ile workspace seçip masaüstü uygulamada dene`,
-  );
-}
+export type { DirEntry, ReadFileResult };
 
 export async function toolListDir(root: string, call: ToolCall): Promise<string> {
   const d = decideTool('list_dir', call.args, 'manual');
   if (!d.allowed) throw new Error(d.reason ?? t('tool.forbiddenPath'));
   const path = strArg(call.args, 'path', '');
-  const entries = await invokeRust<DirEntry[]>('list_dir', { root, path });
+  const entries = await getToolRuntime().listDir(root, path);
   if (entries.length === 0) return t('tool.emptyDir');
   return entries.map((e) => `${e.is_dir ? 'dir  ' : 'file '} ${e.name}`).join('\n');
-}
-
-export interface ReadFileResult {
-  content: string;
-  truncated: boolean;
-  next_offset?: number | null;
-  next_column?: number | null;
-  total_lines?: number | null;
-  artifact?: boolean;
 }
 
 /**
@@ -86,9 +65,7 @@ export async function toolReadFile(root: string, call: ToolCall): Promise<string
     typeof columnRaw === 'number' && Number.isFinite(columnRaw)
       ? Math.max(1, Math.floor(columnRaw))
       : null;
-  const out = await invokeRust<ReadFileResult>('read_file', {
-    root,
-    path,
+  const out = await getToolRuntime().readFile(root, path, {
     limit,
     ...(offset !== null ? { offset } : {}),
     ...(column !== null ? { column } : {}),
@@ -110,10 +87,8 @@ export async function toolGrep(root: string, call: ToolCall): Promise<string> {
     typeof limitRaw === 'number' && Number.isFinite(limitRaw)
       ? Math.min(2_000, Math.max(1, Math.floor(limitRaw)))
       : null;
-  const hits = await invokeRust<Array<{ path: string; line: number; text: string }>>('grep_files', {
-    root,
-    pattern,
-    path: path || null,
+  const hits = await getToolRuntime().grep(root, pattern, {
+    ...(path ? { path } : {}),
     ...(regex ? { regex: true } : {}),
     ...(include ? { include } : {}),
     ...(caseSensitive === false ? { caseSensitive: false } : {}),
@@ -129,11 +104,7 @@ export async function toolGlob(root: string, call: ToolCall): Promise<string> {
   const pattern = strArg(call.args, 'pattern', '');
   if (!pattern) throw new Error('pattern gerekli');
   const path = strArg(call.args, 'path', '');
-  const hits = await invokeRust<DirEntry[]>('glob_files', {
-    root,
-    pattern,
-    path: path || null,
-  });
+  const hits = await getToolRuntime().glob(root, pattern, path ? { path } : {});
   if (hits.length === 0) return t('tool.noMatch');
   return hits.map((e) => `${e.is_dir ? 'dir  ' : 'file '} ${e.name}`).join('\n');
 }

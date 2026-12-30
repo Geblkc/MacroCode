@@ -95,13 +95,7 @@ export function clearPending(): void {
   pending.clear();
 }
 
-async function invokeRust<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
-  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<T>(cmd, args);
-  }
-  throw new Error(`${cmd} yalnızca Tauri'de çalışır`);
-}
+import { getToolRuntime } from '../../runtime';
 
 /**
  * Esnek ve çok kademeli arama-değiştirme motoru (toleranslı hunk eşleme).
@@ -256,24 +250,17 @@ async function readOldFileSafe(
       return '';
     }
   }
-  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+  try {
+    // Kesintisiz tam okuyucu (1000+ satırlık büyük dosyaları da eksiksiz okur).
+    return await getToolRuntime().readFileFull(root, path);
+  } catch {
     try {
-      // Kesintisiz tam okuyucu (1000+ satırlık büyük dosyaları da eksiksiz okur)
-      return await invokeRust<string>('read_file_full', { root, path });
+      const out = await getToolRuntime().readFile(root, path, { limit: 1000 });
+      return out.content;
     } catch {
-      try {
-        const out = await invokeRust<{ content: string; truncated?: boolean }>('read_file', {
-          root,
-          path,
-          limit: 1000,
-        });
-        return out.content;
-      } catch {
-        return '';
-      }
+      return '';
     }
   }
-  return '';
 }
 
 /** Tool çağrısı: sadece önizleme üretir, dosyaya dokunmaz. */
@@ -343,11 +330,15 @@ export async function applyPendingPatch(
       );
     }
   }
-  await invokeRust('apply_patch', { root, path: p.path, content: p.content });
+  await getToolRuntime().applyPatch(root, p.path, p.content);
   return `/// uygulandı: ${p.path}`;
 }
 
-/** Son veya belirtilen yamayı geri alır. */
+/** Son veya belirtilen yamayı geri alır (yalnızca Tauri masaüstünde). */
 export async function undoLastPatch(root: string, backupId?: string): Promise<string> {
-  return invokeRust<string>('undo_patch', { root, backupId: backupId || null });
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+    throw new Error("undo_patch yalnızca Tauri'de çalışır");
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('undo_patch', { root, backupId: backupId || null });
 }

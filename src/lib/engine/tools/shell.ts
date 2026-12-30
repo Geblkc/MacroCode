@@ -12,40 +12,16 @@ import { decideTool, isPathSafe } from '../policy';
 import { DEFAULT_COMMAND_POLICY } from '../commandPolicy';
 import type { ApprovalMode, CommandPolicy } from '../types';
 import { t } from '../../i18n/core';
+import { getToolRuntime, tryGetToolRuntime } from '../../runtime';
+import type { ExecOut, ExecStream } from '../../runtime/types';
+
+export type { ExecOut, ExecStream };
 
 export interface ExecResult {
   stdout: string;
   code: number;
   truncated: boolean;
 }
-
-interface ExecOut {
-  stdout: string;
-  stderr: string;
-  /** Rust backend'in ortak output policy'den geçirdiği model payload'ı. */
-  output?: string;
-  artifact?: {
-    path: string;
-    bytes: number;
-    lines: number;
-    summary: string;
-  };
-  hard?: boolean;
-  /** Drain timeout nedeniyle yakalama eksik tamamlandıysa Rust işaretler. */
-  capture_incomplete?: boolean;
-  code: number;
-  truncated: boolean;
-  cancelled?: boolean;
-  timed_out?: boolean;
-}
-
-/** P0.2 — Rust `ExecEvent` ile birebir (tag: `k`). */
-type ExecEvent =
-  | { k: 'stdout'; data: string }
-  | { k: 'stderr'; data: string }
-  | { k: 'exit'; code: number; truncated: boolean; cancelled: boolean; timed_out: boolean };
-
-export type ExecStream = 'stdout' | 'stderr';
 
 export const EXEC_TIMEOUT_MIN_MS = 1_000;
 export const EXEC_TIMEOUT_MAX_MS = 600_000;
@@ -55,10 +31,6 @@ export const EXEC_TIMEOUT_NORMAL_MS = 30_000;
 export const EXEC_TIMEOUT_TEST_MS = 120_000;
 /** Build/install/paketleme varsayılanı. */
 export const EXEC_TIMEOUT_BUILD_MS = 300_000;
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Komut türüne göre makul varsayılan timeout. Model `timeoutMs` vermezse
@@ -123,27 +95,13 @@ export function resolveExecTimeout(
   return Math.max(EXEC_TIMEOUT_MIN_MS, Math.min(upper, Math.round(chosen)));
 }
 
-async function invokeExec(
-  args: Record<string, unknown>,
-  onStream?: (stream: ExecStream, data: string) => void,
-): Promise<ExecOut> {
-  if (isTauriRuntime()) {
-    const { invoke, Channel } = await import('@tauri-apps/api/core');
-    const channel = new Channel<ExecEvent>((ev) => {
-      if (ev.k === 'stdout') onStream?.('stdout', ev.data);
-      else if (ev.k === 'stderr') onStream?.('stderr', ev.data);
-    });
-    return invoke<ExecOut>('exec_cmd_stream', { ...args, onEvent: channel });
-  }
-  throw new Error(`exec_cmd_stream yalnızca Tauri'de çalışır`);
-}
-
 /** Çalışan bir exec'i iptal eder (kart üzerindeki durdur düğmesi). */
 export async function cancelExec(runId: string): Promise<boolean> {
-  if (!isTauriRuntime() || !runId) return false;
+  if (!runId) return false;
+  const rt = tryGetToolRuntime();
+  if (!rt) return false;
   try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<boolean>('exec_cancel', { runId });
+    return await rt.cancelExec(runId);
   } catch {
     return false;
   }
@@ -230,7 +188,7 @@ export async function toolExec(
   // (TS kapısı geçse bile Rust reddetmesin → özellik uçtan uca çalışsın).
   const extraAllow = opts?.extraAllow ?? {};
   const timeoutMs = resolveExecTimeout(call, cmd, rawArgs, opts?.maxTimeoutMs);
-  const out = await invokeExec(
+  const out = await getToolRuntime().exec(
     {
       runId: call.id,
       cmd,
@@ -240,13 +198,12 @@ export async function toolExec(
       root,
       extraAllow,
       allowUnlisted,
-      // Onaysız salt-okunur yol: Rust yalnızca `_readOnly` tablosundaki
-      // komutları kabul eder (TS policy atlatılsa bile). `full-access`
-      // kullanıcının açık "tümüne izin ver" kararıdır → tablo zorlanmaz
-      // (rm/predicate/jail sert kilitleri Rust'ta yine çalışır).
+      // Onaysız salt-okunur yol: yalnızca `_readOnly` tablosundaki komutlar
+      // kabul edilir (TS policy atlatılsa bile). `full-access` kullanıcının
+      // açık "tümüne izin ver" kararıdır → tablo zorlanmaz (rm/predicate/jail
+      // sert kilitleri her kademede geçerli kalır).
       readOnly: !!opts?.readOnly && !opts?.approved && !fullAccess,
-      // Komut kademesi kill-switch'i: `off` → Rust allowlist'ten ÖNCE
-      // reddeder (TS policy atlatılsa bile komut çalışmaz).
+      // Komut kademesi kill-switch'i: `off` → allowlist'ten ÖNCE reddedilir.
       commandsEnabled: commandPolicy !== 'off',
     },
     opts?.onStream,

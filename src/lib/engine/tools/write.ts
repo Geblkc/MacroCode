@@ -6,16 +6,7 @@ import { strArg } from '../toolspec';
 import type { ToolCall } from '../types';
 import { decideTool } from '../policy';
 import { t } from '../../i18n/core';
-
-async function invokeRust<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
-  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<T>(cmd, args);
-  }
-  throw new Error(
-    `${cmd} yalnızca Tauri'de çalışır · /root ile workspace seçip masaüstü uygulamada dene`,
-  );
-}
+import { getToolRuntime } from '../../runtime';
 
 export async function toolWriteFile(
   root: string,
@@ -31,7 +22,7 @@ export async function toolWriteFile(
   if (writeImpl) {
     await writeImpl(root, path, content);
   } else {
-    await invokeRust('write_file', { root, path, content });
+    await getToolRuntime().writeFile(root, path, content);
   }
   return `/// oluşturuldu: ${path}`;
 }

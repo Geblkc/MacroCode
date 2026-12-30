@@ -197,22 +197,22 @@ export function toolOutputArtifactPath(name: string): string {
   return `${TOOL_OUTPUT_DIR}/${name}`;
 }
 
-/** Tam çıktıyı Rust backend'inin güvenli artifact klasörüne yazar. */
+/**
+ * Tam çıktıyı güvenli artifact klasörüne yazar (Tauri'de Rust, CLI'da Node
+ * runtime). Runtime yoksa açıklayıcı hata döner.
+ */
 export async function storeToolOutput(root: string, content: string): Promise<ToolArtifact> {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
-    throw new Error("tool output artifact store yalnızca Tauri'de çalışır");
+  const { tryGetToolRuntime } = await import('../runtime');
+  const rt = tryGetToolRuntime();
+  if (!rt) {
+    throw new Error("tool output artifact store yalnızca Tauri'de veya Node runtime'da çalışır");
   }
-  const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<ToolArtifact>('store_tool_output', {
-    root,
-    name: createToolOutputName(),
-    content,
-  });
+  return rt.storeToolOutput(root, content);
 }
 
 /**
  * Eski `.macrocode/tool-outputs` artifact'lerini temp konumuna taşır.
- * Tauri dışında (tarayıcı-dev) sessizce 0 döner.
+ * Tauri dışında (tarayıcı-dev / CLI) sessizce 0 döner.
  */
 export async function migrateLegacyToolOutputs(root: string): Promise<number> {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return 0;
