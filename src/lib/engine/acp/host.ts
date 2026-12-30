@@ -13,7 +13,7 @@
  */
 import { AcpError } from './protocol';
 import { DEFAULT_COMMAND_POLICY, normalizeCommandPolicy } from '../commandPolicy';
-import type { CommandPolicy } from '../types';
+import type { ApprovalMode, CommandPolicy } from '../types';
 
 /**
  * ACP terminali kademe altında açık mı?
@@ -151,6 +151,9 @@ export function defaultAcpHostImpl(rootRef: { value: string }): AcpHostImpl {
         allowUnlisted: true,
         readOnly: false,
         commandsEnabled: opts.commandsEnabled !== false,
+        // ACP `terminal/create` env listesi: yalnız bu isteğe özel ek ortam
+        // değişkenleri. `null` = devral (mevcut ortam korunur).
+        env: Object.keys(opts.env).length > 0 ? opts.env : null,
         onEvent: channel,
       });
       const output = typeof out.output === 'string' ? out.output : out.stdout;
@@ -177,6 +180,14 @@ export interface AcpHostOptions {
   root: string;
   /** Terminal isteklerine izin verilsin mi (onay modu `auto-read` → hayır). */
   allowTerminal: boolean;
+  /**
+   * Yerel onay modu: `auto-read` → dosya yazma kapalı; `auto-edit` → doğrudan
+   * yaz; `manual` → `approveWrite` onayı gerekir. Verilmezse `manual` (güvenli
+   * varsayılan: onaylayıcı yoksa yazma reddedilir).
+   */
+  approvalMode?: ApprovalMode;
+  /** `manual` modda `fs/write_text_file` için kullanıcı onayı (yoksa ret). */
+  approveWrite?: (req: { relPath: string; content: string }) => Promise<boolean>;
   /**
    * Komut kademesi (global kullanıcı ayarı). `off` ve `readonly` kademelerinde
    * ACP ajanının terminal istekleri de kapalıdır: ajan kendi komutlarını
@@ -336,8 +347,25 @@ export function createAcpHost(opts: AcpHostOptions): AcpHostBinding {
           throw invalidParams('acp: fs/write_text_file.content eksik');
         }
         const rel = resolveRelative(rawPath);
-        opts.onFileAccess?.('write', rel);
+        // Onay modu kapısı: `auto-read` (salt-okunur keşif) yazmayı tümüyle
+        // kapatır; `manual` kullanıcı onayı ister. Varsayılan `manual`dir.
+        const approvalMode: ApprovalMode = opts.approvalMode ?? 'manual';
+        if (approvalMode === 'auto-read') {
+          throw new AcpError('acp: dosya yazma bu onay modunda kapalı (auto-read)', -32603);
+        }
+        if (approvalMode !== 'auto-edit') {
+          const approved = opts.approveWrite
+            ? await opts.approveWrite({ relPath: rel, content: p.content })
+            : false;
+          if (!approved) {
+            throw new AcpError(
+              'acp: dosya yazma kullanıcı onayı gerektiriyor (manual) — onaylayıcı yok veya reddetti',
+              -32603,
+            );
+          }
+        }
         await impl.writeFile(rel, p.content);
+        opts.onFileAccess?.('write', rel);
         return null;
       });
 

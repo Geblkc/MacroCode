@@ -129,7 +129,7 @@ describe('ACP host — fs/*', () => {
     ).rejects.toMatchObject({ code: -32602 });
   });
 
-  it('fs/write_text_file göreli yolla yazar', async () => {
+  it('fs/write_text_file göreli yolla yazar (auto-edit)', async () => {
     const client = fakeClient();
     let written: { rel: string; content: string } | null = null;
     const impl = fakeImpl({
@@ -137,13 +137,109 @@ describe('ACP host — fs/*', () => {
         written = { rel, content };
       },
     });
-    createAcpHost({ root: '/work/proje', allowTerminal: true, impl }).attach(client);
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      approvalMode: 'auto-edit',
+      impl,
+    }).attach(client);
     await client.handlers.get('fs/write_text_file')?.({
       sessionId: 's',
       path: '/work/proje/src/a.ts',
       content: 'merhaba',
     });
     expect(written).toEqual({ rel: 'src/a.ts', content: 'merhaba' });
+  });
+
+  it('fs/write_text_file: auto-read modunda reddedilir, yazma çağrılmaz', async () => {
+    const client = fakeClient();
+    let writeCalls = 0;
+    const impl = fakeImpl({
+      async writeFile() {
+        writeCalls += 1;
+      },
+    });
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: false,
+      approvalMode: 'auto-read',
+      impl,
+    }).attach(client);
+    await expect(
+      client.handlers.get('fs/write_text_file')?.({
+        sessionId: 's',
+        path: '/work/proje/src/a.ts',
+        content: 'x',
+      }),
+    ).rejects.toThrow(/auto-read/);
+    expect(writeCalls).toBe(0);
+  });
+
+  it('fs/write_text_file: manual + onaylayıcı yoksa reddedilir', async () => {
+    const client = fakeClient();
+    let writeCalls = 0;
+    const impl = fakeImpl({
+      async writeFile() {
+        writeCalls += 1;
+      },
+    });
+    createAcpHost({ root: '/work/proje', allowTerminal: true, impl }).attach(client);
+    await expect(
+      client.handlers.get('fs/write_text_file')?.({
+        sessionId: 's',
+        path: '/work/proje/src/a.ts',
+        content: 'x',
+      }),
+    ).rejects.toThrow(/manual/);
+    expect(writeCalls).toBe(0);
+  });
+
+  it('fs/write_text_file: manual + onaylayıcı true → yazar', async () => {
+    const client = fakeClient();
+    let written: { rel: string; content: string } | null = null;
+    const impl = fakeImpl({
+      async writeFile(rel, content) {
+        written = { rel, content };
+      },
+    });
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      approvalMode: 'manual',
+      approveWrite: async () => true,
+      impl,
+    }).attach(client);
+    await client.handlers.get('fs/write_text_file')?.({
+      sessionId: 's',
+      path: '/work/proje/src/a.ts',
+      content: 'onaylı',
+    });
+    expect(written).toEqual({ rel: 'src/a.ts', content: 'onaylı' });
+  });
+
+  it('fs/write_text_file: manual + onaylayıcı false → reddedilir, yazma çağrılmaz', async () => {
+    const client = fakeClient();
+    let writeCalls = 0;
+    const impl = fakeImpl({
+      async writeFile() {
+        writeCalls += 1;
+      },
+    });
+    createAcpHost({
+      root: '/work/proje',
+      allowTerminal: true,
+      approvalMode: 'manual',
+      approveWrite: async () => false,
+      impl,
+    }).attach(client);
+    await expect(
+      client.handlers.get('fs/write_text_file')?.({
+        sessionId: 's',
+        path: '/work/proje/src/a.ts',
+        content: 'x',
+      }),
+    ).rejects.toThrow(/manual/);
+    expect(writeCalls).toBe(0);
   });
 
   it('fs/write_text_file jail dışı yolu reddeder', async () => {

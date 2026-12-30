@@ -51,6 +51,17 @@ interface JsonMsg {
   error?: unknown;
 }
 
+/** `transport.close` çağrı sayacı — el sıkışma temizliği testleri için. */
+function countCloses(transport: AcpTransport): () => number {
+  let n = 0;
+  const original = transport.close.bind(transport);
+  transport.close = async () => {
+    n += 1;
+    await original();
+  };
+  return () => n;
+}
+
 const INC: AcpHostImpl = {
   async readFile() {
     return { content: 'dosya içeriği' };
@@ -208,7 +219,7 @@ describe('openAcpSession — el sıkışma ve oturum', () => {
     await session.dispose();
   });
 
-  it('session/new hatası oturumu düşürür', async () => {
+  it('session/new hatası oturumu düşürür ve transportu kapatır', async () => {
     const agent = fakeAgent((msg, send) => {
       if (msg.method === 'initialize') {
         send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
@@ -219,6 +230,7 @@ describe('openAcpSession — el sıkışma ve oturum', () => {
         return;
       }
     });
+    const closed = countCloses(agent.transport);
     await expect(
       openAcpSession({
         command: 'fake',
@@ -229,6 +241,34 @@ describe('openAcpSession — el sıkışma ve oturum', () => {
         onEvent: () => {},
       }),
     ).rejects.toThrow(/oturum açılamadı/);
+    // Ajan süreci/okuma kanalı sızmasın: el sıkışma hatası transportu kapatır.
+    expect(closed()).toBeGreaterThan(0);
+  });
+
+  it('session/new yanıtı bozuksa oturum düşer ve transport kapanır', async () => {
+    const agent = fakeAgent((msg, send) => {
+      if (msg.method === 'initialize') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
+        return;
+      }
+      if (msg.method === 'session/new') {
+        // sessionId alanı yok → parseSessionNewResult fırlatır.
+        send({ jsonrpc: '2.0', id: msg.id, result: {} });
+        return;
+      }
+    });
+    const closed = countCloses(agent.transport);
+    await expect(
+      openAcpSession({
+        command: 'fake',
+        cwd: '/work/proje',
+        approvalMode: 'manual',
+        transport: agent.transport,
+        hostImpl: INC,
+        onEvent: () => {},
+      }),
+    ).rejects.toThrow();
+    expect(closed()).toBeGreaterThan(0);
   });
 });
 
@@ -503,6 +543,126 @@ describe('openAcpSession — ajanın fs istekleri', () => {
     };
     await session.prompt('oku');
     expect(gotError).toBe(true);
+    await session.dispose();
+  });
+
+  /** Prompt sırasında `fs/write_text_file` isteyen sahte ajan. */
+  function writeRequestAgent() {
+    return fakeAgent((msg, send) => {
+      if (msg.method === 'initialize') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
+        return;
+      }
+      if (msg.method === 'session/new') {
+        send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 's' } });
+        return;
+      }
+      if (msg.method === 'session/prompt') {
+        send({
+          jsonrpc: '2.0',
+          id: 503,
+          method: 'fs/write_text_file',
+          params: { sessionId: 's', path: '/work/proje/src/a.ts', content: 'yeni içerik' },
+        });
+        return;
+      }
+    });
+  }
+
+  /** Ajanın 503 numaralı fs yanıtını yakalar; sonra turu kapatır. */
+  function captureWriteReply(agent: ReturnType<typeof fakeAgent>): {
+    reply: () => string | null;
+    error: () => unknown;
+  } {
+    let reply: string | null = null;
+    let error: unknown = null;
+    let promptId: number | string | undefined;
+    const originalSend = agent.transport.send;
+    agent.transport.send = async (text) => {
+      const parsed = JSON.parse(text) as JsonMsg;
+      if (parsed.method === 'session/prompt') {
+        promptId = parsed.id;
+        return originalSend(text);
+      }
+      if (parsed.id === 503) {
+        if (parsed.error) error = parsed.error;
+        reply = JSON.stringify(parsed.result);
+        agent.push({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } });
+        return;
+      }
+      return originalSend(text);
+    };
+    return { reply: () => reply, error: () => error };
+  }
+
+  it('auto-read: ajan fs/write_text_file isterse hata alır, dosya yazılmaz', async () => {
+    const agent = writeRequestAgent();
+    let writeCalls = 0;
+    const session = await openAcpSession({
+      command: 'fake',
+      cwd: '/work/proje',
+      approvalMode: 'auto-read',
+      transport: agent.transport,
+      hostImpl: {
+        ...INC,
+        async writeFile() {
+          writeCalls += 1;
+        },
+      },
+      onEvent: () => {},
+    });
+    const captured = captureWriteReply(agent);
+    await session.prompt('yaz');
+    expect(captured.error()).toBeTruthy();
+    expect(writeCalls).toBe(0);
+    await session.dispose();
+  });
+
+  it('manual: kullanıcı onaylarsa fs/write_text_file yazılır', async () => {
+    const agent = writeRequestAgent();
+    let written: { rel?: string; content?: string } = {};
+    const session = await openAcpSession({
+      command: 'fake',
+      cwd: '/work/proje',
+      approvalMode: 'manual',
+      transport: agent.transport,
+      hostImpl: {
+        ...INC,
+        async writeFile(rel, content) {
+          written = { rel, content };
+        },
+      },
+      requestPermission: async () => 'allow',
+      onEvent: () => {},
+    });
+    const captured = captureWriteReply(agent);
+    await session.prompt('yaz');
+    expect(captured.error()).toBeNull();
+    expect(written).toEqual({ rel: 'src/a.ts', content: 'yeni içerik' });
+    await session.dispose();
+  });
+
+  it('manual: kullanıcı reddederse fs/write_text_file yazılmaz', async () => {
+    const agent = writeRequestAgent();
+    let writeCalls = 0;
+    const session = await openAcpSession({
+      command: 'fake',
+      cwd: '/work/proje',
+      approvalMode: 'manual',
+      transport: agent.transport,
+      hostImpl: {
+        ...INC,
+        async writeFile() {
+          writeCalls += 1;
+        },
+      },
+      requestPermission: async () => null,
+      onEvent: () => {},
+    });
+    const captured = captureWriteReply(agent);
+    await session.prompt('yaz');
+    expect(captured.error()).toBeTruthy();
+    expect(writeCalls).toBe(0);
     await session.dispose();
   });
 });

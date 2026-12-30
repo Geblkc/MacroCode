@@ -1949,6 +1949,41 @@ pub async fn exec_cmd(
 ///
 /// Güvenlik kapıları (`check_cmd`, cwd jail, symlink/dosya argümanı jail'i)
 /// `prepare_exec` üzerinden **spawn'dan önce** aynen çalışır. Çıktı satır
+/// Ek ortam değişkenlerini çocuk sürece uygular (mevcut ortam devralınır).
+fn apply_env(cmd: &mut tokio::process::Command, env: &HashMap<String, String>) {
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
+}
+
+/// ACP `terminal/create` ek ortam değişkenlerini doğrular.
+///
+/// Ad: boş olamaz, `=` veya `\0` içeremez, 256 baytı aşamaz. Değer: 32 KiB'i
+/// aşamaz, `\0` içeremez. Toplam değişken sayısı 256 ile sınırlıdır. Mevcut
+/// ortam devralınır — `env_clear()` çağrılmaz (PATH vb. korunur).
+fn validate_env(env: Option<HashMap<String, String>>) -> Result<HashMap<String, String>, String> {
+    let Some(raw) = env else {
+        return Ok(HashMap::new());
+    };
+    if raw.len() > 256 {
+        return Err(err("çok fazla ortam değişkeni (en fazla 256)"));
+    }
+    let mut clean = HashMap::with_capacity(raw.len());
+    for (name, value) in raw {
+        if name.is_empty() || name.len() > 256 {
+            return Err(err("geçersiz ortam değişkeni adı"));
+        }
+        if name.contains('=') || name.contains('\0') {
+            return Err(err(format!("geçersiz ortam değişkeni adı: {name}")));
+        }
+        if value.len() > 32 * 1024 || value.contains('\0') {
+            return Err(err(format!("geçersiz ortam değişkeni değeri: {name}")));
+        }
+        clean.insert(name, value);
+    }
+    Ok(clean)
+}
+
 /// satır `Channel<ExecEvent>` ile UI'a akar; nihai sonuç yine `ExecOut`'tur
 /// (eski sözleşme korunur).
 #[tauri::command]
@@ -1968,6 +2003,9 @@ pub async fn exec_cmd_stream(
     read_only: Option<bool>,
     // Komut kademesi kill-switch'i: `Some(false)` → komut hiç çalışmaz.
     commands_enabled: Option<bool>,
+    // ACP `terminal/create` ortam değişkenleri: yalnız ek değişkenler, mevcut
+    // ortam devralınır (`None` = ek yok). Adlarda `=` / `\0` reddedilir.
+    env: Option<HashMap<String, String>>,
     on_event: Channel<ExecEvent>,
     state: tauri::State<'_, ExecState>,
 ) -> Result<ExecOut, String> {
@@ -1975,6 +2013,7 @@ pub async fn exec_cmd_stream(
     if run_id.is_empty() || run_id.len() > 256 {
         return Err(err("geçersiz çalıştırma kimliği"));
     }
+    let extra_env = validate_env(env)?;
     let extra = extra_allow.unwrap_or_default();
     let dir = prepare_exec(
         &cmd,
@@ -2009,6 +2048,9 @@ pub async fn exec_cmd_stream(
 
     let mut child_cmd = tokio::process::Command::new(cmd.trim());
     proc_tree::configure_command(&mut child_cmd);
+    // ACP terminali ek ortam değişkenleri: mevcut ortam devralınır, yalnız
+    // istekte verilen adlar eklenir/ezilir (PATH vb. korunur).
+    apply_env(&mut child_cmd, &extra_env);
     child_cmd
         .args(&args)
         .current_dir(&dir)
@@ -2173,6 +2215,63 @@ mod tests {
     /// `exec_readonly`: yalnızca `_readOnly` tablosu onaysız geçer.
     fn check_cmd_ro(cmd: &str, args: &[String]) -> Result<(), String> {
         check_cmd(cmd, args, &serde_json::Map::new(), false, true)
+    }
+
+    /// ACP terminali ek ortam değişkenleri doğrulanır: geçerli adlar geçer,
+    /// `=`/`\0` içeren adlar ve `\0` içeren değerler reddedilir.
+    #[test]
+    fn acp_terminal_env_dogrulanir() {
+        assert!(validate_env(None).unwrap().is_empty());
+
+        let mut ok = HashMap::new();
+        ok.insert("FOO".to_string(), "bar".to_string());
+        assert_eq!(
+            validate_env(Some(ok))
+                .unwrap()
+                .get("FOO")
+                .map(String::as_str),
+            Some("bar")
+        );
+
+        for bad_name in ["A=B", "A\0B", ""] {
+            let mut map = HashMap::new();
+            map.insert(bad_name.to_string(), "x".to_string());
+            assert!(
+                validate_env(Some(map)).is_err(),
+                "ad reddedilmeliydi: {bad_name:?}"
+            );
+        }
+
+        let mut nul_value = HashMap::new();
+        nul_value.insert("FOO".to_string(), "a\0b".to_string());
+        assert!(validate_env(Some(nul_value)).is_err());
+
+        let mut too_many = HashMap::new();
+        for i in 0..257 {
+            too_many.insert(format!("V{i}"), "x".to_string());
+        }
+        assert!(validate_env(Some(too_many)).is_err());
+    }
+
+    /// `apply_env` ek değişkenleri çocuk sürece ekler ve mevcut ortamı
+    /// (PATH vb.) korur — `env_clear` çağrılmaz.
+    #[cfg(unix)]
+    #[test]
+    fn acp_terminal_env_cocuk_surece_gecer() {
+        let mut env = HashMap::new();
+        env.insert("MACROCODE_ACP_TEST".to_string(), "merhaba".to_string());
+        let mut cmd = tokio::process::Command::new("env");
+        apply_env(&mut cmd, &validate_env(Some(env)).unwrap());
+        let stdout = tauri::async_runtime::block_on(async {
+            let o = cmd.output().await.expect("env çalışmalı");
+            String::from_utf8_lossy(&o.stdout).into_owned()
+        });
+        assert!(
+            stdout.contains("MACROCODE_ACP_TEST=merhaba"),
+            "çıktı: {stdout}"
+        );
+        // Mevcut ortam korunur: PATH çıktıda bulunmalı.
+        assert!(stdout.contains("PATH="), "PATH devralınmalıydı");
     }
 
     /// P0.2 — timeout üst sınırı 600 sn'ye çıkarıldı; alt sınır 1 sn korunur.

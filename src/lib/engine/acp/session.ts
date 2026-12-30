@@ -130,9 +130,32 @@ export async function openAcpSession(opts: AcpSessionOptions): Promise<AcpSessio
     throw new AcpError('acp: transport verilmedi (stdio transport çağıran tarafta kurulur)');
   }
   const client = new AcpClient(transport, { timeoutMs: opts.initTimeoutMs ?? 60_000 });
+  // Ajanın bildirdiği oturum kimliği (`session/new` yanıtı). Host yazma
+  // onayı bu değere closure ile erişir — klonlama yapma.
+  let currentSessionId = '';
   const host = createAcpHost({
     root: opts.cwd,
     allowTerminal: opts.approvalMode !== 'auto-read',
+    approvalMode: opts.approvalMode,
+    // `manual` modda dosya yazma iznini mevcut kullanıcı kartı akışına bağla.
+    approveWrite: async ({ relPath, content }) => {
+      const req: AcpPermissionRequest = {
+        sessionId: currentSessionId || 'session',
+        toolCall: {
+          toolCallId: `fs-write:${relPath}`,
+          title: `Dosya yaz: ${relPath}`,
+          kind: 'edit',
+        },
+        options: [
+          { optionId: 'allow', name: 'İzin ver', kind: 'allow_once' },
+          { optionId: 'reject', name: 'Reddet', kind: 'reject_once' },
+        ],
+      };
+      // içerik karar için taşınmaz (kart başlık/yol gösterir).
+      void content;
+      const outcome = await resolvePermission(req, opts);
+      return outcome.outcome === 'selected';
+    },
     ...(opts.commandPolicy ? { commandPolicy: opts.commandPolicy } : {}),
     ...(opts.getCommandPolicy ? { getCommandPolicy: opts.getCommandPolicy } : {}),
     ...(opts.hostImpl ? { impl: opts.hostImpl } : {}),
@@ -148,7 +171,6 @@ export async function openAcpSession(opts: AcpSessionOptions): Promise<AcpSessio
   });
 
   // Oturum güncellemeleri (`session/update`).
-  let currentSessionId = '';
   client.onNotification('session/update', (params) => {
     const parsed = parseSessionUpdate(params);
     if (!parsed) return;
@@ -169,37 +191,40 @@ export async function openAcpSession(opts: AcpSessionOptions): Promise<AcpSessio
     throw e;
   };
 
-  // 1) initialize
-  let initRaw: unknown;
+  // El sıkışmanın tamamı (initialize + session/new + ayrıştırma) tek try
+  // içinde: herhangi bir adım fırlatırsa ajan süreci/okuma kanalı sızmasın.
+  let init: ReturnType<typeof parseInitializeResult>;
+  let sessionId: string;
   try {
-    initRaw = await client.request('initialize', {
+    // 1) initialize
+    const initRaw = await client.request('initialize', {
       protocolVersion: ACP_PROTOCOL_VERSION,
       clientCapabilities: clientCapabilities({ terminal: true, fs: true }),
       clientInfo: { name: APP_NAME, version: APP_VERSION, title: 'MacroCode' },
     });
+    init = parseInitializeResult(initRaw);
+    if (init.protocolVersion !== ACP_PROTOCOL_VERSION) {
+      // Farklı sürüm: uyumlu olabileceğimiz en yakın sürümü bildir ama devam et.
+      opts.onEvent({
+        k: 'notice',
+        text: `acp: ajan protokol sürümü ${init.protocolVersion} (beklenen ${ACP_PROTOCOL_VERSION})`,
+      });
+    }
+
+    // 2) session/new
+    const newRaw = await client.request('session/new', {
+      cwd: opts.cwd,
+      mcpServers: (opts.mcpServers ?? []).map((s) => ({
+        name: s.name,
+        command: s.command,
+        args: s.args,
+      })),
+    });
+    sessionId = parseSessionNewResult(newRaw).sessionId;
+    currentSessionId = sessionId;
   } catch (e) {
     return abortHandshake(e);
   }
-  const init = parseInitializeResult(initRaw);
-  if (init.protocolVersion !== ACP_PROTOCOL_VERSION) {
-    // Farklı sürüm: uyumlu olabileceğimiz en yakın sürümü bildir ama devam et.
-    opts.onEvent({
-      k: 'notice',
-      text: `acp: ajan protokol sürümü ${init.protocolVersion} (beklenen ${ACP_PROTOCOL_VERSION})`,
-    });
-  }
-
-  // 2) session/new
-  const newRaw = await client.request('session/new', {
-    cwd: opts.cwd,
-    mcpServers: (opts.mcpServers ?? []).map((s) => ({
-      name: s.name,
-      command: s.command,
-      args: s.args,
-    })),
-  });
-  const { sessionId } = parseSessionNewResult(newRaw);
-  currentSessionId = sessionId;
 
   let disposed = false;
   let cancelTimer: ReturnType<typeof setTimeout> | null = null;
