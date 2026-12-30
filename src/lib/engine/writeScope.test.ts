@@ -86,13 +86,49 @@ describe('A2 — writeScopeViolation', () => {
   it('exec: kapsam dışı cwd reddedilir, kapsam içi serbest', () => {
     const bad = writeScopeViolation(scope, 'exec', { cmd: 'npm', args: ['test'], cwd: 'src' });
     expect(bad).toContain(WRITE_SCOPE_ERROR_CODE);
+    expect(bad).toContain('"src"');
     expect(
       writeScopeViolation(scope, 'exec', { cmd: 'npm', args: ['test'], cwd: 'src/lib/engine' }),
     ).toBeNull();
+    expect(
+      writeScopeViolation(scope, 'exec', { cmd: 'npm', args: ['test'], cwd: './src/lib/engine/' }),
+    ).toBeNull();
   });
 
-  it('exec: cwd verilmemişse (kök) kapsam uygulanmaz', () => {
-    expect(writeScopeViolation(scope, 'exec', { cmd: 'ls', args: [] })).toBeNull();
+  it('exec: cwd verilmemişse (kök) reddedilir — kapsam atlanmaz', () => {
+    const reason = writeScopeViolation(scope, 'exec', { cmd: 'ls', args: [] });
+    expect(reason).toContain(WRITE_SCOPE_ERROR_CODE);
+    expect(reason).toContain('cwd');
+    expect(reason).toContain('"src/lib/engine"');
+  });
+
+  it('exec: cwd kökü gösteriyorsa ("." ya da "./") reddedilir', () => {
+    for (const cwd of ['.', './', ' . ', '']) {
+      const reason = writeScopeViolation(scope, 'exec', { cmd: 'ls', args: [], cwd });
+      expect(reason).toContain(WRITE_SCOPE_ERROR_CODE);
+    }
+  });
+
+  it('exec: cwd içindeki ".." kapsamdan kaçış sayılır ve reddedilir', () => {
+    const reason = writeScopeViolation(scope, 'exec', {
+      cmd: 'ls',
+      args: [],
+      cwd: 'src/lib/engine/../../..',
+    });
+    expect(reason).toContain(WRITE_SCOPE_ERROR_CODE);
+    expect(reason).toContain('..');
+    // Kapsam içi görünen ama `..` ile dışarı çıkan yol da reddedilir.
+    const escape = writeScopeViolation(scope, 'exec', {
+      cmd: 'ls',
+      args: [],
+      cwd: 'src/lib/engine/../providers',
+    });
+    expect(escape).toContain(WRITE_SCOPE_ERROR_CODE);
+  });
+
+  it('kapsam tanımsız/boşken cwd verilmeyen exec serbest kalır (geriye uyumlu)', () => {
+    expect(writeScopeViolation(undefined, 'exec', { cmd: 'ls', args: [] })).toBeNull();
+    expect(writeScopeViolation([], 'exec', { cmd: 'ls', args: [], cwd: '.' })).toBeNull();
   });
 
   it('yol alanı olmayan yazma çağrısı kapsam kontrolünü atlar (policy reddeder)', () => {

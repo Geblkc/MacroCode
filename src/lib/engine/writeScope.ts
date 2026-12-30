@@ -44,9 +44,19 @@ export function normalizeWritePaths(raw: unknown): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+/** Yolu karşılaştırma biçimine getirir (`./` öneki ve sondaki `/` atılır). */
+function normalizeTarget(raw: string): string {
+  return raw.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+/** Kapsam listesini hata mesajı biçiminde yazar. */
+function scopeList(writePaths: readonly string[]): string {
+  return writePaths.map((p) => `"${p}"`).join(', ');
+}
+
 /** Tek bir yol kapsam içinde mi? (kendisi veya altındaki her şey) */
 export function isPathInWriteScope(writePaths: readonly string[], target: string): boolean {
-  const path = target.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  const path = normalizeTarget(target);
   if (!path) return false;
   return writePaths.some((scope) => path === scope || path.startsWith(`${scope}/`));
 }
@@ -57,10 +67,15 @@ export function isPathInWriteScope(writePaths: readonly string[], target: string
  * Dönen değer: ihlal varsa modele gösterilecek gerekçe, yoksa `null`.
  * Kapsam tanımsız/boşsa her çağrı serbesttir (geriye uyumlu davranış).
  *
- * Not: `exec` için yalnız `cwd` denetlenir. Komutun kendi argümanlarıyla
- * kapsam dışına yazması bu katmanda tam engellenemez; `exec` worker'larda
- * zaten hiçbir onay modunda açık değildir (`workerBlockedTools`) ve `policy`
- * jail'i geçerlidir.
+ * `exec` sıkılaştırması: kapsam tanımlıyken `exec` **kapsam içi bir `cwd`
+ * vermek zorundadır**. `cwd` yoksa (ya da kökü gösteriyorsa) komut kökte
+ * koşar ve kapsam dışındaki dosyalara dokunabilir — bu yüzden çağrı onaydan
+ * önce reddedilir. `cwd` içindeki `..` bileşeni de reddedilir (kapsamdan
+ * kaçış). Kapsam içi `cwd` serbesttir.
+ *
+ * Sınır: `exec` için yalnız `cwd` denetlenir; komutun kendi argümanlarıyla
+ * (ör. `> ../disari.txt`) kapsam dışına yazması bu katmanda tam
+ * engellenemez — `policy` jail'i ve komut onayı ikinci savunma hattıdır.
  */
 export function writeScopeViolation(
   writePaths: readonly string[] | undefined,
@@ -70,18 +85,34 @@ export function writeScopeViolation(
   if (!writePaths || writePaths.length === 0) return null;
   const name = String(toolName ?? '');
   if (!WRITE_SCOPE_TOOL_NAMES.includes(name)) return null;
-  const raw = typeof args?.path === 'string' ? args.path : '';
-  const cwd = typeof args?.cwd === 'string' ? args.cwd : '';
-  // exec: cwd verilmemişse kök kullanılır; kök kapsam dışıysa komut reddedilir.
-  const target = name === 'exec' ? cwd || '.' : raw;
-  if (!target) return null;
-  if (name === 'exec' && target === '.') {
-    // cwd yok = kök; kapsam kökü içermiyorsa dar bir kapsamda exec çalıştırmak
-    // güvenli değildir (her dosyaya dokunabilir).
-    return null;
+
+  if (name === 'exec') {
+    const cwd = normalizeTarget(typeof args?.cwd === 'string' ? args.cwd : '');
+    if (!cwd || cwd === '.') {
+      // cwd yok = kök; dar kapsamda kökte komut çalıştırmak güvenli değildir.
+      return (
+        `${WRITE_SCOPE_ERROR_CODE}: exec must be called with an explicit "cwd" inside ` +
+        `${scopeList(writePaths)} — the workspace root (".") is out of scope`
+      );
+    }
+    if (cwd.split('/').includes('..')) {
+      return (
+        `${WRITE_SCOPE_ERROR_CODE}: exec cwd "${cwd}" may not contain ".." ` +
+        `(this agent may only write inside ${scopeList(writePaths)})`
+      );
+    }
+    if (isPathInWriteScope(writePaths, cwd)) return null;
+    return (
+      `${WRITE_SCOPE_ERROR_CODE}: this agent may only write inside ` +
+      `${scopeList(writePaths)} — "${cwd}" is out of scope`
+    );
   }
-  if (isPathInWriteScope(writePaths, target)) return null;
-  return `${WRITE_SCOPE_ERROR_CODE}: this agent may only write inside ${writePaths
-    .map((p) => `"${p}"`)
-    .join(', ')} — "${target}" is out of scope`;
+
+  // Yol taşımayan yazma çağrısı: `policy` zaten reddeder.
+  const raw = typeof args?.path === 'string' ? args.path : '';
+  if (!raw) return null;
+  if (isPathInWriteScope(writePaths, raw)) return null;
+  return `${WRITE_SCOPE_ERROR_CODE}: this agent may only write inside ${scopeList(
+    writePaths,
+  )} — "${raw}" is out of scope`;
 }
