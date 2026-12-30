@@ -166,5 +166,20 @@ describe('Faz D — patch', () => {
       expect(res).toContain('console.log("hello world");');
       expect(res).toContain('    }');
     });
+
+    it('replacement içindeki `$` desenleri yorumlanmaz (1. kademe)', () => {
+      const res = applySearchReplace('old', 'old', 'const pid = $$', 'f.sh');
+      expect(res).toBe('const pid = $$');
+      // `$&`, `$1`, `$'` desenleri birebir korunur (replace sözdizimi yok sayılır).
+      const tricky = "a=$& b=$1 c=$'";
+      expect(applySearchReplace('x', 'x', tricky, 't.ts')).toBe(tricky);
+    });
+
+    it('replacement içindeki `$` desenleri yorumlanmaz (2. kademe CRLF)', () => {
+      const crlf = 'a\r\nb\r\nc';
+      const replace = 'x=$$\n$&';
+      const res = applySearchReplace(crlf, 'a\nb', replace, 'crlf.ts');
+      expect(res).toBe('x=$$\r\n$&\r\nc');
+    });
   });
 });

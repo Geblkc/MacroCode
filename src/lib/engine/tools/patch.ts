@@ -120,7 +120,9 @@ export function applySearchReplace(
   // 1. Kademe: Birebir eşleşme (hızlı yol)
   const exactOccurrences = oldText.split(search).length - 1;
   if (exactOccurrences === 1) {
-    return oldText.replace(search, replace);
+    // Fonksiyon replacement: `$&`, `$$`, `$1`, `$'` desenleri yorumlanmasın
+    // (yoksa modelin yazdığı `$$` sessizce `$` olur — veri bozulması).
+    return oldText.replace(search, () => replace);
   }
   if (exactOccurrences > 1) {
     throw new Error(
@@ -136,7 +138,8 @@ export function applySearchReplace(
 
   const crlfOccurrences = normOld.split(normSearch).length - 1;
   if (crlfOccurrences === 1) {
-    const replaced = normOld.replace(normSearch, normReplace);
+    // Fonksiyon replacement (1. kademeyle aynı gerekçe): dolar desenleri korunur.
+    const replaced = normOld.replace(normSearch, () => normReplace);
     return usesCrlf ? replaced.replace(/\n/g, '\r\n') : replaced;
   }
   if (crlfOccurrences > 1) {
