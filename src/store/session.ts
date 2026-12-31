@@ -640,7 +640,16 @@ export const useSessionStore = create<SessionStore>()(
         set((s) => ({
           sessions: s.sessions.map((sess) => {
             if (sess.id !== sessionId) return sess;
-            const idx = sess.messages.findIndex((m) => m.id === messageId);
+            // Streaming hedefi neredeyse her zaman sondadır; uzun geçmişte
+            // baştan `findIndex` taraması yerine sondan bak (her delta'da O(n)
+            // yerine O(1) arama; kopyalama maliyeti mesaj bazında kalır).
+            let idx = -1;
+            for (let i = sess.messages.length - 1; i >= 0; i--) {
+              if (sess.messages[i].id === messageId) {
+                idx = i;
+                break;
+              }
+            }
             if (idx === -1) {
               // Hedef mesaj yok (silinmiş olabilir) → yeni assistant mesajı aç.
               const settings = useSettingsStore.getState();
@@ -822,19 +831,28 @@ export const useSessionStore = create<SessionStore>()(
 
       appendReasoning: (sessionId, messageId, delta) =>
         set((s) => ({
-          sessions: s.sessions.map((sess) =>
-            sess.id === sessionId
-              ? {
-                  ...sess,
-                  updatedAt: Date.now(),
-                  messages: sess.messages.map((m) =>
-                    m.id === messageId && m.role === 'assistant'
-                      ? { ...m, reasoning: `${m.reasoning ?? ''}${delta}` }
-                      : m,
-                  ),
-                }
-              : sess,
-          ),
+          sessions: s.sessions.map((sess) => {
+            if (sess.id !== sessionId) return sess;
+            let idx = -1;
+            for (let i = sess.messages.length - 1; i >= 0; i--) {
+              const m = sess.messages[i];
+              if (m.id === messageId && m.role === 'assistant') {
+                idx = i;
+                break;
+              }
+            }
+            if (idx === -1) return sess;
+            const target = sess.messages[idx];
+            const updated: Message = {
+              ...target,
+              reasoning: `${target.reasoning ?? ''}${delta}`,
+            };
+            return {
+              ...sess,
+              updatedAt: Date.now(),
+              messages: [...sess.messages.slice(0, idx), updated, ...sess.messages.slice(idx + 1)],
+            };
+          }),
         })),
 
       setAssistantThinking: (sessionId, messageId, blocks) =>
