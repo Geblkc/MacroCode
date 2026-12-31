@@ -75,7 +75,8 @@ describe('fetchFor — enjeksiyon > rust proxy > global fetch', () => {
     expect(fetchFor('https://proxy.ornek.com/v1', injected)).toBe(injected);
   });
 
-  it('CSP içi host → global fetch (Tauri olsa bile)', () => {
+  it('test ortamında (isTauri false) CSP içi host → global fetch', () => {
+    // Tauri'de bu host da paylaşılan Rust bağlantı havuzuna gider (fetchFor).
     expect(fetchFor('https://api.openai.com/v1')).toBe(globalThis.fetch);
   });
 

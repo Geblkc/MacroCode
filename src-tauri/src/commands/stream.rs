@@ -27,6 +27,8 @@ fn anthropic_client() -> Result<&'static reqwest::Client, String> {
                 // istek timeout'u KONMAZ — SSE akışı uzun sürebilir.
                 .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
                 .read_timeout(Duration::from_secs(READ_TIMEOUT_SECS))
+                // Küçük SSE paketlerinin Nagle gecikmesine takılmasını engelle.
+                .tcp_nodelay(true)
                 .build()
                 .map_err(|e| format!("istemci kurulamadı: {e}"))
         })
@@ -120,8 +122,9 @@ fn done_ev() -> StreamEvent {
 /// Faz 7 (P0-B) — metin delta'ları için birleştirme penceresi (ms).
 /// SSE her token'da bir olay üretir; her olay için Tauri kanalından JSON
 /// serialize + JS callback + store yazımı gitmesin diye metin bu pencerede
-/// biriktirilir. TS tarafındaki `deltaBatch` (40 ms) ile aynı büyüklük.
-const TEXT_BATCH_MS: u64 = 40;
+/// biriktirilir. TS tarafındaki `deltaBatch` (16 ms) ile aynı büyüklük;
+/// iki katman üst üste binince toplam gecikme ~32 ms'de kalır.
+const TEXT_BATCH_MS: u64 = 16;
 /// Birleştirme bayt eşiği: pencere dolmadan da bu boyutta yazılır.
 const TEXT_BATCH_MAX_BYTES: usize = 2048;
 

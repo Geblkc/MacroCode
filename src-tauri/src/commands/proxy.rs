@@ -271,6 +271,8 @@ fn proxy_client() -> Result<&'static reqwest::Client, String> {
                 .read_timeout(std::time::Duration::from_secs(READ_TIMEOUT_SECS))
                 .redirect(redirect_policy())
                 .dns_resolver(Arc::new(GuardResolve))
+                // SSE token'ları küçük paketler: Nagle'ı kapat, ilk bayt öne gelsin.
+                .tcp_nodelay(true)
                 .build()
                 .map_err(|e| format!("proxy istemcisi kurulamadi: {e}"))
         })
@@ -360,9 +362,12 @@ pub async fn proxy_fetch(
             return Ok(());
         }
         buf.push_str(&String::from_utf8_lossy(&bytes));
-        while let Some(nl) = buf.find('\n') {
-            let line: String = buf.drain(..=nl).collect();
-            if on_data.send(json!({ "k": "data", "text": line })).is_err() {
+        // Aynı ağ chunk'ındaki tüm tam satırları TEK IPC olayında gönder:
+        // satır başına Tauri kanalı çağrısı (SSE'de token başına olay demek)
+        // JS tarafında gereksiz uyandırma ve seri hale getirme yapıyordu.
+        if let Some(last_nl) = buf.rfind('\n') {
+            let chunk: String = buf.drain(..=last_nl).collect();
+            if on_data.send(json!({ "k": "data", "text": chunk })).is_err() {
                 return Ok(());
             }
         }

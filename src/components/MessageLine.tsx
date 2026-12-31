@@ -39,7 +39,7 @@ interface Props {
  * Faz 3: uzun yanıtlarda tam parse maliyeti içerikle birlikte büyür; pencere
  * kademeli olarak genişletilir (yine de saniyede ≥6 güncelleme kalır).
  */
-const STREAM_RENDER_MS = 50;
+const STREAM_RENDER_MS = 20;
 
 function streamRenderDelay(length: number): number {
   if (length > 24_000) return 160;

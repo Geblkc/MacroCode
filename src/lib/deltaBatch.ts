@@ -6,7 +6,7 @@
  * kısa bir pencerede biriktirip tek yazmaya indirger:
  *
  * - İlk delta geldiğinde `delayMs` sonrası için tek bir zamanlayıcı kurulur
- *   (throttle): saniyede ~25 yazma üst sınırı.
+ *   (throttle): saniyede ~60 yazma üst sınırı (16 ms ≈ bir kare).
  * - `flush()` bekleyeni hemen yazar (tur sonu, hata, iptal).
  * - `cancel()` bekleyeni atar (temizlik; yazma yapmaz).
  *
@@ -29,7 +29,7 @@ export interface DeltaSink {
   (text: string, reasoning: string): void;
 }
 
-export const DELTA_FLUSH_MS = 40;
+export const DELTA_FLUSH_MS = 16;
 
 export function createDeltaBatcher(
   sink: DeltaSink,

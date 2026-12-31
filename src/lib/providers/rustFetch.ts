@@ -45,13 +45,25 @@ export function needsProxy(url: string): boolean {
 /**
  * Verilen URL için uygun fetch'i seçer.
  * - `injected` (test enjeksiyonu) her zaman kazanır.
- * - Tauri'de ve hedef CSP dışındaysa Rust proxy kullanılır.
- * - Aksi halde global fetch.
+ * - Tauri'de, localhost/loopback dışındaki her http(s) isteği Rust proxy'ye
+ *   gider (CSP dışı zorunlu durum + CSP içi sağlayıcılar için de). Böylece
+ *   tüm sağlayıcılar tek paylaşılan `reqwest::Client` bağlantı havuzunu
+ *   (keep-alive / TLS oturum yeniden kullanımı) kullanır; WebView fetch'in
+ *   sağlayıcı başına ayrı bağlantı kurup atması ortadan kalkar.
+ * - Localhost/loopback veya tarayıcı-dev: global fetch.
  */
 export function fetchFor(url: string, injected?: typeof fetch): typeof fetch {
   if (injected) return injected;
-  if (isTauriRuntime() && needsProxy(url)) return rustFetch;
-  return globalThis.fetch;
+  if (!isTauriRuntime()) return globalThis.fetch;
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return globalThis.fetch;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return globalThis.fetch;
+  if (LOCAL_HOSTS.has(parsed.hostname)) return globalThis.fetch;
+  return rustFetch;
 }
 
 type ProxyEvent =

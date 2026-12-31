@@ -30,11 +30,18 @@ interface ExecEvent {
   timed_out?: boolean;
 }
 
+/**
+ * Dinamik import tek seferlik önbelleğe alınır: eşzamanlı toplu çağrılar
+ * (`read_files` gibi) aynı anda ilk import'u tetiklediğinde her biri ayrı
+ * modül yükleme yapmasın (tek `Promise` paylaşılır).
+ */
+let corePromise: Promise<typeof import('@tauri-apps/api/core')> | null = null;
+
 async function invokeRust<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   if (!isTauri()) {
     throw new Error(`${cmd} yalnızca Tauri'de çalışır`);
   }
-  const { invoke } = await import('@tauri-apps/api/core');
+  const { invoke } = await (corePromise ??= import('@tauri-apps/api/core'));
   return invoke<T>(cmd, args);
 }
 
