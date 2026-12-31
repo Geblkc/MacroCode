@@ -227,6 +227,24 @@ export const anthropicProvider: AIProvider = {
     const outputConfig = effort ? { effort } : undefined;
     const tools =
       config.tools && config.tools.length > 0 ? toAnthropicTools(config.tools) : undefined;
+    // Prompt cache: araç şemaları her turda aynı önektir. Son araç tanımına
+    // `cache_control` koymak (tools + system öneki) önbelleğin araçlardan
+    // sonrasını da kapsamasını sağlar; yalnızca önek eşiği geçiyorsa işaretlenir.
+    if (
+      tools &&
+      tools.length > 0 &&
+      config.cachePrompts !== false &&
+      cacheableBySize(
+        approxTokens(systemPrompt?.trim() ?? '') + approxTokens(JSON.stringify(tools)),
+        model,
+      )
+    ) {
+      const last = tools[tools.length - 1] as unknown as Record<string, unknown>;
+      tools[tools.length - 1] = {
+        ...last,
+        cache_control: { type: 'ephemeral' },
+      } as unknown as (typeof tools)[number];
+    }
     // Faz 7 A2: compaction özeti ve kalıcı sistem mesajları istek gövdesinin
     // `system` alanına taşınır (Anthropic `messages` dizisinde system rolü yok).
     const systemText = [systemPrompt?.trim(), systemTextOf(messages)].filter(Boolean).join('\n\n');
