@@ -358,3 +358,34 @@ describe('çok-köklü çalışma — usage projesi koşu kökünden gelir', () 
     expect(usageMock.mock.calls[0][0]).toMatchObject({ project: 'Alfa' });
   });
 });
+
+describe('ölçüm — ttft, latency, toolMs', () => {
+  beforeEach(() => {
+    seed();
+    usageMock.mockClear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('usage kaydına gerçek ttft/latency/toolMs yazar', async () => {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const h = handler();
+    h({ k: 'turn_start' });
+    clock = 1100;
+    h({ k: 'text', delta: 'merhaba' });
+    clock = 1500;
+    h({ k: 'usage', usage: { input: 10, output: 5 } });
+    clock = 1600;
+    h({ k: 'tool_call', call: { id: 't1', name: 'read_file', args: { path: 'a.ts' } } });
+    clock = 1850;
+    h({ k: 'tool_result', id: 't1', ok: true, output: 'x' });
+    clock = 1900;
+    h({ k: 'turn_start' });
+    clock = 2000;
+    h({ k: 'usage', usage: { input: 12, output: 6 } });
+    h.flush();
+    await vi.waitFor(() => expect(usageMock).toHaveBeenCalledTimes(2));
+    expect(usageMock.mock.calls[0][0]).toMatchObject({ ttftMs: 100, latencyMs: 500, toolMs: 0 });
+    expect(usageMock.mock.calls[1][0]).toMatchObject({ ttftMs: 0, latencyMs: 100, toolMs: 250 });
+  });
+});

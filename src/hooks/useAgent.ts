@@ -263,6 +263,23 @@ export function makeRunEventHandler(opts: {
   /** Deneme görüntüsü alındıktan sonra açılan mesajlar (rollback'da silinir). */
   let createdIds: string[] = [];
 
+  // ── Ölçüm (stats ekranındaki ttft/latency/toolMs alanları) ──────────────
+  // Her API adımı `turn_start` ile başlar; ilk metin/reasoning/araç çağrısı
+  // anı TTFT'yi verir. `usage` adımın sonunda geldiği için gecikme = şimdi -
+  // adım başı. Araç süreleri adımlar arasında geçen süredir; bir sonraki
+  // adımın usage kaydına eklenir (kayıt başına toplam tool süresi).
+  const nowMs = (): number =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  let stepStartedAt = 0;
+  let firstOutputAt = 0;
+  const toolStartedAt = new Map<string, number>();
+  let toolMsPending = 0;
+  const markFirstOutput = () => {
+    if (firstOutputAt === 0 && stepStartedAt > 0) firstOutputAt = nowMs();
+  };
+
   /**
    * Son kalıcı mesaj assistant değilse (tool sonucu araya girdiyse) yeni bir
    * assistant mesajı açıp dizinin sonuna ekler; aksi halde aynı mesaja devam
@@ -359,6 +376,8 @@ export function makeRunEventHandler(opts: {
     pendingToolLines.clear();
     streamBuf.clear();
     pendingUsage.length = 0;
+    toolStartedAt.clear();
+    toolMsPending = 0;
     for (const id of createdIds) {
       if (id !== snap.targetId) store().removeMessage(sessionId, id);
     }
@@ -380,11 +399,15 @@ export function makeRunEventHandler(opts: {
       // hemen yazar (araç sonucu/sıra değişimi beklemez).
       if (e.k !== 'tool_stream') flushToolLines();
       if (e.k === 'turn_start') {
+        stepStartedAt = nowMs();
+        firstOutputAt = 0;
         updateActivity?.({ phase: 'thinking', tool: null, retry: null });
       } else if (e.k === 'text' && e.delta) {
+        markFirstOutput();
         updateActivity?.({ phase: 'writing' });
         batcher.pushText(e.delta);
       } else if (e.k === 'reasoning' && e.delta) {
+        markFirstOutput();
         updateActivity?.({ phase: 'thinking' });
         batcher.pushReasoning(e.delta);
       } else if (e.k === 'thinking' && e.blocks.length > 0) {
@@ -411,6 +434,15 @@ export function makeRunEventHandler(opts: {
         }
         // v0.2.3: her API adımı için usage_events kaydı (stats ekranı).
         try {
+          const finishedAt = nowMs();
+          const latencyMs =
+            stepStartedAt > 0 ? Math.max(0, Math.round(finishedAt - stepStartedAt)) : 0;
+          const ttftMs =
+            stepStartedAt > 0 && firstOutputAt > 0
+              ? Math.max(0, Math.round(firstOutputAt - stepStartedAt))
+              : 0;
+          const toolMs = Math.round(toolMsPending);
+          toolMsPending = 0;
           const settings = useSettingsStore.getState();
           const price = settings.prices[model];
           // Çok-köklü çalışma: turun kökü açık workspace değil, oturumun
@@ -432,12 +464,12 @@ export function makeRunEventHandler(opts: {
             reasoningTokens: e.usage.reasoning ?? 0,
             cacheReadTokens: e.usage.cacheRead ?? 0,
             cacheWriteTokens: e.usage.cacheWrite ?? 0,
-            latencyMs: 0,
-            ttftMs: 0,
+            latencyMs,
+            ttftMs,
             status: 'ok',
             costUsd: price ? costForTokens(e.usage, price) : 0,
             estimated: price ? 0 : 1,
-            toolMs: 0,
+            toolMs,
           });
         } catch {
           // stats kaydı akışı durdurmaz
@@ -452,6 +484,8 @@ export function makeRunEventHandler(opts: {
           }
         }
       } else if (e.k === 'tool_call') {
+        markFirstOutput();
+        toolStartedAt.set(String(e.call.id), nowMs());
         const toolName = String(e.call.name);
         callNames.set(e.call.id, toolName);
         streamBuf.delete(e.call.id);
@@ -515,6 +549,11 @@ export function makeRunEventHandler(opts: {
         });
       } else if (e.k === 'tool_result') {
         updateActivity?.({ phase: 'finalizing', tool: null });
+        const toolStart = toolStartedAt.get(String(e.id));
+        if (toolStart !== undefined) {
+          toolMsPending += Math.max(0, nowMs() - toolStart);
+          toolStartedAt.delete(String(e.id));
+        }
         const toolName = callNames.get(e.id);
         streamBuf.delete(e.id);
         try {
