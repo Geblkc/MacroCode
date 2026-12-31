@@ -11,7 +11,8 @@ import { useSettingsStore } from '../store/settings';
 import { useWorkspaceStore } from '../store/workspace';
 import { apiKeyFor, providerDisabledMessage, providerNeedsKey } from './useStream';
 import { formatProviderError } from '../lib/providers/common';
-import { PROVIDER_IDS, resolveModels } from '../lib/providers';
+import { PROVIDER_IDS, getModel, resolveModels } from '../lib/providers';
+import { resolveThinkingLevel } from '../lib/providers/thinking';
 import { supportsTools } from '../lib/engine/providers';
 import { parseCustomAllowList } from '../lib/engine/policy';
 import { normalizeCommandPolicy } from '../lib/engine/commandPolicy';
@@ -450,6 +451,13 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
           ...(teamBudget ? { budget: teamBudget, price: settings.prices[profile.model] } : {}),
           signal: ctrl.signal,
           params: settings.modelParams[profile.model],
+          // Worker'lar üst oturumun düşünme düzeyini devralır (kendi modeline kırpılır).
+          thinkingLevel: resolveThinkingLevel(
+            getModel(profile.model, settings.customModels),
+            store().sessions.find((s) => s.id === sessionId)?.thinkingLevel,
+            settings,
+          ),
+          thinkingBudgets: settings.thinkingBudgets,
           registry: resolveModels(settings.customModels),
           extraAllow: parseCustomAllowList(settings.customAllowList),
           // Komut kademesi canlı okunur: kullanıcı koşan worker'da da

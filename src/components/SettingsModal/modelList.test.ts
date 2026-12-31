@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterModels, keyedProviders, modelView } from './modelList';
 import type { Draft } from './types';
 import type { Model } from '../../types';
+import { DEFAULT_THINKING_BUDGETS } from '../../lib/providers/thinking';
 
 function draft(overrides: Partial<Draft> = {}): Draft {
   return {
@@ -40,6 +41,9 @@ function draft(overrides: Partial<Draft> = {}): Draft {
     customModels: [],
     disabledModels: [],
     modelParams: {},
+    modelThinkingLevels: {},
+    defaultThinkingLevel: 'medium',
+    thinkingBudgets: { ...DEFAULT_THINKING_BUDGETS },
     fallbackModel: '',
     prices: {},
     systemPrompt: '',

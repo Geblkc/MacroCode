@@ -31,7 +31,8 @@ import { createTeamBudgetTracker, normalizeTeamBudgetLimits } from '../lib/engin
 import { apiKeyFor, providerDisabledMessage, providerNeedsKey } from './useStream';
 import { formatProviderError, NetworkStreamError, type RetryInfo } from '../lib/providers/common';
 import { buildCustomProvider } from '../lib/providers/custom';
-import { PROVIDER_IDS, resolveModels } from '../lib/providers';
+import { PROVIDER_IDS, getModel, resolveModels } from '../lib/providers';
+import { resolveThinkingLevel } from '../lib/providers/thinking';
 import { compactionLimitFor, windowFor } from '../lib/engine/tokens';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
 import { lastRequestTokens } from '../lib/engine/contextUsage';
@@ -1174,6 +1175,12 @@ export function useAgent() {
           approvalMode: runApprovalMode,
           signal: ctrl.signal,
           params: settings.modelParams[model],
+          thinkingLevel: resolveThinkingLevel(
+            getModel(model, settings.customModels),
+            session.thinkingLevel,
+            settings,
+          ),
+          thinkingBudgets: settings.thinkingBudgets,
           registry: resolveModels(settings.customModels),
           // Faz 11: prompt cache (agent döngüsünde en çok kazanç burada).
           ...(settings.cachePrompts !== false
@@ -1759,6 +1766,12 @@ export function useAgent() {
             workspaceRoot: runRoot,
             approvalMode: deriveApprovalMode(ws.approvalModeByScope ?? {}, runRoot),
             params: settings.modelParams[model],
+            thinkingLevel: resolveThinkingLevel(
+              getModel(model, settings.customModels),
+              sess.thinkingLevel,
+              settings,
+            ),
+            thinkingBudgets: settings.thinkingBudgets,
             registry: resolveModels(settings.customModels),
             extraTools,
             extraAllow: parseCustomAllowList(settings.customAllowList),
@@ -1978,6 +1991,12 @@ export function useAgent() {
             approvalMode: runApprovalMode,
             signal: ctrl.signal,
             params: settings.modelParams[model],
+            thinkingLevel: resolveThinkingLevel(
+              getModel(model, settings.customModels),
+              sess.thinkingLevel,
+              settings,
+            ),
+            thinkingBudgets: settings.thinkingBudgets,
             registry: resolveModels(settings.customModels),
             ...(settings.cachePrompts !== false
               ? { cachePrompts: true, promptCacheKey: promptCacheKey(sid, model) }

@@ -14,6 +14,8 @@ import type {
   ModelPrice,
   ModelsDevCatalog,
   Provider,
+  ThinkingBudgets,
+  ThinkingLevel,
 } from '../types';
 import {
   ALL_MODELS,
@@ -42,6 +44,11 @@ import {
   setActiveLiveCatalog,
 } from '../lib/providers/liveCatalog';
 import { discoverProviderModels } from '../lib/providers/discovery';
+import {
+  DEFAULT_THINKING_BUDGETS,
+  normalizeThinkingLevel,
+  THINKING_LEVELS,
+} from '../lib/providers/thinking';
 import { isTauri } from '../lib/tauri';
 import { pruneMcpPool } from '../lib/engine/mcp/pool';
 import { normalizeCommandPolicy } from '../lib/engine/commandPolicy';
@@ -121,6 +128,86 @@ export function normalizeDisabledProviders(value: unknown): Provider[] {
   return out;
 }
 
+/** Kanonik olmayan/bozuk düşünme bütçelerini varsayılanlarla birleştirir. */
+export function normalizeThinkingBudgets(raw: unknown): ThinkingBudgets {
+  const out: ThinkingBudgets = { ...DEFAULT_THINKING_BUDGETS };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const level of THINKING_LEVELS) {
+    if (level === 'off') continue;
+    const value = (raw as Record<string, unknown>)[level];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      out[level] = Math.floor(value);
+    }
+  }
+  return out;
+}
+
+/** `provider/modelId` anahtarlı model düşünme düzeyi haritasını doğrular. */
+export function normalizeModelThinkingLevels(raw: unknown): Record<string, ThinkingLevel> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, ThinkingLevel> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!key.trim()) continue;
+    const level = normalizeThinkingLevel(value);
+    if (level) out[key] = level;
+  }
+  return out;
+}
+
+/**
+ * Eski `modelParams[model].reasoningEffort` / `reasoningEnabled` kayıtlarını
+ * kanonik düşünme düzeyi haritasına taşır ve eski alanları temizler.
+ * Açık yeni kayıtlar (`modelThinkingLevels`) kazanır.
+ */
+export function migrateLegacyModelParams(
+  rawParams: unknown,
+  rawLevels: unknown,
+  customs: CustomModel[] = [],
+): {
+  modelParams: Record<string, ModelParams>;
+  modelThinkingLevels: Record<string, ThinkingLevel>;
+} {
+  const modelThinkingLevels = normalizeModelThinkingLevels(rawLevels);
+  const modelParams: Record<string, ModelParams> = {};
+  if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+    return { modelParams, modelThinkingLevels };
+  }
+  const registry = [...ALL_MODELS, ...customs.map(toRegistryModel)];
+  for (const [id, raw] of Object.entries(rawParams as Record<string, unknown>)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const src = raw as Record<string, unknown>;
+    const cleaned: ModelParams = {};
+    if (typeof src.temperature === 'number' && Number.isFinite(src.temperature)) {
+      cleaned.temperature = src.temperature;
+    }
+    if (typeof src.maxTokens === 'number' && Number.isFinite(src.maxTokens) && src.maxTokens > 0) {
+      cleaned.maxTokens = Math.floor(src.maxTokens);
+    }
+    if (typeof src.topP === 'number' && Number.isFinite(src.topP)) {
+      cleaned.topP = src.topP;
+    }
+    if (
+      typeof src.thinkingBudget === 'number' &&
+      Number.isFinite(src.thinkingBudget) &&
+      src.thinkingBudget > 0
+    ) {
+      cleaned.thinkingBudget = Math.floor(src.thinkingBudget);
+    }
+    if (Object.keys(cleaned).length > 0) modelParams[id] = cleaned;
+
+    const hasLegacy =
+      typeof src.reasoningEffort === 'string' || typeof src.reasoningEnabled === 'boolean';
+    if (!hasLegacy) continue;
+    let level: ThinkingLevel | undefined = normalizeThinkingLevel(src.reasoningEffort);
+    if (src.reasoningEnabled === false) level = 'off';
+    else if (!level) level = 'medium';
+    const meta = registry.find((m) => m.id === id);
+    const key = meta ? `${meta.provider}/${meta.id}` : id;
+    if (!(key in modelThinkingLevels)) modelThinkingLevels[key] = level;
+  }
+  return { modelParams, modelThinkingLevels };
+}
+
 interface SettingsStore {
   apiKeys: ApiKeys;
   currentProvider: Provider;
@@ -148,6 +235,12 @@ interface SettingsStore {
   disabledModels: string[];
   /** Model başına istek parametreleri (boş = sağlayıcı varsayılanı). */
   modelParams: Record<string, ModelParams>;
+  /** Model bazlı varsayılan düşünme düzeyi (`provider/modelId` anahtarlı). */
+  modelThinkingLevels: Record<string, ThinkingLevel>;
+  /** Yeni oturumlar için global varsayılan düşünme düzeyi (pi: medium). */
+  defaultThinkingLevel: ThinkingLevel;
+  /** Seviye başına token bütçesi (bütçe tabanlı modeller için). */
+  thinkingBudgets: ThinkingBudgets;
   /** Yedek model id'si (boş = kapalı; sohbet akışında tek retry). */
   fallbackModel: string;
   /** 1M token başına USD fiyatı (girdi/çıktı); eksikse maliyet hesaplanmaz. */
@@ -272,6 +365,11 @@ interface SettingsStore {
   setCustomModels: (list: CustomModel[]) => void;
   toggleModel: (id: string) => void;
   setModelParams: (id: string, params: ModelParams) => void;
+  /** Model bazlı varsayılan düşünme düzeyi yaz; `null` = kaldır. */
+  setModelThinkingLevel: (key: string, level: ThinkingLevel | null) => void;
+  setDefaultThinkingLevel: (level: ThinkingLevel) => void;
+  /** Global seviye bütçelerini kısmen güncelle (geçersizler varsayılana döner). */
+  setThinkingBudgets: (budgets: Partial<ThinkingBudgets>) => void;
   setFallbackModel: (id: string) => void;
   setPrice: (id: string, price: ModelPrice) => void;
   /** Fiyat tablosunu toplu güncelle (katalog fiyatlarını uygular). */
@@ -399,6 +497,9 @@ export const useSettingsStore = create<SettingsStore>()(
       customModels: [],
       disabledModels: [],
       modelParams: {},
+      modelThinkingLevels: {},
+      defaultThinkingLevel: 'medium',
+      thinkingBudgets: { ...DEFAULT_THINKING_BUDGETS },
       fallbackModel: '',
       prices: {},
       discovered: [],
@@ -554,18 +655,27 @@ export const useSettingsStore = create<SettingsStore>()(
           ) {
             cleaned.thinkingBudget = Math.floor(params.thinkingBudget);
           }
-          if (typeof params.reasoningEffort === 'string') {
-            const effort = params.reasoningEffort.trim().toLowerCase();
-            if (effort) cleaned.reasoningEffort = effort;
-          }
-          if (typeof params.reasoningEnabled === 'boolean') {
-            cleaned.reasoningEnabled = params.reasoningEnabled;
-          }
           const next = { ...s.modelParams };
           if (Object.keys(cleaned).length === 0) delete next[id];
           else next[id] = cleaned;
           return { modelParams: next };
         }),
+
+      setModelThinkingLevel: (key, level) =>
+        set((s) => {
+          const next = { ...s.modelThinkingLevels };
+          if (!key || level === null) delete next[key];
+          else next[key] = level;
+          return { modelThinkingLevels: next };
+        }),
+
+      setDefaultThinkingLevel: (level) =>
+        set({ defaultThinkingLevel: normalizeThinkingLevel(level) ?? 'medium' }),
+
+      setThinkingBudgets: (budgets) =>
+        set((s) => ({
+          thinkingBudgets: normalizeThinkingBudgets({ ...s.thinkingBudgets, ...budgets }),
+        })),
 
       setFallbackModel: (id) => set({ fallbackModel: id }),
 
@@ -986,6 +1096,9 @@ export const useSettingsStore = create<SettingsStore>()(
               customModels: s.customModels,
               disabledModels: s.disabledModels,
               modelParams: s.modelParams,
+              modelThinkingLevels: s.modelThinkingLevels,
+              defaultThinkingLevel: s.defaultThinkingLevel,
+              thinkingBudgets: s.thinkingBudgets,
               fallbackModel: s.fallbackModel,
               prices: s.prices,
               discovered: s.discovered,
@@ -1051,12 +1164,32 @@ export const useSettingsStore = create<SettingsStore>()(
             > & { hiddenDockTabs?: unknown; disabledProviders?: unknown })
           | undefined;
         if (!p) return current;
-        // Komut kademesi spread'e girmeden ayrılır: eski/bozuk kayıt `unknown`
-        // olabilir, tipi bozmasın diye ayrı okunup normalize edilir.
-        const { commandPolicy: rawCommandPolicy, ...rest } = p as typeof p & {
+        // Komut kademesi + düşünme ayarları spread'e girmeden ayrılır:
+        // eski/bozuk kayıt `unknown` olabilir; ayrı normalleştirilir.
+        const {
+          commandPolicy: rawCommandPolicy,
+          modelParams: rawModelParams,
+          modelThinkingLevels: rawThinkingLevels,
+          defaultThinkingLevel: rawDefaultThinkingLevel,
+          thinkingBudgets: rawThinkingBudgets,
+          ...rest
+        } = p as typeof p & {
           commandPolicy?: unknown;
+          modelParams?: unknown;
+          modelThinkingLevels?: unknown;
+          defaultThinkingLevel?: unknown;
+          thinkingBudgets?: unknown;
         };
         const merged = { ...current, ...rest };
+        const migratedThinking = migrateLegacyModelParams(
+          rawModelParams,
+          rawThinkingLevels,
+          Array.isArray(merged.customModels) ? merged.customModels : [],
+        );
+        merged.modelParams = migratedThinking.modelParams;
+        merged.modelThinkingLevels = migratedThinking.modelThinkingLevels;
+        merged.defaultThinkingLevel = normalizeThinkingLevel(rawDefaultThinkingLevel) ?? 'medium';
+        merged.thinkingBudgets = normalizeThinkingBudgets(rawThinkingBudgets);
         if (p.hiddenDockTabs !== undefined) {
           merged.hiddenDockTabs = normalizeHiddenDockTabs(p.hiddenDockTabs);
         }

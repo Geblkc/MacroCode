@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { useKeyHistory } from '../hooks/useKeyHistory';
 import { useT } from '../lib/i18n';
 import { filterCommands, type CommandSpec } from '../lib/commands';
-import { isEffortCommand } from '../lib/providers/effort';
+import { getModel } from '../lib/providers';
+import {
+  normalizeThinkingLevel,
+  parseThinkingCommand,
+  supportedThinkingLevels,
+} from '../lib/providers/thinking';
+import { useSessionStore } from '../store/session';
+import { useSettingsStore } from '../store/settings';
 import { Icon } from './icons';
 import AgentPresence from './AgentPresence';
 import { loadComposerDraft, saveComposerDraft } from '../lib/composerDrafts';
@@ -256,11 +263,38 @@ export default function InputBar({
         toast.info(t('approval.pending'));
         return;
       }
-      // `/effort` (ve yaygın yazımları) mesaj olarak gönderilmez: efor menüsü açılır.
-      if (text && isEffortCommand(text)) {
+      // `/thinking` (ve takma adları `/effort`…) mesaj olarak gönderilmez.
+      // Argüman yoksa menü açılır; `high` gibi geçerli seviye doğrudan uygulanır.
+      const thinkingCmd = text ? parseThinkingCommand(text) : null;
+      if (thinkingCmd) {
         setValue('');
         setDismissed(true);
-        setEffortOpen(true);
+        if (!thinkingCmd.arg) {
+          setEffortOpen(true);
+          requestAnimationFrame(() => areaRef.current?.focus());
+          return;
+        }
+        const sess =
+          (sessionId
+            ? useSessionStore.getState().sessions.find((s) => s.id === sessionId)
+            : null) ?? useSessionStore.getState().getActiveSession();
+        if (sess) {
+          const settings = useSettingsStore.getState();
+          const meta = getModel(sess.model, settings.customModels);
+          const supported = supportedThinkingLevels(meta);
+          const requested = normalizeThinkingLevel(thinkingCmd.arg);
+          if (!requested || !supported.includes(requested)) {
+            toast.info(
+              t('effort.invalid', {
+                value: thinkingCmd.arg,
+                levels: supported.join(', '),
+              }),
+            );
+          } else {
+            useSessionStore.getState().setSessionThinkingLevel(sess.id, requested);
+            toast.info(t('effort.set', { level: requested }));
+          }
+        }
         requestAnimationFrame(() => areaRef.current?.focus());
         return;
       }
@@ -271,7 +305,7 @@ export default function InputBar({
       onSend(text, pending);
       requestAnimationFrame(() => areaRef.current?.focus());
     },
-    [value, pending, streaming, agentBlocked, push, onSend, t, setValue, setPending],
+    [value, pending, streaming, agentBlocked, push, onSend, t, setValue, setPending, sessionId],
   );
 
   /** Öneriden seçim: zorunlu argümanlı komutlar tamamlanır, diğerleri doğrudan gönderilir. */

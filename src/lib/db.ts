@@ -1,6 +1,7 @@
 import type { AgentMode, Provider, Session, UsageEvent } from '../types';
 import { migrateProviderModel, PROVIDER_IDS } from './providers';
 import { normalizeAgentMode } from './engine/agentModes';
+import { normalizeThinkingLevel } from './providers/thinking';
 import { normalizeScope } from './workspaceScope';
 import { normalizeTeamTasks } from './engine/teamTasks';
 import {
@@ -359,6 +360,11 @@ export function parseSession(data: string): Session | null {
     // taraf** olan `plan`; alan hiç yoksa dokunulmaz (oturum varsayılanı build).
     if ('agentMode' in s) {
       s.agentMode = normalizeAgentMode(s.agentMode, 'plan');
+    }
+    if ('thinkingLevel' in s) {
+      const level = normalizeThinkingLevel(s.thinkingLevel);
+      if (level) s.thinkingLevel = level;
+      else delete s.thinkingLevel;
     }
     // Workspace kapsamı normalize edilir: ters eğik çizgi/sondaki ayraç
     // farkı yüzünden aynı klasör iki ayrı kapsam açmasın. Bozuk değer

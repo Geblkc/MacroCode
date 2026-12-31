@@ -198,7 +198,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
     descKey: 'commands.desc.permissions',
   },
   { name: 'mode', group: 'agent', args: '[m]', descKey: 'commands.desc.mode' },
-  { name: 'effort', group: 'agent', descKey: 'commands.desc.effort' },
+  { name: 'thinking', group: 'agent', args: '[level]', descKey: 'commands.desc.thinking' },
   { name: 'build', group: 'agent', descKey: 'commands.desc.build' },
   { name: 'plan', group: 'agent', descKey: 'commands.desc.plan' },
   { name: 'ask', group: 'agent', descKey: 'commands.desc.ask' },

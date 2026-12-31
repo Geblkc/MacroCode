@@ -1,4 +1,12 @@
-import type { CustomEndpoint, CustomModel, ModelParams, ModelPrice, Provider } from '../../types';
+import type {
+  CustomEndpoint,
+  CustomModel,
+  ModelParams,
+  ModelPrice,
+  Provider,
+  ThinkingBudgets,
+  ThinkingLevel,
+} from '../../types';
 import type { IconName } from '../icons';
 import type { TranslationKey } from '../../lib/i18n/locales/tr';
 import type { LanguageSetting } from '../../lib/i18n/types';
@@ -106,6 +114,10 @@ export interface Draft {
   customModels: CustomModel[];
   disabledModels: string[];
   modelParams: Record<string, ModelParams>;
+  /** Model bazlı varsayılan düşünme düzeyi (`provider/modelId`). */
+  modelThinkingLevels: Record<string, ThinkingLevel>;
+  defaultThinkingLevel: ThinkingLevel;
+  thinkingBudgets: ThinkingBudgets;
   fallbackModel: string;
   prices: Record<string, ModelPrice>;
   systemPrompt: string;
@@ -301,7 +313,14 @@ const TAB_FIELDS: Record<TabId, (keyof Draft)[]> = {
     'activeEndpointId',
   ],
   models: ['currentModel', 'customModels', 'disabledModels'],
-  params: ['modelParams', 'fallbackModel', 'prices'],
+  params: [
+    'modelParams',
+    'modelThinkingLevels',
+    'defaultThinkingLevel',
+    'thinkingBudgets',
+    'fallbackModel',
+    'prices',
+  ],
   chat: ['systemPrompt', 'summarizerProvider', 'summarizerModel', 'showThinking', 'cachePrompts'],
   mcp: ['mcps', 'mcpTimeoutMs'],
   acp: ['acps'],

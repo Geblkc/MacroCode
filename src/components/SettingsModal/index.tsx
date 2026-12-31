@@ -18,7 +18,7 @@ import {
   discoverOpenRouter,
 } from '../../lib/providers/discovery';
 import { makeEndpointId, parseEndpointModels } from '../../lib/providers/custom';
-import { catalogPriceOf } from '../../lib/providers/catalog';
+import { catalogPriceOf, thinkingLevelMapFromOptions } from '../../lib/providers/catalog';
 import type {
   AcpAgentConfig,
   CustomEndpoint,
@@ -615,6 +615,9 @@ export default function SettingsModal({ open, onClose }: Props) {
         ...(c?.description ? { description: c.description } : {}),
         ...(c?.family ? { family: c.family } : {}),
         ...(catalogPriceOf(c) ? { catalogPrice: catalogPriceOf(c) } : {}),
+        ...(c?.reasoningOptions && thinkingLevelMapFromOptions(c.reasoningOptions)
+          ? { thinkingLevelMap: thinkingLevelMapFromOptions(c.reasoningOptions) }
+          : {}),
       });
       return;
     }
@@ -818,6 +821,9 @@ export default function SettingsModal({ open, onClose }: Props) {
       customModels: draft.customModels,
       disabledModels: draft.disabledModels,
       modelParams: draft.modelParams,
+      modelThinkingLevels: draft.modelThinkingLevels,
+      defaultThinkingLevel: draft.defaultThinkingLevel,
+      thinkingBudgets: draft.thinkingBudgets,
       fallbackModel: draft.fallbackModel,
       prices: draft.prices,
       mcpServers,

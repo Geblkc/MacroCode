@@ -3,6 +3,7 @@ import {
   PROVIDER_DEFS,
   ProviderError,
   formatProviderError,
+  getModel,
   getProvider,
   getProviderForModel,
   isNetworkError,
@@ -30,6 +31,7 @@ import { t } from '../lib/i18n/core';
 import type { UsageLike } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
 import { hydrateImageItems, refImagesAsync } from '../lib/imageDepot';
+import { resolveThinkingLevel } from '../lib/providers/thinking';
 
 export { providerNeedsKey };
 
@@ -177,6 +179,12 @@ export function useStream() {
             onChunk,
             signal,
             params: settings.modelParams[target.model],
+            thinkingLevel: resolveThinkingLevel(
+              getModel(target.model, settings.customModels),
+              session.thinkingLevel,
+              settings,
+            ),
+            thinkingBudgets: settings.thinkingBudgets,
             registry: resolveModels(settings.customModels),
             ...(cacheOn ? { cachePrompts: true, promptCacheKey: cacheKey } : {}),
           });
@@ -206,6 +214,12 @@ export function useStream() {
             signal,
             baseUrl,
             params: settings.modelParams[target.model],
+            thinkingLevel: resolveThinkingLevel(
+              getModel(target.model, settings.customModels),
+              session.thinkingLevel,
+              settings,
+            ),
+            thinkingBudgets: settings.thinkingBudgets,
             registry: resolveModels(settings.customModels),
             ...(cacheOn ? { cachePrompts: true, promptCacheKey: cacheKey } : {}),
           });

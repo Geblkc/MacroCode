@@ -1,12 +1,26 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AgentMode, Message, Provider, Session, SessionCompaction, TeamSpec } from '../types';
+import type {
+  AgentMode,
+  Message,
+  Provider,
+  Session,
+  SessionCompaction,
+  TeamSpec,
+  ThinkingLevel,
+} from '../types';
 import type { UsageLike } from '../lib/engine/types';
 import { normalizeTeamSpec } from '../lib/engine/team';
 import { normalizeTeamTasks, type TeamTask } from '../lib/engine/teamTasks';
 import { secureRandomId } from '../lib/randomId';
 import { t } from '../lib/i18n/core';
 import { DEFAULT_MODELS, useSettingsStore } from './settings';
+import { getModel } from '../lib/providers';
+import {
+  clampThinkingLevel,
+  defaultThinkingLevelFor,
+  normalizeThinkingLevel,
+} from '../lib/providers/thinking';
 import { createDeferredSessionStorage } from './sessionPersist';
 import { normalizeAgentMode } from '../lib/engine/agentModes';
 import {
@@ -69,6 +83,15 @@ export function normalizePersistedSessions(sessions: readonly Session[]): Sessio
     // burada data URL'ye çevriliyordu → tüm görseller heap'e dönüyordu).
     if ('agentMode' in next) {
       next = { ...next, agentMode: normalizeAgentMode(next.agentMode, 'plan') };
+    }
+    if ('thinkingLevel' in next) {
+      const level = normalizeThinkingLevel(next.thinkingLevel);
+      if (level) {
+        next = { ...next, thinkingLevel: level };
+      } else {
+        const { thinkingLevel: _drop, ...rest } = next;
+        next = rest as Session;
+      }
     }
     if ('workspace' in next) {
       const scope = normalizeScope(next.workspace as unknown as string);
@@ -227,6 +250,8 @@ interface SessionStore {
   clearSession: (sessionId: string) => void;
   removeMessage: (sessionId: string, messageId: string) => void;
   updateSessionModel: (sessionId: string, patch: { provider?: Provider; model?: string }) => void;
+  /** Oturumun düşünme düzeyini modelin desteklediği kümeye kırparak yazar. */
+  setSessionThinkingLevel: (sessionId: string, level: ThinkingLevel) => void;
   setAgentMode: (sessionId: string, mode: AgentMode) => void;
   /**
    * Faz 1: oturuma takım tanımı yaz/kaldır (`null` = tek ajan).
@@ -338,6 +363,8 @@ export const useSessionStore = create<SessionStore>()(
         // Çağıran açıkça kapsam verdiyse o kazanır (klasör geçişinin hemen
         // ardından açılan oturum yanlış klasöre damgalanmasın).
         const scope = normalizeScope(scopeInput ?? useWorkspaceStore.getState().root);
+        const model = settings.currentModel || DEFAULT_MODELS[settings.currentProvider];
+        const meta = getModel(model, settings.customModels);
         const session: Session = {
           id: uid(),
           name: defaultName(),
@@ -345,10 +372,12 @@ export const useSessionStore = create<SessionStore>()(
           updatedAt: Date.now(),
           messages: [],
           provider: settings.currentProvider,
-          model: settings.currentModel || DEFAULT_MODELS[settings.currentProvider],
+          model,
           systemPrompt: settings.systemPrompt,
           agentMode: 'build',
           workspace: scope,
+          // Model varsayılanı yoksa global varsayılan (medium), modele kırpılır.
+          thinkingLevel: defaultThinkingLevelFor(meta, settings),
         };
         set((s) => ({
           sessions: [...s.sessions, session],
@@ -735,18 +764,44 @@ export const useSessionStore = create<SessionStore>()(
         })),
 
       updateSessionModel: (sessionId, patch) =>
-        set((s) => ({
-          sessions: s.sessions.map((sess) =>
-            sess.id === sessionId
-              ? {
-                  ...sess,
-                  ...(patch.provider !== undefined ? { provider: patch.provider } : null),
-                  ...(patch.model !== undefined ? { model: patch.model } : null),
-                  updatedAt: Date.now(),
-                }
-              : sess,
-          ),
-        })),
+        set((s) => {
+          const settings = useSettingsStore.getState();
+          return {
+            sessions: s.sessions.map((sess) => {
+              if (sess.id !== sessionId) return sess;
+              const provider = patch.provider ?? sess.provider;
+              const model = patch.model ?? sess.model;
+              const next: Session = {
+                ...sess,
+                provider,
+                model,
+                updatedAt: Date.now(),
+              };
+              if (model !== sess.model || provider !== sess.provider) {
+                const meta = getModel(model, settings.customModels);
+                const requested = sess.thinkingLevel ?? defaultThinkingLevelFor(meta, settings);
+                next.thinkingLevel = clampThinkingLevel(meta, requested);
+              }
+              return next;
+            }),
+          };
+        }),
+
+      setSessionThinkingLevel: (sessionId, level) =>
+        set((s) => {
+          const settings = useSettingsStore.getState();
+          return {
+            sessions: s.sessions.map((sess) => {
+              if (sess.id !== sessionId) return sess;
+              const meta = getModel(sess.model, settings.customModels);
+              return {
+                ...sess,
+                thinkingLevel: clampThinkingLevel(meta, level),
+                updatedAt: Date.now(),
+              };
+            }),
+          };
+        }),
 
       setAgentMode: (sessionId, mode) =>
         set((s) => ({

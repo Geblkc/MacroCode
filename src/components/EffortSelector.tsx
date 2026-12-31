@@ -2,18 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
 import { getModel } from '../lib/providers';
-import {
-  effortValuesForModel,
-  normalizeEffort,
-  reasoningModeForModel,
-} from '../lib/providers/effort';
-import type { ReasoningMode } from '../lib/providers/effort';
+import { resolveThinkingLevel, supportedThinkingLevels } from '../lib/providers/thinking';
+import type { ThinkingLevel } from '../types';
 import { useT } from '../lib/i18n';
 import type { TranslationKey } from '../lib/i18n/locales/tr';
 import { Icon } from './icons';
 
-/** Katalogdan gelen efor değerlerinin görünen adları; bilinmeyenler ham kalır. */
-const EFFORT_LABEL_KEYS: Record<string, TranslationKey> = {
+/** Kanonik düşünme seviyelerinin görünen adları. */
+const LEVEL_LABEL_KEYS: Record<ThinkingLevel, TranslationKey> = {
+  off: 'effort.off',
   minimal: 'effort.value.minimal',
   low: 'effort.value.low',
   medium: 'effort.value.medium',
@@ -22,8 +19,8 @@ const EFFORT_LABEL_KEYS: Record<string, TranslationKey> = {
   max: 'effort.value.max',
 };
 
-/** Değerin hız/maliyet etkisi — gönderilen değer değişmez, yalnız ipucu. */
-const EFFORT_HINT_KEYS: Record<string, TranslationKey> = {
+/** Seviyenin hız/maliyet etkisi — gönderilen değer değişmez, yalnız ipucu. */
+const LEVEL_HINT_KEYS: Partial<Record<ThinkingLevel, TranslationKey>> = {
   minimal: 'effort.hint.minimal',
   low: 'effort.hint.low',
   medium: 'effort.hint.medium',
@@ -33,7 +30,7 @@ const EFFORT_HINT_KEYS: Record<string, TranslationKey> = {
 };
 
 interface Props {
-  /** Kontrollü açılış (InputBar `/effort` komutundan açar). */
+  /** Kontrollü açılış (InputBar `/thinking` komutundan açar). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** Menü kapandıktan sonra odağı geri vermek için (giriş alanı). */
@@ -42,20 +39,25 @@ interface Props {
 }
 
 /**
- * Model eforu rozeti — build/plan/ask mod rozetinin solunda durur.
- * Seçim `settings.modelParams[model].reasoningEffort` içinde model bazında
- * saklanır; model değişince o modelin eforu görünür.
+ * Düşünme düzeyi rozeti — build/plan/ask mod rozetinin solunda durur.
+ * Seçim oturumun `thinkingLevel` alanında saklanır; model değişince yeni
+ * modele göre kırpılır. Yeni oturumların varsayılanını değiştirmez.
  */
 export default function EffortSelector({ open: openProp, onOpenChange, onDone, disabled }: Props) {
   const t = useT();
-  // Yalnız aktif oturumun model adına abone ol (her stream tokenında re-render yok).
+  const sessionId = useSessionStore((s) => s.activeSessionId);
+  // Yalnız aktif oturumun model/düzey alanlarına abone ol.
   const sessionModel = useSessionStore(
     (s) => s.sessions.find((x) => x.id === s.activeSessionId)?.model ?? '',
   );
+  const sessionThinkingLevel = useSessionStore(
+    (s) => s.sessions.find((x) => x.id === s.activeSessionId)?.thinkingLevel,
+  );
+  const setSessionThinkingLevel = useSessionStore((s) => s.setSessionThinkingLevel);
   const currentModel = useSettingsStore((s) => s.currentModel);
   const customModels = useSettingsStore((s) => s.customModels);
-  const modelParams = useSettingsStore((s) => s.modelParams);
-  const setModelParams = useSettingsStore((s) => s.setModelParams);
+  const modelThinkingLevels = useSettingsStore((s) => s.modelThinkingLevels);
+  const defaultThinkingLevel = useSettingsStore((s) => s.defaultThinkingLevel);
 
   const [innerOpen, setInnerOpen] = useState(false);
   const controlled = openProp !== undefined;
@@ -67,17 +69,15 @@ export default function EffortSelector({ open: openProp, onOpenChange, onDone, d
 
   const model = sessionModel || currentModel;
   const meta = useMemo(() => getModel(model, customModels), [model, customModels]);
-  const mode: ReasoningMode = useMemo(() => reasoningModeForModel(meta), [meta]);
-  const values = useMemo(() => effortValuesForModel(meta), [meta]);
-  const combined = useMemo(
+  const levels = useMemo(() => supportedThinkingLevels(meta), [meta]);
+  const selected = useMemo(
     () =>
-      !!meta?.reasoningOptions?.some((o) => o.type === 'toggle') &&
-      !!meta?.reasoningOptions?.some((o) => o.type === 'effort'),
-    [meta],
+      resolveThinkingLevel(meta, sessionThinkingLevel, {
+        modelThinkingLevels,
+        defaultThinkingLevel,
+      }),
+    [meta, sessionThinkingLevel, modelThinkingLevels, defaultThinkingLevel],
   );
-  const supported = mode !== 'none';
-  const selected = normalizeEffort(modelParams[model]?.reasoningEffort) ?? '';
-  const enabled = modelParams[model]?.reasoningEnabled;
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -88,37 +88,13 @@ export default function EffortSelector({ open: openProp, onOpenChange, onDone, d
   );
 
   const choose = useCallback(
-    (value: string) => {
-      const next = { ...(modelParams[model] ?? {}) };
-      if (mode === 'toggle') {
-        delete next.reasoningEffort;
-        if (value === 'on') next.reasoningEnabled = true;
-        else if (value === 'off') next.reasoningEnabled = false;
-        else delete next.reasoningEnabled;
-      } else if (mode === 'effort') {
-        if (combined) {
-          if (value === 'off') {
-            delete next.reasoningEffort;
-            next.reasoningEnabled = false;
-          } else if (value === '') {
-            delete next.reasoningEffort;
-            delete next.reasoningEnabled;
-          } else {
-            delete next.reasoningEnabled;
-            next.reasoningEffort = value;
-          }
-        } else {
-          delete next.reasoningEnabled;
-          if (value) next.reasoningEffort = value;
-          else delete next.reasoningEffort;
-        }
-      }
-      setModelParams(model, next);
+    (level: ThinkingLevel) => {
+      if (sessionId) setSessionThinkingLevel(sessionId, level);
       setOpen(false);
       if (onDone) onDone();
       else triggerRef.current?.focus();
     },
-    [model, modelParams, setModelParams, setOpen, onDone, mode, combined],
+    [sessionId, setSessionThinkingLevel, setOpen, onDone],
   );
 
   // Dış tıklama + Esc: menüyü kapat (Esc'te giriş alanına odak döner).
@@ -145,18 +121,8 @@ export default function EffortSelector({ open: openProp, onOpenChange, onDone, d
   // Açılınca seçili satıra (yoksa ilk satıra) odaklan.
   useEffect(() => {
     if (!open) return;
-    let focusIdx = 0;
-    if (mode === 'toggle') {
-      focusIdx = enabled === true ? 1 : enabled === false ? 2 : 0;
-    } else if (combined && enabled === false) {
-      // Birleşik modda "off" satırı 1. sıradadır.
-      focusIdx = 1;
-    } else if (selected) {
-      const i = values.indexOf(selected);
-      // Birleşik modda efor satırları auto+off'tan sonra başlar.
-      if (i >= 0) focusIdx = i + (combined ? 2 : 1);
-    }
-    optionRefs.current[focusIdx]?.focus();
+    const idx = levels.indexOf(selected);
+    optionRefs.current[idx >= 0 ? idx : 0]?.focus();
     // Yalnız açılışta odaklan; seçim/odak değişiminde yeniden zorlamayız.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -177,41 +143,29 @@ export default function EffortSelector({ open: openProp, onOpenChange, onDone, d
     }
   };
 
-  const effortText = (v: string): string => {
-    const key = EFFORT_LABEL_KEYS[v];
-    return key ? t(key) : v;
-  };
-
-  const effortHint = (v: string): string | null => {
-    const key = EFFORT_HINT_KEYS[v];
+  const levelText = (level: ThinkingLevel): string => t(LEVEL_LABEL_KEYS[level]);
+  const levelHint = (level: ThinkingLevel): string | null => {
+    const key = LEVEL_HINT_KEYS[level];
     return key ? t(key) : null;
   };
 
-  let label = t('common.dash');
-  if (mode === 'fixed') label = t('effort.fixedOn');
-  else if (mode === 'toggle') {
-    label =
-      enabled === true ? t('effort.on') : enabled === false ? t('effort.off') : t('effort.auto');
-  } else if (mode === 'effort') {
-    if (combined && enabled === false) label = t('effort.off');
-    else label = selected ? effortText(selected) : t('effort.auto');
-  }
-  const title = supported ? t('effort.title') : t('effort.unsupported');
+  const label = levelText(selected);
+  const title = t('effort.title');
 
   return (
     <div className="effort-selector-anchor" ref={ref}>
       <button
         ref={triggerRef}
         type="button"
-        className={`effort-badge${selected ? ' effort-set' : ''}${open ? ' open' : ''}${
-          supported ? '' : ' effort-unsupported-badge'
+        className={`effort-badge${selected && selected !== 'off' ? ' effort-set' : ''}${
+          open ? ' open' : ''
         }`}
         onClick={() => !disabled && setOpen(!open)}
         disabled={disabled}
         title={title}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${t('effort.title')}: ${label}`}
+        aria-label={`${title}: ${label}`}
       >
         <Icon name="spark" size="sm" />
         <span className="effort-badge-label">{label}</span>
@@ -219,133 +173,39 @@ export default function EffortSelector({ open: openProp, onOpenChange, onDone, d
       </button>
 
       {open && (
-        <div className="effort-dropdown" role="listbox" aria-label={t('effort.title')}>
-          <div className="effort-dropdown-header">{t('effort.title')}</div>
-          {mode === 'none' ? (
-            <div className="effort-unsupported">{t('effort.unsupported')}</div>
-          ) : mode === 'fixed' ? (
-            <div className="effort-unsupported">{t('effort.fixedOnHint')}</div>
-          ) : mode === 'toggle' ? (
-            <>
-              {(['auto', 'on', 'off'] as const).map((v, i) => {
-                const isActive =
-                  v === 'auto'
-                    ? enabled === undefined
-                    : v === 'on'
-                      ? enabled === true
-                      : enabled === false;
-                const chooseValue = v === 'auto' ? '' : v;
-                return (
-                  <button
-                    key={v}
-                    ref={(el) => {
-                      optionRefs.current[i] = el;
-                    }}
-                    type="button"
-                    role="option"
-                    aria-selected={isActive}
-                    className={`effort-option${isActive ? ' active' : ''}`}
-                    onClick={() => choose(chooseValue)}
-                    onKeyDown={(e) => onOptionKey(e, i, 3)}
-                  >
-                    <span className="effort-option-icon">
-                      <Icon name="activity" size="sm" />
-                    </span>
-                    <span className="effort-option-title">
-                      {v === 'auto'
-                        ? t('effort.auto')
-                        : v === 'on'
-                          ? t('effort.on')
-                          : t('effort.off')}
-                    </span>
-                    {isActive && (
-                      <span className="effort-option-check">
-                        <Icon name="check" size="sm" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </>
-          ) : (
-            <>
+        <div className="effort-dropdown" role="listbox" aria-label={title}>
+          <div className="effort-dropdown-header">{title}</div>
+          {levels.map((level, i) => {
+            const isActive = level === selected;
+            const hint = levelHint(level);
+            return (
               <button
+                key={level}
                 ref={(el) => {
-                  optionRefs.current[0] = el;
+                  optionRefs.current[i] = el;
                 }}
                 type="button"
                 role="option"
-                aria-selected={!combined ? !selected : enabled === undefined && !selected}
-                className={`effort-option${(!combined && !selected) || (combined && enabled === undefined && !selected) ? ' active' : ''}`}
-                onClick={() => choose('')}
-                onKeyDown={(e) => onOptionKey(e, 0, values.length + (combined ? 2 : 1))}
+                aria-selected={isActive}
+                className={`effort-option${isActive ? ' active' : ''}`}
+                onClick={() => choose(level)}
+                onKeyDown={(e) => onOptionKey(e, i, levels.length)}
               >
                 <span className="effort-option-icon">
-                  <Icon name="refresh" size="sm" />
+                  <Icon name={level === 'off' ? 'activity' : 'spark'} size="sm" />
                 </span>
-                <span className="effort-option-title">{t('effort.auto')}</span>
-                {((!combined && !selected) || (combined && enabled === undefined && !selected)) && (
+                <span className="effort-option-text">
+                  <span className="effort-option-title">{levelText(level)}</span>
+                  {hint ? <span className="effort-option-hint">{hint}</span> : null}
+                </span>
+                {isActive && (
                   <span className="effort-option-check">
                     <Icon name="check" size="sm" />
                   </span>
                 )}
               </button>
-              {combined && (
-                <button
-                  ref={(el) => {
-                    optionRefs.current[1] = el;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={enabled === false}
-                  className={`effort-option${enabled === false ? ' active' : ''}`}
-                  onClick={() => choose('off')}
-                  onKeyDown={(e) => onOptionKey(e, 1, values.length + 2)}
-                >
-                  <span className="effort-option-icon">
-                    <Icon name="activity" size="sm" />
-                  </span>
-                  <span className="effort-option-title">{t('effort.off')}</span>
-                  {enabled === false && (
-                    <span className="effort-option-check">
-                      <Icon name="check" size="sm" />
-                    </span>
-                  )}
-                </button>
-              )}
-              {values.map((value, i) => (
-                <button
-                  key={value}
-                  ref={(el) => {
-                    optionRefs.current[i + (combined ? 2 : 1)] = el;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={value === selected}
-                  className={`effort-option${value === selected ? ' active' : ''}`}
-                  onClick={() => choose(value)}
-                  onKeyDown={(e) =>
-                    onOptionKey(e, i + (combined ? 2 : 1), values.length + (combined ? 2 : 1))
-                  }
-                >
-                  <span className="effort-option-icon">
-                    <Icon name="activity" size="sm" />
-                  </span>
-                  <span className="effort-option-text">
-                    <span className="effort-option-title">{effortText(value)}</span>
-                    {effortHint(value) ? (
-                      <span className="effort-option-hint">{effortHint(value)}</span>
-                    ) : null}
-                  </span>
-                  {value === selected && (
-                    <span className="effort-option-check">
-                      <Icon name="check" size="sm" />
-                    </span>
-                  )}
-                </button>
-              ))}
-            </>
-          )}
+            );
+          })}
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@
 import { PROVIDER_IDS } from '../../lib/providers';
 import { DEFAULT_OLLAMA_URL } from '../../lib/providers/ollama';
 import { normalizeCommandPolicy } from '../../lib/engine/commandPolicy';
+import { DEFAULT_THINKING_BUDGETS } from '../../lib/providers/thinking';
 import { fieldOf, useSettingsStore } from '../../store/settings';
 import type { Draft, SecretDraft } from './types';
 import { emptySecret, serializeEnv } from './types';
@@ -31,6 +32,9 @@ export function blankDraft(): Draft {
     customModels: [],
     disabledModels: [],
     modelParams: {},
+    modelThinkingLevels: {},
+    defaultThinkingLevel: 'medium',
+    thinkingBudgets: { ...DEFAULT_THINKING_BUDGETS },
     fallbackModel: '',
     prices: {},
     systemPrompt: '',
@@ -79,6 +83,9 @@ export function draftFromStore(s: SettingsState): Draft {
   next.customModels = s.customModels.map((m) => ({ ...m, capabilities: { ...m.capabilities } }));
   next.disabledModels = [...s.disabledModels];
   next.modelParams = JSON.parse(JSON.stringify(s.modelParams)) as Draft['modelParams'];
+  next.modelThinkingLevels = { ...s.modelThinkingLevels };
+  next.defaultThinkingLevel = s.defaultThinkingLevel;
+  next.thinkingBudgets = { ...s.thinkingBudgets };
   next.fallbackModel = s.fallbackModel;
   next.prices = JSON.parse(JSON.stringify(s.prices)) as Draft['prices'];
   next.systemPrompt = s.systemPrompt;

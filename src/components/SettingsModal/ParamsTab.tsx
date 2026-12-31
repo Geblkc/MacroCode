@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import { PROVIDER_DEFS, PROVIDER_IDS, getCapabilitiesForModel } from '../../lib/providers';
 import { useT } from '../../lib/i18n';
 import Segmented from '../Segmented';
-import type { ModelParams } from '../../types';
+import type { ModelParams, ThinkingBudgets, ThinkingLevel } from '../../types';
+import {
+  normalizeThinkingLevel,
+  supportedThinkingLevels,
+  THINKING_LEVELS,
+} from '../../lib/providers/thinking';
 import type { Draft, SettingsFocusDetail } from './types';
 import { SETTINGS_FOCUS_EVENT } from './types';
 import { filterModels, modelView } from './modelList';
@@ -40,9 +45,32 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
   const priceRows = filterModels(view.visible, priceQuery, priceProvider);
 
   const params = draft.modelParams[draft.currentModel] ?? {};
-  const currentCaps =
-    view.all.find((m) => m.id === draft.currentModel)?.capabilities ??
-    getCapabilitiesForModel(draft.currentModel);
+  const currentMeta = view.all.find((m) => m.id === draft.currentModel);
+  const currentCaps = currentMeta?.capabilities ?? getCapabilitiesForModel(draft.currentModel);
+  const thinkingKey = currentMeta ? `${currentMeta.provider}/${currentMeta.id}` : '';
+  const modelLevels = currentMeta ? supportedThinkingLevels(currentMeta) : THINKING_LEVELS;
+  const levelLabel = (level: ThinkingLevel): string =>
+    t(level === 'off' ? 'effort.off' : (`effort.value.${level}` as const));
+
+  const setModelThinking = (level: ThinkingLevel | '') => {
+    if (!thinkingKey) return;
+    const next = { ...draft.modelThinkingLevels };
+    if (level === '') delete next[thinkingKey];
+    else next[thinkingKey] = level;
+    patch({ modelThinkingLevels: next });
+  };
+
+  const setThinkingBudget = (level: Exclude<ThinkingLevel, 'off'>, raw: string) => {
+    const trimmed = raw.trim();
+    const num = trimmed === '' ? undefined : Number(trimmed);
+    const next: ThinkingBudgets = { ...draft.thinkingBudgets };
+    if (num === undefined || !Number.isFinite(num) || num <= 0) {
+      delete (next as Partial<ThinkingBudgets>)[level];
+    } else {
+      next[level] = Math.floor(num);
+    }
+    patch({ thinkingBudgets: next });
+  };
 
   const setParam = (k: 'temperature' | 'maxTokens' | 'topP' | 'thinkingBudget', raw: string) => {
     const trimmed = raw.trim();
@@ -163,6 +191,64 @@ export default function ParamsTab({ draft, patch, catalogLoaded, onApplyCatalogP
               />
             </label>
           </span>
+
+          <div className="field-row mb-2">
+            <label className="field flex-1">
+              <span className="field-label">{t('settings.params.defaultThinking')}</span>
+              <select
+                className="input"
+                value={draft.defaultThinkingLevel}
+                onChange={(e) =>
+                  patch({
+                    defaultThinkingLevel: normalizeThinkingLevel(e.target.value) ?? 'medium',
+                  })
+                }
+              >
+                {THINKING_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {levelLabel(level)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field flex-1">
+              <span className="field-label">{t('settings.params.modelThinking')}</span>
+              <select
+                className="input"
+                value={draft.modelThinkingLevels[thinkingKey] ?? ''}
+                disabled={!currentMeta}
+                onChange={(e) => setModelThinking(e.target.value as ThinkingLevel | '')}
+              >
+                <option value="">{t('settings.params.globalDefault')}</option>
+                {modelLevels.map((level) => (
+                  <option key={level} value={level}>
+                    {levelLabel(level)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="field-note mb-1">{t('settings.params.budgetsNote')}</div>
+          <div className="field-row">
+            {THINKING_LEVELS.filter((l): l is Exclude<ThinkingLevel, 'off'> => l !== 'off').map(
+              (level) => (
+                <label key={level} className="field flex-1">
+                  <span className="field-label">
+                    {t('settings.params.budgetLevel', { level: levelLabel(level) })}
+                  </span>
+                  <input
+                    type="number"
+                    className="input"
+                    min={1}
+                    step={256}
+                    value={draft.thinkingBudgets[level] ?? ''}
+                    onChange={(e) => setThinkingBudget(level, e.target.value)}
+                  />
+                </label>
+              ),
+            )}
+          </div>
         </div>
 
         <div className="sec" id="setting-fallback">
