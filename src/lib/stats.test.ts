@@ -5,12 +5,22 @@ import {
   aggregateByDay,
   aggregateByModel,
   aggregateByProvider,
+  aggregateReliability,
   collectOptions,
   computeMetrics,
   dayKey,
+  estimatedSummary,
+  fillDailySeries,
   filterUsageEvents,
   formatDayLabel,
+  formatDurationMs,
+  periodBounds,
+  periodDelta,
+  previousPeriodEvents,
+  reliabilityByModel,
+  sortUsageRows,
   startOfLocalDay,
+  tokenComposition,
 } from './stats';
 
 const ev = (over: Partial<UsageEvent> = {}): UsageEvent => ({
@@ -209,5 +219,214 @@ describe('C4 — ajan bazlı kırılım', () => {
       ev({ agentId: 'w1', sessionId: 's2' }),
     ]);
     expect(rows[0].sessions).toBe(2);
+  });
+});
+
+describe('stats — token bileşimi', () => {
+  it('önbellek parçalarını girdiden ayırır, çift saymaz', () => {
+    const c = tokenComposition([
+      ev({
+        inputTokens: 1000,
+        outputTokens: 200,
+        reasoningTokens: 30,
+        cacheReadTokens: 300,
+        cacheWriteTokens: 100,
+      }),
+    ]);
+    expect(c).toEqual({
+      input: 600,
+      cacheRead: 300,
+      cacheWrite: 100,
+      output: 200,
+      reasoning: 30,
+      // Görünen tüm parçaların toplamı (yüzdeler 100'e tamamlanır).
+      total: 1230,
+    });
+  });
+
+  it('boş olaylarda sıfır döner', () => {
+    expect(tokenComposition([])).toEqual({
+      input: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 0,
+      reasoning: 0,
+      total: 0,
+    });
+  });
+
+  it('bozuk cache (girdiden büyük) girdiyi negatife düşürmez', () => {
+    const c = tokenComposition([ev({ inputTokens: 100, cacheReadTokens: 500 })]);
+    expect(c.input).toBe(0);
+    expect(c.cacheRead).toBe(500);
+    expect(c.total).toBe(1000);
+  });
+
+  it('bucket bileşim alanlarını taşır', () => {
+    const rows = aggregateByModel([
+      ev({ reasoningTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 30 }),
+    ]);
+    expect(rows[0]).toMatchObject({
+      reasoningTokens: 10,
+      cacheReadTokens: 20,
+      cacheWriteTokens: 30,
+    });
+    expect(computeMetrics([ev({ reasoningTokens: 10 })]).byModel[0].reasoningTokens).toBe(10);
+  });
+});
+
+describe('stats — eğilim serisi', () => {
+  it('eksik günleri sıfırla doldurur, eskiden yeniye sıralar', () => {
+    const now = new Date(2026, 11, 30, 12).getTime();
+    const rows = aggregateByDay([
+      ev({ ts: new Date(2026, 11, 28, 10).getTime() }),
+      ev({ ts: new Date(2026, 11, 30, 10).getTime() }),
+    ]);
+    const series = fillDailySeries(rows, 4, now);
+    expect(series.map((r) => r.day)).toEqual([
+      '2026-12-27',
+      '2026-12-28',
+      '2026-12-29',
+      '2026-12-30',
+    ]);
+    expect(series[0].requests).toBe(0);
+    expect(series[1].requests).toBe(1);
+    expect(series[2].requests).toBe(0);
+    expect(series[3].requests).toBe(1);
+  });
+
+  it('mevcut satırı olduğu gibi korur', () => {
+    const now = new Date(2026, 11, 30, 12).getTime();
+    const row = aggregateByDay([ev({ ts: now })])[0];
+    expect(fillDailySeries([row], 1, now)).toEqual([row]);
+  });
+});
+
+describe('stats — güvenilirlik', () => {
+  it('durum sayıları ve hata oranı; iptal hata sayılmaz', () => {
+    const r = aggregateReliability([
+      ev({ status: 'ok' }),
+      ev({ status: 'ok' }),
+      ev({ status: 'error' }),
+      ev({ status: 'rate_limited' }),
+      ev({ status: 'timeout' }),
+      ev({ status: 'cancelled' }),
+    ]);
+    expect(r).toMatchObject({
+      measured: 6,
+      ok: 2,
+      error: 1,
+      rateLimited: 1,
+      timeout: 1,
+      cancelled: 1,
+    });
+    expect(r.failureRate).toBeCloseTo(3 / 6, 8);
+  });
+
+  it('bilinmeyen durum ölçülen sayılmaz', () => {
+    const r = aggregateReliability([ev({ status: 'weird' as UsageEvent['status'] })]);
+    expect(r.measured).toBe(0);
+    expect(r.failureRate).toBe(0);
+  });
+
+  it('gecikme ve ilk token yüzdelikleri yalnız pozitif örneklerden', () => {
+    const values = [100, 200, 300, 400, 500];
+    const r = aggregateReliability([
+      ...values.map((ms) => ev({ latencyMs: ms, ttftMs: ms / 2 })),
+      ev({ latencyMs: 0, ttftMs: 0 }),
+    ]);
+    expect(r.avgLatencyMs).toBeCloseTo(300, 8);
+    expect(r.p50LatencyMs).toBe(300);
+    expect(r.p95LatencyMs).toBe(500);
+    expect(r.p50TtftMs).toBe(150);
+    expect(r.p95TtftMs).toBe(250);
+  });
+
+  it('örnek yoksa gecikmeler sıfır döner', () => {
+    const r = aggregateReliability([]);
+    expect(r.avgLatencyMs).toBe(0);
+    expect(r.p95LatencyMs).toBe(0);
+  });
+
+  it('model kırılımı ölçülen sayıya göre azalan ve bilinmeyen grupları atlar', () => {
+    const rows = reliabilityByModel([
+      ev({ model: 'm1', status: 'ok' }),
+      ev({ model: 'm2', status: 'ok', provider: 'anthropic' }),
+      ev({ model: 'm2', status: 'ok', provider: 'anthropic' }),
+      ev({ model: 'ghost', status: 'weird' as UsageEvent['status'] }),
+    ]);
+    expect(rows.map((r) => r.model)).toEqual(['m2', 'm1']);
+    expect(rows[0].provider).toBe('anthropic');
+    expect(rows[0].measured).toBe(2);
+  });
+});
+
+describe('stats — dönem karşılaştırması', () => {
+  const now = new Date(2026, 11, 30, 12).getTime();
+  const day = 86_400_000;
+
+  it('pencere sınırları yerel güne hizalı', () => {
+    const { currentStart, previousStart } = periodBounds(7, now);
+    expect(currentStart).toBe(startOfLocalDay(now) - 6 * day);
+    expect(previousStart).toBe(startOfLocalDay(now) - 13 * day);
+  });
+
+  it('önceki pencere aynı uzunlukta ve filtreleri uygular', () => {
+    const events = [
+      ev({ ts: now - 1 * day, provider: 'openai' }),
+      ev({ ts: now - 8 * day, provider: 'openai' }),
+      ev({ ts: now - 8 * day, provider: 'gemini' }),
+      ev({ ts: now - 20 * day, provider: 'openai' }),
+    ];
+    const prev = previousPeriodEvents(events, { days: 7, provider: 'openai' }, now);
+    expect(prev).toHaveLength(1);
+    expect(prev[0].ts).toBe(now - 8 * day);
+  });
+
+  it('days yoksa önceki dönem boş', () => {
+    expect(previousPeriodEvents([ev()], {}, now)).toEqual([]);
+  });
+
+  it('delta yön ve oran; önceki 0 ise null', () => {
+    expect(periodDelta(15, 10)).toEqual({ pct: 0.5, direction: 'up' });
+    expect(periodDelta(5, 10)).toEqual({ pct: -0.5, direction: 'down' });
+    expect(periodDelta(10, 10)).toEqual({ pct: 0, direction: 'flat' });
+    expect(periodDelta(10, 0)).toBeNull();
+    expect(periodDelta(0, 0)).toBeNull();
+  });
+});
+
+describe('stats — tahmini ve yardımcılar', () => {
+  it('estimated işaretli kayıtların sayı, maliyet ve payı', () => {
+    const s = estimatedSummary([
+      ev({ estimated: 1, costUsd: 0.02 }),
+      ev({ estimated: 1, costUsd: 0.03 }),
+      ev({ estimated: 0, costUsd: 0.1 }),
+      ev({ estimated: 0, costUsd: 0.1 }),
+    ]);
+    expect(s.count).toBe(2);
+    expect(s.cost).toBeCloseTo(0.05, 8);
+    expect(s.share).toBe(0.5);
+  });
+
+  it('boş listede tahmini özet sıfır', () => {
+    expect(estimatedSummary([])).toEqual({ count: 0, cost: 0, share: 0 });
+  });
+
+  it('sortUsageRows girişi değiştirmez', () => {
+    const input = [
+      { ...aggregateByModel([ev()])[0], model: 'a', requests: 1, tokens: 10, cost: 0.2 },
+      { ...aggregateByModel([ev()])[0], model: 'b', requests: 3, tokens: 30, cost: 0.1 },
+    ];
+    const asc = sortUsageRows(input, 'cost', 'asc');
+    expect(asc.map((r) => r.model)).toEqual(['b', 'a']);
+    expect(input.map((r) => r.model)).toEqual(['a', 'b']);
+    expect(sortUsageRows(input, 'requests', 'desc').map((r) => r.model)).toEqual(['b', 'a']);
+  });
+
+  it('formatDurationMs biçimleri', () => {
+    expect(formatDurationMs(0)).toBe('—');
+    expect(formatDurationMs(340)).toBe('340 ms');
+    expect(formatDurationMs(1250)).toBe('1.3 s');
   });
 });

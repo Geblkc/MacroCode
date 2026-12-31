@@ -58,10 +58,13 @@ export const calculateCacheSavings = (events: UsageEvent[]) => {
 export interface UsageBucket {
   /** Toplam maliyet (USD). */
   cost: number;
-  /** Girdi + çıktı token. */
+  /** Girdi + çıktı token (mevcut toplam tanımı korunur). */
   tokens: number;
   inputTokens: number;
   outputTokens: number;
+  reasoningTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
   requests: number;
   /** Bu grupta görülen tekil oturum sayısı. */
   sessions: number;
@@ -104,6 +107,9 @@ const emptyBucket = (): UsageBucket => ({
   tokens: 0,
   inputTokens: 0,
   outputTokens: 0,
+  reasoningTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
   requests: 0,
   sessions: 0,
 });
@@ -124,6 +130,9 @@ function accumulate<K>(
     bucket.cost += e.costUsd;
     bucket.inputTokens += e.inputTokens;
     bucket.outputTokens += e.outputTokens;
+    bucket.reasoningTokens += e.reasoningTokens || 0;
+    bucket.cacheReadTokens += e.cacheReadTokens || 0;
+    bucket.cacheWriteTokens += e.cacheWriteTokens || 0;
     bucket.tokens += e.inputTokens + e.outputTokens;
     bucket.requests += 1;
     bucket.sessionIds.add(e.sessionId);
@@ -139,6 +148,9 @@ function numbersOf(b: UsageBucket): UsageBucket {
     tokens: b.tokens,
     inputTokens: b.inputTokens,
     outputTokens: b.outputTokens,
+    reasoningTokens: b.reasoningTokens,
+    cacheReadTokens: b.cacheReadTokens,
+    cacheWriteTokens: b.cacheWriteTokens,
     requests: b.requests,
     sessions: b.sessions,
   };
@@ -254,3 +266,299 @@ export const computeMetrics = (events: UsageEvent[]) => {
 };
 
 export type UsageMetrics = ReturnType<typeof computeMetrics>;
+
+/* ══════════════════════════════════════════════════════════════════
+   Faz 1–2: bileşim, güvenilirlik, dönem karşılaştırması, eğilim
+   ══════════════════════════════════════════════════════════════════ */
+
+/**
+ * Token bileşimi — görsel yığılmış çubuk için parçalar.
+ *
+ * `input` önbellek dışı girdidir (cache okuma/yazma girdinin alt kümesi
+ * sayılır); böylece parçalar çubukta çift sayılmaz. `total` görünen tüm
+ * parçaların toplamıdır; yüzdeler bu toplama göre 100'e tamamlanır.
+ */
+export interface TokenComposition {
+  /** Önbellek dışı girdi token. */
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  reasoning: number;
+  /** Görünen parçaların toplamı (input + cacheRead + cacheWrite + output + reasoning). */
+  total: number;
+}
+
+export function tokenComposition(events: UsageEvent[]): TokenComposition {
+  let input = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  let output = 0;
+  let reasoning = 0;
+  for (const e of events) {
+    const cachedRead = Math.max(0, e.cacheReadTokens || 0);
+    const cachedWrite = Math.max(0, e.cacheWriteTokens || 0);
+    input += Math.max(0, (e.inputTokens || 0) - cachedRead - cachedWrite);
+    cacheRead += cachedRead;
+    cacheWrite += cachedWrite;
+    output += Math.max(0, e.outputTokens || 0);
+    reasoning += Math.max(0, e.reasoningTokens || 0);
+  }
+  return {
+    input,
+    cacheRead,
+    cacheWrite,
+    output,
+    reasoning,
+    total: input + cacheRead + cacheWrite + output + reasoning,
+  };
+}
+
+/** Yeni `UsageDayRow` — olay olmayan günler için sıfır satırı. */
+function emptyDayRow(timestamp: number, day: string): UsageDayRow {
+  return {
+    day,
+    timestamp,
+    cost: 0,
+    tokens: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    requests: 0,
+    sessions: 0,
+  };
+}
+
+/**
+ * Eğilim şeridi için eksiksiz gün serisi (eskiden yeniye).
+ *
+ * Aralıktaki olayı olmayan günler sıfır satırla doldurulur; böylece grafikte
+ * boşluklar görünür ve 7/30/90 gün aynı genişlikte okunur.
+ */
+export function fillDailySeries(
+  rows: UsageDayRow[],
+  days: number,
+  now = Date.now(),
+): UsageDayRow[] {
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const base = new Date(now);
+  base.setHours(0, 0, 0, 0);
+  const span = Math.max(1, Math.floor(days));
+  const out: UsageDayRow[] = [];
+  for (let i = span - 1; i >= 0; i--) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+    const key = dayKey(d.getTime());
+    out.push(byDay.get(key) ?? emptyDayRow(d.getTime(), key));
+  }
+  return out;
+}
+
+/** Olay durumlarından ölçülebilir olanlar (bilinmeyen durumlar dışarıda). */
+const KNOWN_STATUSES: ReadonlySet<string> = new Set([
+  'ok',
+  'error',
+  'rate_limited',
+  'timeout',
+  'cancelled',
+]);
+
+function mean(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+/** En yakın sıra yüzdesi (nearest-rank); boş dizide 0. */
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+/** Güvenilirlik + gecikme özeti (tek grup). */
+export interface UsageReliability {
+  /** Durumu bilinen olay sayısı (ölçülen). */
+  measured: number;
+  ok: number;
+  error: number;
+  rateLimited: number;
+  timeout: number;
+  cancelled: number;
+  /** (error + rate_limited + timeout) / measured — iptal hata sayılmaz. */
+  failureRate: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  avgTtftMs: number;
+  p50TtftMs: number;
+  p95TtftMs: number;
+}
+
+/**
+ * Güvenilirlik ve gecikme metrikleri.
+ *
+ * Yalnız bilinen `status` değerleri `measured`'a girer; eski/bozuk kayıtlar
+ * `ok` sayılmaz. Gecikme yüzdelikleri yalnız pozitif örneklerden hesaplanır
+ * (0 = ölçülmemiş).
+ */
+export function aggregateReliability(events: UsageEvent[]): UsageReliability {
+  let measured = 0;
+  let ok = 0;
+  let error = 0;
+  let rateLimited = 0;
+  let timeout = 0;
+  let cancelled = 0;
+  const latencies: number[] = [];
+  const ttfts: number[] = [];
+  for (const e of events) {
+    if (KNOWN_STATUSES.has(e.status)) {
+      measured++;
+      if (e.status === 'ok') ok++;
+      else if (e.status === 'error') error++;
+      else if (e.status === 'rate_limited') rateLimited++;
+      else if (e.status === 'timeout') timeout++;
+      else if (e.status === 'cancelled') cancelled++;
+    }
+    if (e.latencyMs > 0) latencies.push(e.latencyMs);
+    if (e.ttftMs > 0) ttfts.push(e.ttftMs);
+  }
+  latencies.sort((a, b) => a - b);
+  ttfts.sort((a, b) => a - b);
+  return {
+    measured,
+    ok,
+    error,
+    rateLimited,
+    timeout,
+    cancelled,
+    failureRate: measured > 0 ? (error + rateLimited + timeout) / measured : 0,
+    avgLatencyMs: mean(latencies),
+    p50LatencyMs: percentile(latencies, 50),
+    p95LatencyMs: percentile(latencies, 95),
+    avgTtftMs: mean(ttfts),
+    p50TtftMs: percentile(ttfts, 50),
+    p95TtftMs: percentile(ttfts, 95),
+  };
+}
+
+/** Güvenilirlik tablosu satırı (model bazlı). */
+export interface UsageReliabilityRow extends UsageReliability {
+  model: string;
+  provider: string;
+}
+
+/** Model bazlı güvenilirlik + gecikme kırılımı (ölçülen istek sayısına göre azalan). */
+export function reliabilityByModel(events: UsageEvent[]): UsageReliabilityRow[] {
+  const grouped = new Map<string, UsageEvent[]>();
+  const providers = new Map<string, string>();
+  for (const e of events) {
+    const key = e.model || 'unknown';
+    if (!providers.has(key) && e.provider) providers.set(key, e.provider);
+    const list = grouped.get(key);
+    if (list) list.push(e);
+    else grouped.set(key, [e]);
+  }
+  return [...grouped.entries()]
+    .map(([model, list]) => ({
+      model,
+      provider: providers.get(model) ?? '',
+      ...aggregateReliability(list),
+    }))
+    .filter((row) => row.measured > 0)
+    .sort((a, b) => b.measured - a.measured || a.model.localeCompare(b.model));
+}
+
+/** Mevcut ve önceki dönem pencerelerinin başlangıçları (yerel gün hizalı). */
+export interface PeriodBounds {
+  /** Mevcut pencerenin ilk günü (epoch ms). */
+  currentStart: number;
+  /** Önceki pencerenin ilk günü (epoch ms). */
+  previousStart: number;
+}
+
+/** `days` kadar günün başlangıçları — `filterUsageEvents` ile aynı hizalama. */
+export function periodBounds(days: number, now = Date.now()): PeriodBounds {
+  const today = startOfLocalDay(now);
+  const span = Math.max(1, Math.floor(days));
+  const currentStart = today - (span - 1) * 86_400_000;
+  const previousStart = currentStart - span * 86_400_000;
+  return { currentStart, previousStart };
+}
+
+/**
+ * Mevcut pencerenin hemen öncesindeki aynı uzunluktaki pencere.
+ *
+ * `days` yoksa/sıfırsa boş döner (tüm geçmişin "önceki dönem"i yoktur).
+ * Sağlayıcı/model filtreleri aynen uygulanır.
+ */
+export function previousPeriodEvents(
+  events: UsageEvent[],
+  filter: UsageFilter = {},
+  now = Date.now(),
+): UsageEvent[] {
+  if (!filter.days || filter.days <= 0) return [];
+  const { currentStart, previousStart } = periodBounds(filter.days, now);
+  return events.filter((e) => {
+    if (e.ts < previousStart || e.ts >= currentStart) return false;
+    if (filter.provider && e.provider !== filter.provider) return false;
+    if (filter.model && e.model !== filter.model) return false;
+    return true;
+  });
+}
+
+/** Dönem karşılaştırması sonucu. */
+export interface PeriodDelta {
+  /** Oransal değişim (`(current - previous) / previous`). */
+  pct: number;
+  direction: 'up' | 'down' | 'flat';
+}
+
+/** Önceki dönem 0 ise karşılaştırma yapılamaz → `null`. */
+export function periodDelta(current: number, previous: number): PeriodDelta | null {
+  if (!(previous > 0) || !Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  const pct = (current - previous) / previous;
+  return { pct, direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
+}
+
+/** Tahmini (fiyatı bilinmeyen) maliyet özeti. */
+export interface EstimatedSummary {
+  /** `estimated` işaretli istek sayısı. */
+  count: number;
+  /** Bu isteklerin toplam maliyeti (USD). */
+  cost: number;
+  /** Tüm isteklere oranı (0–1). */
+  share: number;
+}
+
+/** Fiyatı bilinmeyen/tahmini kayıtların payı — maliyet rakamına güven sinyali. */
+export function estimatedSummary(events: UsageEvent[]): EstimatedSummary {
+  let count = 0;
+  let cost = 0;
+  for (const e of events) {
+    if (e.estimated) {
+      count++;
+      cost += e.costUsd || 0;
+    }
+  }
+  return { count, cost, share: events.length > 0 ? count / events.length : 0 };
+}
+
+export type UsageSortKey = 'requests' | 'tokens' | 'cost';
+
+/** Kırılım satırlarını sayısal sütuna göre sıralar (kararlı, girişi değiştirmez). */
+export function sortUsageRows<T extends Pick<UsageBucket, UsageSortKey>>(
+  rows: T[],
+  key: UsageSortKey,
+  dir: 'asc' | 'desc',
+): T[] {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => (a[key] - b[key]) * sign);
+}
+
+/** Gecikme biçimi: 1000 ms altı "340 ms", üstü "1.2 s"; 0/geçersiz → "—". */
+export function formatDurationMs(ms: number): string {
+  if (!(ms > 0)) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
+}
