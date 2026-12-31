@@ -31,7 +31,7 @@ const KEYS: ApiKeys = {
 };
 
 describe('Faz 2 D.3 — özetleyici yapılandırma', () => {
-  it('boşsa aktif modeli kullanır', () => {
+  it('boşsa sağlayıcının hızlı modeline düşer', () => {
     const cfg = summarizerConfig({
       currentProvider: 'anthropic',
       currentModel: 'claude-opus-5-5',
@@ -42,7 +42,7 @@ describe('Faz 2 D.3 — özetleyici yapılandırma', () => {
       baseUrlOverride: {},
     });
     expect(cfg?.provider).toBe('anthropic');
-    expect(cfg?.model).toBe('claude-opus-5-5');
+    expect(cfg?.model).toBe('claude-haiku-5-5');
   });
 
   it('doluysa ayrı özetleyiciyi kullanır', () => {

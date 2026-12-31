@@ -29,11 +29,28 @@ export interface SummarizerConfig {
   registry?: Model[];
 }
 
+/**
+ * Özetleme/sıkıştırma gibi arka plan LLM çağrıları için sağlayıcının hızlı
+ * (küçük) modelini seçer. Kullanıcı ayrı özetleyici seçmediyse aktif büyük
+ * modeli özetlemek için kullanmak hem yavaş hem pahalıdır (TTFT'yi bloklar).
+ * Açık bir eşleşme yoksa `null` (çağıran aktif modele düşer).
+ */
+export function fastModelFor(provider: Provider, models: Model[]): string | null {
+  const fast = /(haiku|flash|mini|nano|small|fast)/i;
+  const skip = /(image|audio|embed|tts|vision|realtime|search)/i;
+  const hit = models.find((m) => m.provider === provider && fast.test(m.id) && !skip.test(m.id));
+  return hit?.id ?? null;
+}
+
 /** Özetleyici anahtarı yoksa `null` (çağrı tarafı compaction'ı atlar). */
 export function summarizerConfig(s: SummarizerSnapshot): SummarizerConfig | null {
-  const model = s.summarizerModel.trim() || s.currentModel;
+  const registry = resolveModels(s.customModels);
+  const explicitModel = s.summarizerModel.trim();
   const provider =
-    s.summarizerProvider || getProviderForModel(model, s.customModels) || s.currentProvider;
+    s.summarizerProvider ||
+    (explicitModel ? getProviderForModel(explicitModel, s.customModels) : '') ||
+    s.currentProvider;
+  const model = explicitModel || fastModelFor(provider, registry) || s.currentModel;
   // Kullanıcı tarafından kapatılan sağlayıcı özetleme için de kullanılmaz.
   // (Çağıranlar listeyi geçmezse store'daki güncel değer okunur.)
   const disabled = s.disabledProviders ?? useSettingsStore.getState().disabledProviders;
@@ -46,7 +63,7 @@ export function summarizerConfig(s: SummarizerSnapshot): SummarizerConfig | null
     provider,
     model,
     apiKey,
-    registry: resolveModels(s.customModels),
+    registry,
     ...(provider === 'ollama' ? { baseUrl: apiKey } : override ? { baseUrl: override } : {}),
   };
 }

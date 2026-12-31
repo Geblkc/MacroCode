@@ -63,6 +63,67 @@ import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
 import { refImagesAsync } from '../lib/imageDepot';
 
+/**
+ * Arka plan compaction: tur bittikten sonra geçmiş bir sonraki turda
+ * sıkıştırma eşiğini aşıyorsa özetlemeyi kullanıcı beklemeden (sonraki mesajı
+ * yazarken) yapıp hafızaya yazar. Sonraki gönderim hazır özeti bulur ve
+ * senkron özetleme beklemesi ortadan kalkar. Aynı oturum için eşzamanlı ikinci
+ * arka plan işi başlatılmaz; hata sessizce yutulur (senkron yol yine çalışır).
+ */
+const bgCompactions = new Set<string>();
+
+function scheduleBackgroundCompaction(sessionId: string): void {
+  if (bgCompactions.has(sessionId)) return;
+  bgCompactions.add(sessionId);
+  void (async () => {
+    try {
+      const settings = useSettingsStore.getState();
+      const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
+      if (!session || session.bodyUnloaded) return;
+      const msgs = session.messages;
+      const raw = buildAgentHistory(msgs, '');
+      const memo = resolveMemo<AgentHistoryItem>(sessionId, session.compaction);
+      const hist = applyMemo(memo, raw);
+      const model = session.model || settings.currentModel;
+      const providerName = session.provider || settings.currentProvider;
+      const limit = compactionLimitFor(model, settings.customModels);
+      const actual = lastRequestTokens(msgs);
+      if (!shouldCompact(hist, limit, actual)) return;
+      const cfg = summarizerConfig({
+        currentProvider: providerName,
+        currentModel: model,
+        summarizerProvider: settings.summarizerProvider,
+        summarizerModel: settings.summarizerModel,
+        apiKeys: settings.apiKeys,
+        customModels: settings.customModels,
+        baseUrlOverride: settings.baseUrlOverride,
+      });
+      if (!cfg) return;
+      const compacted = await compactHistory({
+        history: hist,
+        budget: limit,
+        actualTokens: actual,
+        summarize: makeSummarizeFn(cfg),
+      });
+      if (compacted === hist) return;
+      const at = Date.now();
+      const coveredIds = hist.map((h) => h.id).filter((x): x is string => typeof x === 'string');
+      setMemo(sessionId, at, compacted, { coveredIds });
+      const memoForm = { at, items: compacted, coveredIds };
+      useSessionStore.getState().setCompaction(sessionId, memoToPersisted(memoForm));
+      logInfo('agent.compact.background', {
+        sessionId,
+        before: hist.length,
+        after: compacted.length,
+      });
+    } catch {
+      // Arka plan işi: başarısızlık sonraki turdaki senkron yola düşer.
+    } finally {
+      bgCompactions.delete(sessionId);
+    }
+  })();
+}
+
 export interface AgentToolLine {
   type: 'sys' | 'err' | 'warn';
   content: string;
@@ -1220,6 +1281,7 @@ export function useAgent() {
         // v1.0: turun başındaki placeholder ve tool sonrası açılan hedef mesaj
         // birlikte değerlendirilir (ikisi de boşsa gerçekten cevap yok demektir).
         if (cleanEmptyAssistant()) return t('agent.errEmptyReply');
+        scheduleBackgroundCompaction(sessionId);
         return null;
       } catch (err) {
         // Boş mesaj temizliğinden ÖNCE bekleyen metni yaz.
