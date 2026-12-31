@@ -311,16 +311,19 @@ export async function mcpToolsForAgent(root?: string): Promise<ToolDefinition[]>
   const key = keyOf(root);
   const ctx = contexts.get(key) ?? EMPTY_CONTEXT;
   await pruneInactiveServers(ctx, key);
-  const out: ToolDefinition[] = [];
-  for (const srv of ctx.servers) {
-    if (!srv.enabled) continue;
-    try {
-      out.push(...(await ensureListed(srv, ctx, key)).tools);
-    } catch {
-      // Sunucu düşerse sessiz geç.
-    }
-  }
-  return out;
+  // Sunucular birbirinden bağımsız: ilk (soğuk) listelemeyi sırayla beklemek
+  // yerine paralel yap; çıktı sırası sunucu sırasıyla korunur.
+  const perServer = await Promise.all(
+    ctx.servers.map(async (srv): Promise<ToolDefinition[]> => {
+      if (!srv.enabled) return [];
+      try {
+        return (await ensureListed(srv, ctx, key)).tools;
+      } catch {
+        return []; // Sunucu düşerse sessiz geç.
+      }
+    }),
+  );
+  return perServer.flat();
 }
 
 export interface McpServerBudget {
