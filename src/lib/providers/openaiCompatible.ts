@@ -15,7 +15,7 @@ import { openaiChatUrl, openaiModelsUrl } from './endpoint';
 import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { fetchFor } from './rustFetch';
 import { sanitizeParams } from './params';
-import { reasoningModeForModel } from './effort';
+import { clampThinkingLevel, openAIThinkingFields } from './thinking';
 import { accumulateOpenAIToolCalls, toOpenAITools } from '../engine/toolspec';
 import type { Model } from '../../types';
 
@@ -106,52 +106,19 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
         p.maxTokens ?? maxFor(model, config.registry),
         DEFAULT_MAX_OUTPUT_TOKENS,
       );
-      // Model eforu: OpenRouter birleşik `reasoning` nesnesini, diğer
-      // OpenAI-uyumlu sağlayıcılar standart `reasoning_effort` alanını kullanır.
-      const reasoningMode = reasoningModeForModel(record);
-      const combinedReasoning =
-        !!record?.reasoningOptions?.some((o) => o.type === 'toggle') &&
-        !!record?.reasoningOptions?.some((o) => o.type === 'effort');
       const tempSupported =
         typeof opts.supportsTemperature === 'function'
           ? opts.supportsTemperature(model)
           : (opts.supportsTemperature ?? true);
-      // Sağlayıcı/model bazlı istek gövdesi (thinking + effort).
-      const thinkingBody: Record<string, unknown> = {};
-      const effortBody: Record<string, unknown> = {};
-      if (combinedReasoning) {
-        if (p.reasoningEnabled === false) {
-          thinkingBody.thinking = { type: 'disabled' };
-        } else if (p.reasoningEffort) {
-          if (opts.name === 'zhipuai') thinkingBody.thinking = { type: 'enabled' };
-          effortBody.reasoning_effort = p.reasoningEffort;
-        }
-        // auto: hiçbir şey gönderme (sağlayıcı varsayılanı).
-      } else if (reasoningMode === 'effort' && p.reasoningEffort) {
-        const effort = p.reasoningEffort;
-        if (opts.name === 'openrouter') {
-          effortBody.reasoning = { effort };
-        } else if (opts.name === 'zhipuai') {
-          thinkingBody.thinking = { type: 'enabled' };
-          effortBody.reasoning_effort = effort;
-        } else {
-          effortBody.reasoning_effort = effort;
-        }
-      } else if (reasoningMode === 'toggle') {
-        if (p.reasoningEnabled === true) {
-          if (opts.name === 'minimax') {
-            thinkingBody.thinking = { type: 'adaptive' };
-          } else {
-            thinkingBody.thinking = { type: 'enabled' };
-          }
-        } else if (p.reasoningEnabled === false) {
-          thinkingBody.thinking = { type: 'disabled' };
-        }
-      } else if (reasoningMode === 'fixed') {
-        if (opts.name === 'zhipuai') {
-          thinkingBody.thinking = { type: 'enabled' };
-        }
-      }
+      // Düşünme düzeyi: oturum/çağıranın çözüp ilettiği kanonik seviye
+      // modele göre kırpılır; sağlayıcıya özel gövde merkezî çözümleyiciden gelir.
+      const level =
+        config.thinkingLevel !== undefined
+          ? clampThinkingLevel(record, config.thinkingLevel)
+          : undefined;
+      const { thinkingBody, effortBody } = level
+        ? openAIThinkingFields(opts.name, record, level)
+        : { thinkingBody: {}, effortBody: {} };
       // Reasoning modelleri (openai) max_tokens yerine max_completion_tokens ister.
       const reasoning = record?.capabilities.reasoning ?? false;
       const limitField =

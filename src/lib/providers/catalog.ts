@@ -1,4 +1,13 @@
-import type { CatalogEntry, Model, ModelPrice, ModelsDevCatalog, Provider } from '../../types';
+import type {
+  CatalogEntry,
+  Model,
+  ModelPrice,
+  ModelsDevCatalog,
+  Provider,
+  ReasoningOption,
+  ThinkingLevelMap,
+} from '../../types';
+import { normalizeThinkingLevel } from './thinking';
 
 /**
  * models.dev kataloğu → yerleşik model eşleştirme + metadata zenginleştirme.
@@ -83,6 +92,50 @@ export function catalogPriceOf(entry: CatalogEntry | undefined): ModelPrice | un
  * Katalog kaydını registry `Model` biçimine çevirir.
  * Sadece katalogda olan sağlayıcılar (anthropic/openai/gemini/openrouter/deepseek/xai).
  */
+
+/**
+ * Katalog `reasoning_options` → kanonik düşünme düzeyi haritası.
+ * Desteklenmeyen seviyeler `null` ile gizlenir (xhigh/max yalnız katalogda
+ * karşılığı varsa sunulur). Seçenek yoksa `undefined` (model varsayılanı).
+ */
+export function thinkingLevelMapFromOptions(
+  options: readonly ReasoningOption[],
+): ThinkingLevelMap | undefined {
+  if (options.length === 0) return undefined;
+  const effort = options.find((o) => o.type === 'effort');
+  const hasToggle = options.some((o) => o.type === 'toggle');
+  if (effort && effort.type === 'effort') {
+    const map: ThinkingLevelMap = {
+      minimal: null,
+      low: null,
+      medium: null,
+      high: null,
+      xhigh: null,
+      max: null,
+    };
+    let any = false;
+    for (const raw of effort.values) {
+      const level = normalizeThinkingLevel(raw);
+      if (level && level !== 'off') {
+        map[level] = raw;
+        any = true;
+      }
+    }
+    if (any) return map;
+  }
+  if (hasToggle) {
+    return {
+      minimal: null,
+      low: null,
+      medium: 'medium',
+      high: null,
+      xhigh: null,
+      max: null,
+    };
+  }
+  return undefined;
+}
+
 export function toModel(entry: CatalogEntry): Model {
   const vision = entry.modalities.input.includes('image');
   const model: Model = {
@@ -104,6 +157,8 @@ export function toModel(entry: CatalogEntry): Model {
   if (entry.releaseDate) model.releaseDate = entry.releaseDate;
   if (entry.knowledge) model.knowledge = entry.knowledge;
   if (entry.reasoningOptions.length > 0) model.reasoningOptions = entry.reasoningOptions;
+  const map = thinkingLevelMapFromOptions(entry.reasoningOptions);
+  if (map) model.thinkingLevelMap = map;
   if (entry.structuredOutput) model.structuredOutput = true;
   if (entry.openWeights) model.openWeights = true;
   const price = catalogPriceOf(entry);
@@ -157,6 +212,10 @@ export function enrichModel(model: Model, index: CatalogIndex): Model {
   if (entry.knowledge) next.knowledge = entry.knowledge;
   next.modalities = entry.modalities;
   if (entry.reasoningOptions.length > 0) next.reasoningOptions = entry.reasoningOptions;
+  if (!model.thinkingLevelMap) {
+    const map = thinkingLevelMapFromOptions(entry.reasoningOptions);
+    if (map) next.thinkingLevelMap = map;
+  }
   if (entry.structuredOutput) next.structuredOutput = true;
   if (entry.openWeights) next.openWeights = true;
   const price = catalogPriceOf(entry);

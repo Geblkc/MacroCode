@@ -11,7 +11,7 @@ import {
 import { geminiModelsUrl, geminiStreamUrl } from './endpoint';
 import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { sanitizeParams } from './params';
-import { effortThinkingBudget, geminiThinkingLevel } from './effort';
+import { clampThinkingLevel, geminiThinkingConfig } from './thinking';
 import { geminiFunctionCallToToolCall, toGeminiTools } from '../engine/toolspec';
 import { createToolCallId } from '../engine/types';
 
@@ -205,16 +205,18 @@ export const geminiProvider: AIProvider = {
       p.maxTokens ?? record?.maxOutput,
       DEFAULT_MAX_OUTPUT_TOKENS,
     );
-    // Gemini 3/4 `thinkingLevel`, 2.5 ise `thinkingBudget` kullanır.
-    const usesThinkingLevel = model.startsWith('gemini-3') || model.startsWith('gemini-4');
-    const thinkingConfig =
-      p.reasoningEffort && (record?.capabilities.reasoning ?? false)
-        ? usesThinkingLevel
-          ? { thinkingLevel: geminiThinkingLevel(p.reasoningEffort) }
-          : {
-              thinkingBudget: Math.min(effortThinkingBudget(p.reasoningEffort), maxOutputTokens),
-            }
+    // Gemini 3/4 `thinkingLevel`, 2.5 ve öncesi `thinkingBudget` kullanır.
+    const level =
+      config.thinkingLevel !== undefined
+        ? clampThinkingLevel(record, config.thinkingLevel)
         : undefined;
+    const thinkingConfig = level
+      ? geminiThinkingConfig(model, record, level, {
+          budgets: config.thinkingBudgets,
+          budgetOverride: p.thinkingBudget,
+          maxOutputTokens,
+        })
+      : undefined;
     const res = await fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

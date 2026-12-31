@@ -14,7 +14,16 @@ import {
   withRetry,
 } from '../providers/common';
 import type { RetryInfo, TokenUsage } from '../providers/common';
-import type { AgentMode, Message, Model, ModelParams, ModelPrice, Provider } from '../../types';
+import type {
+  AgentMode,
+  Message,
+  Model,
+  ModelParams,
+  ModelPrice,
+  Provider,
+  ThinkingBudgets,
+  ThinkingLevel,
+} from '../../types';
 import { CORE_TOOLS, strArg, teamToolsFor } from './toolspec';
 import { filterToolsForMode, getDisallowedToolsForMode, isToolDisallowed } from './agentModes';
 import type {
@@ -125,6 +134,10 @@ export interface AgentDeps {
   maxSteps?: number;
   signal?: AbortSignal;
   params?: ModelParams;
+  /** Kanonik düşünme düzeyi (modele göre kırpılmış). */
+  thinkingLevel?: ThinkingLevel;
+  /** Seviye başına token bütçeleri (bütçe tabanlı modeller). */
+  thinkingBudgets?: ThinkingBudgets;
   /** İş 3: registry + özel modeller — maxOutput/capability kararları buradan. */
   registry?: Model[];
   onEvent: (e: AgentEvent) => void;
@@ -745,6 +758,8 @@ async function streamOneTurn(
       onChunk,
       signal: deps.signal,
       params: deps.params,
+      ...(deps.thinkingLevel !== undefined ? { thinkingLevel: deps.thinkingLevel } : {}),
+      ...(deps.thinkingBudgets !== undefined ? { thinkingBudgets: deps.thinkingBudgets } : {}),
       registry: deps.registry,
       // Faz 11: prompt cache.
       ...(deps.cachePrompts !== false

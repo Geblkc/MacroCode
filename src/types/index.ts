@@ -55,6 +55,8 @@ export type Model = {
   modalities?: CatalogModalities;
   /** Düşünme (reasoning) seçenekleri: toggle / effort / budget_tokens. */
   reasoningOptions?: ReasoningOption[];
+  /** Kanonik düşünme düzeyi → sağlayıcı değeri eşlemesi (null = gizli). */
+  thinkingLevelMap?: ThinkingLevelMap;
   /** Yapılandırılmış çıktı (JSON schema) desteği. */
   structuredOutput?: boolean;
   /** Açık ağırlık (open weights) modeli mi. */
@@ -248,6 +250,8 @@ export type Session = {
   agentMode?: AgentMode;
   /** Faz 1: oturumun takım tanımı (farklı sağlayıcı/modellerle salt-okunur worker'lar). */
   team?: TeamSpec;
+  /** Oturumun düşünme düzeyi; yoksa model/global varsayılandan türetilir. */
+  thinkingLevel?: ThinkingLevel;
   /** P1: koordinatörün paylaşılan görev panosu (görevler + bağımlılıklar). */
   teamTasks?: TeamTask[];
   /** Faz 12 B.6: kalıcı compaction özeti (yoksa otomatik compaction yok). */
@@ -396,6 +400,8 @@ export interface CustomModel {
   family?: string;
   /** Katalog fiyatı (elle girilen `settings.prices` bunu ezebilir). */
   catalogPrice?: ModelPrice;
+  /** İsteğe bağlı düşünme düzeyi eşlemesi (kanonik seviye → sağlayıcı değeri). */
+  thinkingLevelMap?: ThinkingLevelMap;
 }
 
 /** API'den keşfedilen (henüz eklenmemiş) model. */
@@ -436,16 +442,23 @@ export interface LiveProviderCatalog {
 /** Canlı model kataloğu: yalnız başarıyla çekilmiş sağlayıcılar bulunur. */
 export type LiveCatalog = Partial<Record<Provider, LiveProviderCatalog>>;
 
+/** Kanonik düşünme düzeyleri (pi-coding-agent ile aynı sözlük). */
+export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
+/** Kanonik seviye → sağlayıcı değeri; null seviyeyi gizler. off için değer kullanılmaz. */
+export type ThinkingLevelMap = Partial<Record<Exclude<ThinkingLevel, 'off'>, string | null>>;
+
+/** Bütçe tabanlı modellerde seviye başına token bütçesi. */
+export type ThinkingBudgets = Record<Exclude<ThinkingLevel, 'off'>, number>;
+
 /** Model başına istek parametreleri (boş = sağlayıcı varsayılanı, gönderilmez). */
 export interface ModelParams {
   temperature?: number;
   maxTokens?: number;
   topP?: number;
+  /** Model bazlı elle düşünme bütçesi (seviye bütçelerini ezer). */
   thinkingBudget?: number;
-  /** Model eforu (minimal/low/medium/high/xhigh/max...) — model bazında saklanır. */
-  reasoningEffort?: string;
-  /** Toggle-only reasoning modelleri için açık/kapalı (boş = sağlayıcı varsayılanı). */
-  reasoningEnabled?: boolean;
 }
 
 /** 1M token başına USD fiyatı (girdi/çıktı). */

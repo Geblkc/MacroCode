@@ -421,6 +421,7 @@ export function toRegistryModel(c: CustomModel): Model {
   if (c.description) out.description = c.description;
   if (c.family) out.family = c.family;
   if (c.catalogPrice) out.catalogPrice = { ...c.catalogPrice };
+  if (c.thinkingLevelMap) out.thinkingLevelMap = { ...c.thinkingLevelMap };
   return out;
 }
 

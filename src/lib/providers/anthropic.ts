@@ -13,6 +13,7 @@ import {
 import { anthropicMessagesUrl } from './endpoint';
 import { capMaxOutputTokens, DEFAULT_MAX_OUTPUT_TOKENS } from '../modelLimits';
 import { sanitizeParams } from './params';
+import { anthropicThinkingFields, clampThinkingLevel } from './thinking';
 import { approxTokens, cacheableBySize, markCacheControl } from './promptCache';
 import { safeParseArgs, toAnthropicTools } from '../engine/toolspec';
 import { createToolCallId } from '../engine/types';
@@ -215,16 +216,28 @@ export const anthropicProvider: AIProvider = {
     // Kullanıcının maxTokens girdisi de tavana tabidir (tutarlılık: openai-uyumlu
     // sağlayıcılar zaten böyle yapıyordu).
     const maxTokens = capMaxOutputTokens(p.maxTokens ?? registryMax, DEFAULT_MAX_OUTPUT_TOKENS);
-    // Thinking yalnızca reasoning capability'li modelde anlamlıdır. Thinking'te
-    // temperature 1'e sabitlenir ve top_p gönderilmez (API 400 verir).
-    const hasThinking = p.thinkingBudget !== undefined && (record?.capabilities.reasoning ?? false);
-    const thinkingCfg = hasThinking
-      ? { type: 'enabled', budget_tokens: p.thinkingBudget as number }
-      : undefined;
-    // Claude effort parametresi thinking'ten bağımsızdır; `thinkingBudget`
-    // ayarı korunur, efor seçildiyse ayrıca gönderilir.
-    const effort = p.reasoningEffort;
-    const outputConfig = effort ? { effort } : undefined;
+    // Düşünme düzeyi merkezî çözümleyiciden: effort destekli modellerde
+    // `output_config.effort`, bütçe modellerinde `thinking.budget_tokens`.
+    // Model bazlı elle `thinkingBudget` override'ı seviye bütçesini ezer.
+    const level =
+      config.thinkingLevel !== undefined
+        ? clampThinkingLevel(record, config.thinkingLevel)
+        : undefined;
+    let thinkingCfg: { type: 'enabled'; budget_tokens: number } | undefined;
+    let outputConfig: { effort: string } | undefined;
+    if (level) {
+      const fields = anthropicThinkingFields(record, level, {
+        budgets: config.thinkingBudgets,
+        budgetOverride: p.thinkingBudget,
+      });
+      thinkingCfg = fields.thinking;
+      outputConfig = fields.outputConfig;
+    } else if (p.thinkingBudget !== undefined && (record?.capabilities.reasoning ?? false)) {
+      // Doğrudan sağlayıcı çağrısı (düzey verilmemiş) — eski davranış korunur.
+      thinkingCfg = { type: 'enabled', budget_tokens: p.thinkingBudget };
+    }
+    // Thinking'te temperature 1'e sabitlenir ve top_p gönderilmez (API 400 verir).
+    const hasThinking = thinkingCfg !== undefined;
     const tools =
       config.tools && config.tools.length > 0 ? toAnthropicTools(config.tools) : undefined;
     // Prompt cache: araç şemaları her turda aynı önektir. Son araç tanımına

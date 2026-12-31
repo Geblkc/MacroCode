@@ -1,4 +1,4 @@
-import type { Model, ModelParams, Provider } from '../../types';
+import type { Model, ModelParams, Provider, ThinkingBudgets, ThinkingLevel } from '../../types';
 import type { ToolCall, ToolDefinition, UsageLike } from '../engine/types';
 import { t } from '../i18n/core';
 import { errorMessage, isDatabaseBusyError } from '../dbErrors';
@@ -82,6 +82,10 @@ export interface ProviderConfig {
   tools?: ToolDefinition[];
   /** Model başına istek parametreleri (saf `sanitizeParams` çıktısı verilir). */
   params?: ModelParams;
+  /** Kanonik düşünme düzeyi (oturum/ajan tarafından çözülüp modele göre kırpılır). */
+  thinkingLevel?: ThinkingLevel;
+  /** Bütçe tabanlı modeller için seviye başına token bütçeleri. */
+  thinkingBudgets?: Partial<ThinkingBudgets>;
   /**
    * Faz 11: prompt cache (önbellek) açık mı?
    * `false` ise sağlayıcı `cache_control` / `prompt_cache_key` göndermez
