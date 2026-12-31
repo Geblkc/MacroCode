@@ -71,6 +71,7 @@ export function normalizeAgentMode(
  */
 export const READ_ONLY_TOOL_NAMES = [
   'read_file',
+  'read_files',
   'list_dir',
   'grep',
   'glob',

@@ -35,6 +35,26 @@ export const CORE_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'read_files',
+    description:
+      'Read several files inside the project in one call (max 10 paths), in parallel. Prefer this over calling read_file repeatedly when you need independent files: fewer round-trips, same per-file pagination limits (2000 lines / 64 KiB per file). Each file is returned under a "=== path ===" header; a failing file reports its error without failing the batch.',
+    parameters: {
+      type: 'object',
+      properties: {
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Workspace-relative file paths (or managed artifact paths), max 10',
+        },
+        limit: { type: 'number', description: 'Max lines per file (default 2000, max 2000)' },
+        offset: { type: 'number', description: 'Start line, 1-based' },
+        column: { type: 'number', description: 'Start character column, 1-based' },
+      },
+      required: ['paths'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'list_dir',
     description: 'List a directory. Hidden and ignored files may be filtered out.',
     parameters: {

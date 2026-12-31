@@ -33,6 +33,12 @@ function clamp(s: string, limit = 160): string {
 export function toolTarget(name: string, args: Record<string, unknown> | undefined): string {
   const a = args ?? {};
   switch (name) {
+    case 'read_files': {
+      const paths = Array.isArray(a.paths)
+        ? a.paths.filter((p): p is string => typeof p === 'string')
+        : [];
+      return clamp(paths.length > 0 ? paths.join(', ') : str(a, 'path'));
+    }
     case 'read_file':
     case 'write_file':
     case 'edit_file':

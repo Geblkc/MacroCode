@@ -73,6 +73,61 @@ export async function toolReadFile(root: string, call: ToolCall): Promise<string
   return formatReadFileResult(path, limit, out);
 }
 
+/** `read_files` üst sınırı — tek çağrıda çok fazla dosya bağlamı şişirmesin. */
+export const READ_FILES_MAX = 10;
+
+/**
+ * Birden çok dosyayı tek araç turunda paralel okur. Her dosya için yol
+ * güvenlik kapısı (`decideTool`) ayrı ayrı uygulanır; tek dosyanın hatası
+ * diğerlerini düşürmez. Sonuç `=== path ===` başlıklarıyla birleştirilir.
+ */
+export async function toolReadFiles(root: string, call: ToolCall): Promise<string> {
+  const raw = call.args.paths;
+  if (!Array.isArray(raw)) throw new Error('paths gerekli');
+  const paths = [
+    ...new Set(
+      raw
+        .filter((p): p is string => typeof p === 'string')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0),
+    ),
+  ].slice(0, READ_FILES_MAX);
+  if (paths.length === 0) throw new Error('paths gerekli');
+  const limitRaw = call.args.limit;
+  const limit =
+    typeof limitRaw === 'number' && Number.isFinite(limitRaw)
+      ? Math.min(2_000, Math.max(1, Math.floor(limitRaw)))
+      : 2_000;
+  const offsetRaw = call.args.offset;
+  const offset =
+    typeof offsetRaw === 'number' && Number.isFinite(offsetRaw)
+      ? Math.max(1, Math.floor(offsetRaw))
+      : null;
+  const columnRaw = call.args.column;
+  const column =
+    typeof columnRaw === 'number' && Number.isFinite(columnRaw)
+      ? Math.max(1, Math.floor(columnRaw))
+      : null;
+  const runtime = getToolRuntime();
+  const parts = await Promise.all(
+    paths.map(async (path) => {
+      const d = decideTool('read_file', { path }, 'manual');
+      if (!d.allowed) return `=== ${path} ===\n[error: ${d.reason ?? t('tool.forbiddenPath')}]`;
+      try {
+        const out = await runtime.readFile(root, path, {
+          limit,
+          ...(offset !== null ? { offset } : {}),
+          ...(column !== null ? { column } : {}),
+        });
+        return `=== ${path} ===\n${formatReadFileResult(path, limit, out)}`;
+      } catch (e) {
+        return `=== ${path} ===\n[error: ${e instanceof Error ? e.message : String(e)}]`;
+      }
+    }),
+  );
+  return parts.join('\n\n');
+}
+
 export async function toolGrep(root: string, call: ToolCall): Promise<string> {
   const d = decideTool('grep', call.args, 'manual');
   if (!d.allowed) throw new Error(d.reason ?? t('tool.forbiddenPath'));
@@ -112,6 +167,7 @@ export async function toolGlob(root: string, call: ToolCall): Promise<string> {
 export async function runFsTool(root: string, call: ToolCall): Promise<string> {
   if (call.name === 'list_dir') return toolListDir(root, call);
   if (call.name === 'read_file') return toolReadFile(root, call);
+  if (call.name === 'read_files') return toolReadFiles(root, call);
   if (call.name === 'grep') return toolGrep(root, call);
   if (call.name === 'glob') return toolGlob(root, call);
   throw new Error(`bilinmeyen fs aracı: ${call.name}`);

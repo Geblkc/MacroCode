@@ -16,6 +16,7 @@ export type JsonSchema = Record<string, unknown>;
 
 export type ToolName =
   | 'read_file'
+  | 'read_files'
   | 'list_dir'
   | 'grep'
   | 'glob'

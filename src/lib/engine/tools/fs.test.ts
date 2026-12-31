@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...(args as [string])),
 }));
 
-import { toolGrep, toolReadFile } from './fs';
+import { toolGrep, toolReadFile, toolReadFiles } from './fs';
 
 const call = (path: string, extra: Record<string, unknown> = {}): ToolCall => ({
   id: 'r1',
@@ -175,5 +175,40 @@ describe('grep parametreleri', () => {
     expect(args).not.toHaveProperty('include');
     expect(args).not.toHaveProperty('caseSensitive');
     expect(args).not.toHaveProperty('limit');
+  });
+});
+
+describe('read_files toplu okuma', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('birden çok dosyayı başlıklarla birleştirir, hatayı izole eder', async () => {
+    invokeMock.mockImplementation(async (_cmd: string, args: { path: string }) => {
+      if (args.path === 'bozuk.ts') throw new Error('okunamadı');
+      return { content: `içerik:${args.path}`, truncated: false };
+    });
+    const out = await toolReadFiles('/tmp', {
+      id: 'rf1',
+      name: 'read_files',
+      args: { paths: ['a.ts', 'bozuk.ts', 'b.ts', 'a.ts'] },
+    });
+    expect(out).toContain('=== a.ts ===\niçerik:a.ts');
+    expect(out).toContain('=== b.ts ===\niçerik:b.ts');
+    expect(out).toContain('=== bozuk.ts ===\n[error: okunamadı]');
+    // Tekilleştirme: a.ts bir kez okunur.
+    expect(invokeMock).toHaveBeenCalledTimes(3);
+    expect(out.match(/=== a\.ts ===/g)?.length).toBe(1);
+  });
+
+  it('paths yoksa hata fırlatır', async () => {
+    await expect(
+      toolReadFiles('/tmp', { id: 'rf2', name: 'read_files', args: {} }),
+    ).rejects.toThrow('paths gerekli');
   });
 });

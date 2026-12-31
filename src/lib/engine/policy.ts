@@ -531,6 +531,21 @@ export function decideTool(
     }
     return { allowed: true, autoApproved: true };
   }
+  if (name === 'read_files') {
+    const list = Array.isArray(args.paths) ? args.paths : [];
+    if (list.length === 0) return { allowed: false, reason: t('tool.forbiddenPath') };
+    for (const item of list) {
+      const p = typeof item === 'string' ? item : '';
+      const artifactRead = isToolOutputPath(p);
+      if (p && !artifactRead && isBlockedFile(p)) {
+        return { allowed: false, reason: t('policy.forbiddenFile', { path: p }) };
+      }
+      if (p && !artifactRead && !isPathSafe(p)) {
+        return { allowed: false, reason: t('policy.outsideRoot') };
+      }
+    }
+    return { allowed: true, autoApproved: true };
+  }
   if (
     name === 'read_file' ||
     name === 'list_dir' ||

@@ -149,6 +149,7 @@ export function detectOutputKind(text: string): OutputKind {
  */
 const PATH_TOOL_NAMES = new Set([
   'read_file',
+  'read_files',
   'write_file',
   'edit_file',
   'propose_patch',

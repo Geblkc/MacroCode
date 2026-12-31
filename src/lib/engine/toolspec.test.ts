@@ -14,9 +14,10 @@ import {
 import { supportsTools } from './providers';
 
 describe('Faz A — kanonik tools', () => {
-  it('17 çekirdek tool tanımlı', () => {
+  it('18 çekirdek tool tanımlı', () => {
     expect(CORE_TOOLS.map((t) => t.name)).toEqual([
       'read_file',
+      'read_files',
       'list_dir',
       'grep',
       'glob',

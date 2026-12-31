@@ -71,6 +71,7 @@ const FINAL_ANSWER_PROMPT =
  */
 export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set([
   'read_file',
+  'read_files',
   'list_dir',
   'grep',
   'glob',
@@ -390,6 +391,7 @@ async function defaultRunTool(
 ): Promise<string> {
   if (
     call.name === 'read_file' ||
+    call.name === 'read_files' ||
     call.name === 'list_dir' ||
     call.name === 'grep' ||
     call.name === 'glob'
