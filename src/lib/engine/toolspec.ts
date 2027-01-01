@@ -211,18 +211,56 @@ export const CORE_TOOLS: ToolDefinition[] = [
   {
     name: 'edit_file',
     description:
-      'Find a specific code block in a file and replace it with a new one (prefer this over rewriting the whole file).',
+      'Edit an existing file in place (prefer this over rewriting the whole file). Default mode "replace" finds a code block (search) and replaces it with replace; add surrounding lines to make the match unique or set replace_all=true to replace every occurrence. mode="append" appends replace at end of file (also how to fill an empty file). mode="replace_lines" replaces the inclusive 1-based line range start_line..end_line with replace. Pass edits:[{search, replace, replaceAll?, mode?, start_line?, end_line?}] to apply several edits to one file atomically (all verified in memory first; nothing is written if any edit fails). Fuzzy whitespace/indentation matches are allowed but reported in a note — verify the diff.',
     parameters: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Workspace-relative file path' },
         search: {
           type: 'string',
-          description: 'The existing code block to replace (must match exactly)',
+          description: 'Existing code block to replace (required for mode="replace")',
         },
-        replace: { type: 'string', description: 'The new code block that takes its place' },
+        replace: {
+          type: 'string',
+          description: 'Replacement text (empty string deletes the matched block)',
+        },
+        replace_all: {
+          type: 'boolean',
+          description: 'Replace every occurrence instead of requiring a unique match',
+        },
+        mode: {
+          type: 'string',
+          enum: ['replace', 'append', 'replace_lines'],
+          description: 'Edit mode (default "replace")',
+        },
+        start_line: { type: 'number', description: 'First line to replace (mode=replace_lines)' },
+        end_line: {
+          type: 'number',
+          description: 'Last line to replace, inclusive (mode=replace_lines)',
+        },
+        base_hash: {
+          type: 'string',
+          description:
+            'Optional version from the read_file meta line; edit fails if the file changed since that read',
+        },
+        edits: {
+          type: 'array',
+          description: 'Multiple edits applied atomically to the same file',
+          items: {
+            type: 'object',
+            properties: {
+              search: { type: 'string' },
+              replace: { type: 'string' },
+              replaceAll: { type: 'boolean' },
+              mode: { type: 'string', enum: ['replace', 'append', 'replace_lines'] },
+              start_line: { type: 'number' },
+              end_line: { type: 'number' },
+            },
+            additionalProperties: false,
+          },
+        },
       },
-      required: ['path', 'search', 'replace'],
+      required: ['path'],
       additionalProperties: false,
     },
   },

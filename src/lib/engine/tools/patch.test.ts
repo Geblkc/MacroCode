@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { setToolRuntime } from '../../runtime';
 import {
   applyPendingPatch,
   applySearchReplace,
@@ -68,6 +69,32 @@ describe('Faz D — patch', () => {
     // applyPendingPatch önce takePending yapar; Rust hatası olsa da id tükenir.
     await expect(applyPendingPatch('/tmp', p.id)).rejects.toThrow();
     await expect(applyPendingPatch('/tmp', p.id)).rejects.toThrow(/bekleyen yama bulunamadı/);
+  });
+
+  it('tam okuyucu hata verirse kısmi okumaya düşüp yama üretmez', async () => {
+    clearPending();
+    let partialReadCalled = false;
+    setToolRuntime({
+      readFileFull: async () => {
+        throw new Error('dosya çok büyük (1MB+)');
+      },
+      readFile: async () => {
+        partialReadCalled = true;
+        return { content: 'ilk 1000 satır', truncated: true };
+      },
+    } as unknown as Parameters<typeof setToolRuntime>[0]);
+    try {
+      await expect(
+        toolEditFile('/tmp', {
+          id: 'e-big',
+          name: 'edit_file',
+          args: { path: 'big.ts', search: 'ilk', replace: 'yeni' },
+        }),
+      ).rejects.toThrow(/dosya okunamadı veya yok/);
+      expect(partialReadCalled).toBe(false);
+    } finally {
+      setToolRuntime(null);
+    }
   });
 
   it('toolEditFile aranılan bloğu benzersiz bulup değiştirir', async () => {
@@ -181,5 +208,102 @@ describe('Faz D — patch', () => {
       const res = applySearchReplace(crlf, 'a\nb', replace, 'crlf.ts');
       expect(res).toBe('x=$$\r\n$&\r\nc');
     });
+  });
+});
+
+describe('edit_file yeni yetenekler', () => {
+  it('replace_all tüm eşleşmeleri değiştirir', async () => {
+    clearPending();
+    const preview = await toolEditFile(
+      '/tmp',
+      {
+        id: 'e10',
+        name: 'edit_file',
+        args: { path: 'a.ts', search: 'foo', replace: 'bar', replace_all: true },
+      },
+      async () => 'foo\nfoo\n',
+    );
+    expect(preview).toContain('- foo');
+  });
+
+  it('append modu boş dosyaya içerik ekler', async () => {
+    clearPending();
+    const preview = await toolEditFile(
+      '/tmp',
+      {
+        id: 'e11',
+        name: 'edit_file',
+        args: { path: 'empty.ts', mode: 'append', replace: 'hello\n' },
+      },
+      async () => '',
+    );
+    expect(preview).toContain('+ hello');
+  });
+
+  it('replace_lines satır aralığını değiştirir', async () => {
+    clearPending();
+    const preview = await toolEditFile(
+      '/tmp',
+      {
+        id: 'e12',
+        name: 'edit_file',
+        args: { path: 'a.ts', mode: 'replace_lines', start_line: 2, end_line: 2, replace: 'B' },
+      },
+      async () => 'A\nold\nC\n',
+    );
+    expect(preview).toContain('- old');
+    expect(preview).toContain('+ B');
+  });
+
+  it('çoklu edits atomik uygulanır; biri hata verirse hiçbiri önerilmez', async () => {
+    clearPending();
+    const out = await toolEditFile(
+      '/tmp',
+      {
+        id: 'e13',
+        name: 'edit_file',
+        args: {
+          path: 'a.ts',
+          edits: [
+            { search: 'A', replace: 'A1' },
+            { search: 'C', replace: 'C1' },
+          ],
+        },
+      },
+      async () => 'A\nB\nC\n',
+    );
+    expect(out).toContain('+ A1');
+    await expect(
+      toolEditFile(
+        '/tmp',
+        {
+          id: 'e14',
+          name: 'edit_file',
+          args: {
+            path: 'a.ts',
+            edits: [
+              { search: 'A', replace: 'X' },
+              { search: 'yok', replace: 'Y' },
+            ],
+          },
+        },
+        async () => 'A\nB\nC\n',
+      ),
+    ).rejects.toThrow(/#2/);
+  });
+
+  it('base_hash uyuşmazsa düzenlemeyi reddeder', async () => {
+    clearPending();
+    await expect(
+      toolEditFile(
+        '/tmp',
+        {
+          id: 'e15',
+          name: 'edit_file',
+          args: { path: 'a.ts', search: 'A', replace: 'B', base_hash: '00000000' },
+        },
+        async () => 'A\n',
+      ),
+    ).rejects.toThrow(/değişti/);
   });
 });
