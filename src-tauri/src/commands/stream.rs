@@ -37,9 +37,14 @@ fn anthropic_client() -> Result<&'static reqwest::Client, String> {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UsageEvent {
     pub input: u32,
     pub output: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_read: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_write: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,12 +88,17 @@ fn text_ev(text: String) -> StreamEvent {
     }
 }
 
-fn usage_ev(input: u32, output: u32) -> StreamEvent {
+fn usage_ev(input: u32, output: u32, cache_read: u32, cache_write: u32) -> StreamEvent {
     StreamEvent {
         text: String::new(),
         done: false,
         error: None,
-        usage: Some(UsageEvent { input, output }),
+        usage: Some(UsageEvent {
+            input,
+            output,
+            cache_read: (cache_read > 0).then_some(cache_read),
+            cache_write: (cache_write > 0).then_some(cache_write),
+        }),
         reasoning: None,
         tool_calls: None,
         thinking: None,
@@ -711,18 +721,32 @@ fn handle_sse_line(line: &str, acc: &mut StreamAcc) -> Result<Vec<StreamEvent>, 
     acc.feed(&json);
     let mut out = Vec::new();
     let kind = json.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    // message_start usage (input) / message_delta usage (output, kumulatif)
-    let start_usage = json.get("message").and_then(|m| m.get("usage"));
-    let delta_usage = if kind == "message_delta" {
-        json.get("usage")
-    } else {
-        None
-    };
-    for u in [start_usage, delta_usage].into_iter().flatten() {
-        let input = u.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+    // message_start usage (input + prompt cache) / message_delta usage (output,
+    // kumulatif). Anthropic `input_tokens` cache'li kısmı içermez; toplam input
+    // = input + cache_read + cache_creation (TS fetch yoluyla aynı normalizasyon).
+    if let Some(u) = json.get("message").and_then(|m| m.get("usage")) {
+        let base = u.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        let cache_read = u
+            .get("cache_read_input_tokens")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let cache_write = u
+            .get("cache_creation_input_tokens")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let input = base.saturating_add(cache_read).saturating_add(cache_write);
         let output = u.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-        if input > 0 || output > 0 {
-            out.push(usage_ev(input, output));
+        if input > 0 || output > 0 || cache_read > 0 || cache_write > 0 {
+            out.push(usage_ev(input, output, cache_read, cache_write));
+        }
+    }
+    if kind == "message_delta" {
+        if let Some(u) = json.get("usage") {
+            let input = u.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let output = u.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            if input > 0 || output > 0 {
+                out.push(usage_ev(input, output, 0, 0));
+            }
         }
     }
     let is_delta = kind == "content_block_delta";
@@ -907,6 +931,20 @@ mod tests {
         assert_eq!(evs.len(), 1);
         let u = evs[0].usage.as_ref().unwrap();
         assert_eq!((u.input, u.output), (12, 0));
+        assert_eq!((u.cache_read, u.cache_write), (None, None));
+    }
+
+    #[test]
+    fn usage_cache_tokenlari_toplam_inputa_eklenir() {
+        let mut acc = StreamAcc::default();
+        let evs = handle_sse_line(
+            r#"data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1,"cache_read_input_tokens":100,"cache_creation_input_tokens":40}}}"#,
+            &mut acc,
+        )
+        .unwrap();
+        let u = evs[0].usage.as_ref().unwrap();
+        assert_eq!((u.input, u.output), (152, 1));
+        assert_eq!((u.cache_read, u.cache_write), (Some(100), Some(40)));
     }
 
     #[test]

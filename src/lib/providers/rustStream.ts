@@ -97,7 +97,13 @@ export async function streamAnthropicViaRust(args: RustStreamArgs): Promise<void
         pendingError = msg.error;
         return;
       }
-      if (msg.usage && (msg.usage.input > 0 || msg.usage.output > 0)) {
+      if (
+        msg.usage &&
+        (msg.usage.input > 0 ||
+          msg.usage.output > 0 ||
+          (msg.usage.cacheRead ?? 0) > 0 ||
+          (msg.usage.cacheWrite ?? 0) > 0)
+      ) {
         onChunk({ text: '', done: false, usage: msg.usage });
       }
       if (msg.reasoning) onChunk({ text: '', done: false, reasoning: msg.reasoning });
