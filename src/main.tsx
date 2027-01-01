@@ -7,6 +7,7 @@ import { applyAppearance } from './lib/appearance';
 import { useSessionStore } from './store/session';
 import { installPerf, perfMark, perfObserveSessionStore, perfSetSessionSource } from './lib/perf';
 import { initSplash } from './lib/splash';
+import { flushPendingLiveUsage } from './store/liveUsage';
 import { installGlobalErrorReporting } from './lib/crashReports';
 import './styles/fonts.css';
 import './styles/global.css';
@@ -67,6 +68,10 @@ function observeDocumentVisibility() {
   };
   apply();
   document.addEventListener('visibilitychange', apply);
+  // Gizli sekmede ertelenen canlı tok/s yayınları görünür olunca tazelenir.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) flushPendingLiveUsage();
+  });
 
   // Pencere odakta değilken tüm sonsuz CSS animasyonlarını duraklat (CPU).
   const applyFocus = () => {

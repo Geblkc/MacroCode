@@ -71,6 +71,8 @@ export interface TeamRunnerContext {
     agentId?: string;
     agentName?: string;
     runId?: string;
+    /** Canlı tok/s sayacı beslesin mi (worker'lar `false` geçer). */
+    live?: boolean;
   }) => RunEventHandler;
   cleanBlankAssistantMessages: (sessionId: string, onlyIds?: string[]) => boolean;
 }
@@ -244,6 +246,9 @@ export function makeTeamRunner(ctx: TeamRunnerContext): {
       agentId: profile.id,
       agentName: profile.name,
       runId: workerRunId,
+      // Canlı tok/s sayacı oturum başına tektir: worker'lar lead'in ölçümünü
+      // ezmesin (worker ilerlemesi `teamActivity` store'unda izlenir).
+      live: false,
     });
     const updateWorker = (patch: {
       phase?: 'preparing' | 'thinking' | 'writing' | 'tool' | 'awaiting_approval' | 'finalizing';

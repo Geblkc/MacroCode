@@ -22,6 +22,8 @@ import ChatModelSelector from './ChatModelSelector';
 import { useSessionInsights } from '../hooks/useSessionInsights';
 import { composerMetaParts } from '../lib/composerMeta';
 import { formatCost, formatTokens } from '../lib/pricing';
+import { formatTokensPerSec } from '../lib/liveUsage';
+import { useLiveUsageStore } from '../store/liveUsage';
 import { listSkills } from '../lib/engine/skills';
 import type { AgentMode } from '../types';
 import { toast } from '../lib/toast';
@@ -139,6 +141,9 @@ export default function InputBar({
   // doluluğu). Yeni bir hesap yok; parçalara ayırma `lib/composerMeta.ts`'te
   // (saf, testli). Oturum yoksa çubuk hiç çizilmez.
   const { hasSession, insights, context } = useSessionInsights();
+  // Canlı akış hızı: oturum başına ayrı sayaç (throttle'lı store). Akış
+  // yokken `null` — alt satırda hız parçası hiç çizilmez.
+  const live = useLiveUsageStore((s) => (sessionId ? s.entries[sessionId] : undefined));
   const metaParts = useMemo(
     () =>
       composerMetaParts({
@@ -147,6 +152,13 @@ export default function InputBar({
         cost: insights.totals.cost,
         unpricedModels: insights.totals.unpricedModels,
         context,
+        live: live
+          ? {
+              tokensPerSec: live.tokensPerSec,
+              active: live.active,
+              estimated: live.estimated,
+            }
+          : null,
       }),
     [
       hasSession,
@@ -154,6 +166,7 @@ export default function InputBar({
       insights.totals.cost,
       insights.totals.unpricedModels,
       context,
+      live,
     ],
   );
   const { push, move } = useKeyHistory();
@@ -885,6 +898,25 @@ export default function InputBar({
                   return (
                     <span key="tokens" className="meta-item" title={t('input.metaTokensHint')}>
                       {t('input.metaTokens', { tokens: formatTokens(part.tokens) })}
+                    </span>
+                  );
+                }
+                if (part.kind === 'speed') {
+                  return (
+                    <span
+                      key="speed"
+                      className={`meta-item speed${part.active ? ' is-live' : ''}${
+                        part.estimated ? ' estimated' : ''
+                      }`}
+                      title={
+                        part.estimated
+                          ? t('input.metaSpeedEstimatedHint')
+                          : t('input.metaSpeedHint')
+                      }
+                    >
+                      {t(part.estimated ? 'input.metaSpeedEstimated' : 'input.metaSpeed', {
+                        speed: formatTokensPerSec(part.tokensPerSec),
+                      })}
                     </span>
                   );
                 }

@@ -266,6 +266,11 @@ export const es: Record<TranslationKey, Message> = {
   'input.metaCostHint': 'Coste estimado de la sesión (precio por 1M de tokens)',
   'input.metaCostPartial': '{cost} · parcial',
   'input.metaCostPartialHint': 'Algunos modelos no tienen precio definido',
+  'input.metaSpeed': '⚡ {speed} tok/s',
+  'input.metaSpeedEstimated': '⚡ ~{speed} tok/s',
+  'input.metaSpeedHint': 'Velocidad de generación en vivo (tokens por segundo)',
+  'input.metaSpeedEstimatedHint':
+    'Velocidad en vivo — valor aproximado (exacto al llegar el uso real)',
 
   /* ── Barra de estado ── */
   'status.retrying': '⟳ intento {attempt}/{total} · {seconds} s',
@@ -345,6 +350,9 @@ export const es: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Flujo de herramientas',
   'turn.usage': '{tokens} tokens',
   'turn.usageTitle': 'Tokens usados en este turno',
+  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speedLiveTitle': 'Velocidad de generación en vivo (tokens por segundo)',
+  'turn.speedAvgTitle': 'Velocidad media de este turno (tokens de salida / duración)',
   'turn.duration': '{time}',
   'turn.durationTitle': 'Duración real del turno (primer → último evento)',
   'turn.toolsCount': {
@@ -1879,6 +1887,8 @@ export const es: Record<TranslationKey, Message> = {
   'overview.context': 'Contexto',
   'overview.contextSub': '{used} / {window}',
   'overview.contextUnknown': 'sin datos de contexto',
+  'overview.live': 'en vivo',
+  'overview.liveValue': '↑ {input} · ↓ {output} · ⚡ {speed} tok/s',
   'overview.run': 'Ejecución',
   'overview.model': 'Modelo',
   'overview.provider': 'Proveedor',

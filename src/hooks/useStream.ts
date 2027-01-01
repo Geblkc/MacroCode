@@ -20,6 +20,7 @@ import { isBlankAssistantMessage } from '../lib/message';
 import { createId, useSessionStore } from '../store/session';
 import { providerNeedsKey, useSettingsStore } from '../store/settings';
 import { compactionLimitFor } from '../lib/engine/tokens';
+import { inputSeedOf } from '../lib/liveUsage';
 import { compactHistory, shouldCompact } from '../lib/engine/compact';
 import { lastRequestTokens } from '../lib/engine/contextUsage';
 import { applyMemo, memoToPersisted, resolveMemo, setMemo } from '../lib/engine/compactionMemo';
@@ -30,6 +31,13 @@ import { useT } from '../lib/i18n';
 import { t } from '../lib/i18n/core';
 import type { UsageLike } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
+import {
+  beginLiveUsage,
+  endLiveUsage,
+  pushLiveReasoning,
+  pushLiveText,
+  reconcileLiveUsage,
+} from '../store/liveUsage';
 import { hydrateImageItems, refImagesAsync } from '../lib/imageDepot';
 import { resolveThinkingLevel } from '../lib/providers/thinking';
 
@@ -330,6 +338,9 @@ export function useStream() {
 
       const ctrl = new AbortController();
       abortRef.current.set(sessionId, ctrl);
+      // Canlı sayaç: bu isteğin girdi tohumu önceki gerçek isteğin input'udur
+      // (akış sırasında input henüz bildirilmediği için).
+      beginLiveUsage(sessionId, inputSeedOf(sessionMessages));
       let usage: UsageLike | null = null;
       // Text/reasoning/tool çağrısı aktıysa retry aynı içeriği ikinci kez yazar.
       let sawOutput = false;
@@ -352,15 +363,19 @@ export function useStream() {
           (chunk.usage.input > 0 || chunk.usage.output > 0 || (chunk.usage.reasoning ?? 0) > 0)
         ) {
           usage = mergeUsage(usage, chunk.usage);
+          // Gerçek usage geldi: canlı sayaç tahminini mutabakata çevir.
+          reconcileLiveUsage(sessionId, usage);
         }
         if (chunk.text) {
           sawOutput = true;
           batcher.pushText(chunk.text);
+          pushLiveText(sessionId, chunk.text);
         }
         // Faz 4: reasoning dim blokta birikir (kalıcı mesaj alanında).
         if (chunk.reasoning) {
           sawOutput = true;
           batcher.pushReasoning(chunk.reasoning);
+          pushLiveReasoning(sessionId, chunk.reasoning);
         }
         if (chunk.toolCalls && chunk.toolCalls.length > 0) sawOutput = true;
       };
@@ -398,6 +413,8 @@ export function useStream() {
         });
         sawOutput = snap.sawOutput;
         usage = snap.usage;
+        // Retry: canlı sayaç yeni denemenin başından itibaren ölçmeli.
+        beginLiveUsage(sessionId, usage?.input ?? inputSeedOf(sessionMessages));
       };
       // Faz 10: sağlayıcıya giden geçmiş data URL görsellerle çözülür; memo
       // referansları korur (bellekte base64 birikmesin).
@@ -482,6 +499,8 @@ export function useStream() {
         return formatProviderError(err);
       } finally {
         batcher.flush();
+        // Son canlı değer yayımlanır ve kısa süre sonra kaybolur.
+        endLiveUsage(sessionId);
         store().setStreaming(sessionId, false);
         if (abortRef.current.get(sessionId) === ctrl) abortRef.current.delete(sessionId);
         try {

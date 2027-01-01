@@ -697,6 +697,10 @@ async function streamOneTurn(
     }
     if (c.usage) {
       turnUsage = mergeUsage(turnUsage, c.usage);
+      // Akış sırasında gelen ara kullanım (ör. Anthropic `message_start` girdisi):
+      // canlı sayaç hemen mutabakata geçsin; adım sonu muhasebe (`usage` olayı)
+      // değişmez — turnUsage zaten birleştirilmiş hâli taşır.
+      deps.onEvent({ k: 'usage_progress', usage: turnUsage });
     }
     if (c.text) {
       moved = true;

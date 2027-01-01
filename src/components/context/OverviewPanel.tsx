@@ -4,8 +4,10 @@ import { useSessionInsights } from '../../hooks/useSessionInsights';
 import { useSessionStore } from '../../store/session';
 import { useGitStore } from '../../store/git';
 import { useSettingsStore } from '../../store/settings';
+import { useLiveUsageStore } from '../../store/liveUsage';
 import { getModel } from '../../lib/providers';
 import { formatCost, formatTokens } from '../../lib/pricing';
+import { formatTokensPerSec } from '../../lib/liveUsage';
 import type { AgentMode } from '../../types';
 import { Icon } from '../icons';
 import UsageDetails from './UsageDetails';
@@ -38,6 +40,11 @@ export default function OverviewPanel() {
   );
   const customModels = useSettingsStore((s) => s.customModels);
   const gitBranch = useGitStore((s) => s.info?.branch ?? '');
+  // Canlı akış sayacı (varsa): anlık girdi/çıktı + tok/s. Yoksa satır çizilmez.
+  const liveSessionId = useSessionStore((s) => s.activeSessionId);
+  const live = useLiveUsageStore((s) =>
+    liveSessionId ? (s.entries[liveSessionId] ?? null) : null,
+  );
 
   /** Görev ilerlemesi — TaskHeader ve `TasksSection` ile aynı kaynak (`insights.tasks`). */
   const todo = insights.tasks;
@@ -123,6 +130,22 @@ export default function OverviewPanel() {
             </div>
           </div>
         </div>
+
+        {/* Canlı akış satırı — yalnız akış sürerken/ölçüm varken çizilir. */}
+        {live && (live.active || live.tokensPerSec !== null) ? (
+          <div className="kv-row ctx-live-row">
+            <span>{t('overview.live')}</span>
+            <b
+              title={live.estimated ? t('input.metaSpeedEstimatedHint') : t('input.metaSpeedHint')}
+            >
+              {t('overview.liveValue', {
+                input: formatTokens(live.input),
+                output: formatTokens(live.output),
+                speed: formatTokensPerSec(live.tokensPerSec ?? 0),
+              })}
+            </b>
+          </div>
+        ) : null}
       </section>
 
       <section className="dp-section">

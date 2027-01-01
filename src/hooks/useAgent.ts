@@ -62,6 +62,14 @@ import { previewArgs, toolTarget } from '../lib/engine/toolPreview';
 import { normalizeOutput, stripAnsi } from '../lib/toolOutputDisplay';
 import type { AgentEvent, ToolCall, ToolDefinition } from '../lib/engine/types';
 import { createDeltaBatcher } from '../lib/deltaBatch';
+import { inputSeedOf } from '../lib/liveUsage';
+import {
+  beginLiveUsage,
+  endLiveUsage,
+  pushLiveReasoning,
+  pushLiveText,
+  reconcileLiveUsage,
+} from '../store/liveUsage';
 import { refImagesAsync } from '../lib/imageDepot';
 
 /**
@@ -310,8 +318,17 @@ export function makeRunEventHandler(opts: {
    * gerçekte çalıştığı projeyi taşısın.
    */
   workspaceRoot?: string;
+  /**
+   * Canlı tok/s sayacını bu handler beslesin mi? Varsayılan `true`.
+   *
+   * Takım worker'ları aynı oturum kimliğiyle çalışır ama canlı sayaç oturum
+   * başına tektir — lead'in ölçümünü ezerlerdi. Worker handler'ları `false`
+   * geçer (worker ilerlemesi `teamActivity` store'unda ayrıca izlenir).
+   */
+  live?: boolean;
 }): RunEventHandler {
   const { sessionId, assistantId, provider, model, callNames, emit, activity } = opts;
+  const live = opts.live !== false;
   const agentTag = {
     ...(opts.agentId ? { agentId: opts.agentId } : {}),
     ...(opts.agentName ? { agentName: opts.agentName } : {}),
@@ -440,6 +457,13 @@ export function makeRunEventHandler(opts: {
     pendingUsage.length = 0;
     toolStartedAt.clear();
     toolMsPending = 0;
+    // Retry: canlı sayaç yeni denemenin başından itibaren ölçmeli.
+    if (live) {
+      beginLiveUsage(
+        sessionId,
+        inputSeedOf(store().sessions.find((s) => s.id === sessionId)?.messages ?? []),
+      );
+    }
     for (const id of createdIds) {
       if (id !== snap.targetId) store().removeMessage(sessionId, id);
     }
@@ -463,15 +487,23 @@ export function makeRunEventHandler(opts: {
       if (e.k === 'turn_start') {
         stepStartedAt = nowMs();
         firstOutputAt = 0;
+        // Yeni adım: canlı sayaç o adım için sıfırlanır (girdi tohumu = son
+        // gerçek isteğin input'u; usage gelince mutabakat tazeler).
+        const liveSeed = live
+          ? inputSeedOf(store().sessions.find((s) => s.id === sessionId)?.messages ?? [])
+          : 0;
+        if (live) beginLiveUsage(sessionId, liveSeed);
         updateActivity?.({ phase: 'thinking', tool: null, retry: null });
       } else if (e.k === 'text' && e.delta) {
         markFirstOutput();
         updateActivity?.({ phase: 'writing' });
         batcher.pushText(e.delta);
+        if (live) pushLiveText(sessionId, e.delta);
       } else if (e.k === 'reasoning' && e.delta) {
         markFirstOutput();
         updateActivity?.({ phase: 'thinking' });
         batcher.pushReasoning(e.delta);
+        if (live) pushLiveReasoning(sessionId, e.delta);
       } else if (e.k === 'thinking' && e.blocks.length > 0) {
         updateActivity?.({ phase: 'thinking' });
         try {
@@ -483,7 +515,26 @@ export function makeRunEventHandler(opts: {
       } else if (e.k === 'notice') {
         // Adım sınırı / kapanış turu gibi durumları terminalde görünür kıl.
         emit({ type: 'warn', content: e.text });
+      } else if (e.k === 'usage_progress') {
+        // Akış sırasındaki ara kullanım (ör. Anthropic message_start girdisi):
+        // yalnız canlı sayaç mutabakatı — stats kaydı/bağlam yazımı adım sonu
+        // `usage` olayında yapılır (çift kayıt olmasın).
+        if (live) {
+          reconcileLiveUsage(sessionId, {
+            input: e.usage.input,
+            output: e.usage.output,
+            ...(e.usage.reasoning !== undefined ? { reasoning: e.usage.reasoning } : {}),
+          });
+        }
       } else if (e.k === 'usage') {
+        // Adımın gerçek kullanımı: canlı sayaç tahmini mutabakata döner.
+        if (live) {
+          reconcileLiveUsage(sessionId, {
+            input: e.usage.input,
+            output: e.usage.output,
+            ...(e.usage.reasoning !== undefined ? { reasoning: e.usage.reasoning } : {}),
+          });
+        }
         try {
           // Metin/araç çağrısı hedefi zaten açtı; usage yeni mesaj açmaz
           // (resolve akışında boş placeholder kalmasın).
@@ -539,6 +590,14 @@ export function makeRunEventHandler(opts: {
       } else if (e.k === 'done') {
         updateActivity?.({ phase: 'finalizing', tool: null });
         if (e.usage) {
+          // Tur toplamı: canlı sayaç son gerçek değerle kapanır.
+          if (live) {
+            reconcileLiveUsage(sessionId, {
+              input: e.usage.input,
+              output: e.usage.output,
+              ...(e.usage.reasoning !== undefined ? { reasoning: e.usage.reasoning } : {}),
+            });
+          }
           try {
             store().setMessageUsage(sessionId, targetId, e.usage);
           } catch {
@@ -769,6 +828,8 @@ export function useAgent() {
       }
       abortRef.current.delete(id);
       sessionStore.setStreaming(id, false);
+      // İptal: canlı sayaç son değeri yayımlar ve kısa süre sonra düşer.
+      endLiveUsage(id);
     }
   }, []);
 
@@ -1226,6 +1287,9 @@ export function useAgent() {
         // Faz 1: tur bitiminde kuyruktaki son deltalar (cleanup'tan önce).
         handler.flush();
         if (result.kind === 'needs-approval') {
+          // Onay beklenirken üretim yok: canlı hız ölçümü durdurulur (onay
+          // sonrası yeni adım `turn_start` ile sayacı yeniden başlatır).
+          endLiveUsage(sessionId);
           const pendingCall = result.pending[0];
           updateActivity({
             phase: 'awaiting_approval',
@@ -1311,7 +1375,11 @@ export function useAgent() {
           releaseRunHandler(sessionId, handler);
           // Aynı oturumda daha yeni bir run başladıysa akış bayrağını ve yeni
           // aktiviteyi bu eski turun temizliği bozmasın.
-          if (!activeRunId) store().setStreaming(sessionId, false);
+          if (!activeRunId) {
+            store().setStreaming(sessionId, false);
+            // Tur bitti: canlı sayaç son değeri yayımlanıp kısa süre sonra düşer.
+            endLiveUsage(sessionId);
+          }
           useAgentActivityStore.getState().end(sessionId, runId);
           if (abortRef.current.get(sessionId)?.controller === ctrl) {
             abortRef.current.delete(sessionId);
@@ -1498,6 +1566,8 @@ export function useAgent() {
         flushRunDeltas(sessionId);
         void callNames;
         if (result.kind === 'needs-approval') {
+          // Onay beklenirken üretim yok: canlı hız ölçümü durdurulur.
+          endLiveUsage(sessionId);
           const pendingCall = result.pending[0];
           updateActivity({
             phase: 'awaiting_approval',
@@ -2040,6 +2110,8 @@ export function useAgent() {
             const result = await run.step();
             handler.flush();
             if (result.kind === 'needs-approval') {
+              // Onay beklenirken üretim yok: canlı hız ölçümü durdurulur.
+              endLiveUsage(sid);
               const pendingCall = result.pending[0];
               updateActivity({
                 phase: 'awaiting_approval',

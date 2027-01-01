@@ -93,4 +93,57 @@ describe('composerMetaParts', () => {
     const warn = composerMetaParts({ ...base, context: ctx({ percent: 80, level: 'warn' }) });
     expect(warn[0]).toMatchObject({ kind: 'context', level: 'warn' });
   });
+
+  describe('canlı hız parçası (tok/s)', () => {
+    it('akış yokken hız parçası çizilmez', () => {
+      const none = composerMetaParts({ ...base, live: null });
+      const absent = composerMetaParts(base);
+      expect(none.some((p) => p.kind === 'speed')).toBe(false);
+      expect(absent.some((p) => p.kind === 'speed')).toBe(false);
+    });
+
+    it('akış sürerken ölçülmüş hız token ile maliyet arasında çizilir', () => {
+      const parts = composerMetaParts({
+        ...base,
+        live: { tokensPerSec: 42.6, active: true, estimated: true },
+      });
+      expect(parts.map((p) => p.kind)).toEqual(['context', 'tokens', 'speed', 'cost']);
+      expect(parts[2]).toMatchObject({
+        kind: 'speed',
+        tokensPerSec: 42.6,
+        active: true,
+        estimated: true,
+      });
+    });
+
+    it('hız henüz ölçülemediyse (null) ya da 0 ise parça atlanır', () => {
+      const early = composerMetaParts({
+        ...base,
+        live: { tokensPerSec: null, active: true, estimated: true },
+      });
+      const zero = composerMetaParts({
+        ...base,
+        live: { tokensPerSec: 0, active: true, estimated: true },
+      });
+      expect(early.some((p) => p.kind === 'speed')).toBe(false);
+      expect(zero.some((p) => p.kind === 'speed')).toBe(false);
+    });
+
+    it('bozuk (NaN/negatif) hız değeri çubuğu bozmaz', () => {
+      const parts = composerMetaParts({
+        ...base,
+        live: { tokensPerSec: Number.NaN, active: true, estimated: true },
+      });
+      expect(parts.some((p) => p.kind === 'speed')).toBe(false);
+    });
+
+    it('akış bittiğinde (active false) ölçülmüş hız korunur, estimated bilgisi taşınır', () => {
+      const parts = composerMetaParts({
+        ...base,
+        live: { tokensPerSec: 30, active: false, estimated: false },
+      });
+      const speed = parts.find((p) => p.kind === 'speed');
+      expect(speed).toMatchObject({ kind: 'speed', active: false, estimated: false });
+    });
+  });
 });

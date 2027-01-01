@@ -91,6 +91,13 @@ export type AgentEvent =
   | { k: 'tool_preview'; id: string; output: string }
   /** Tek bir API adımının (isteğin) gerçek kullanımı — bağlam göstergesi için. */
   | { k: 'usage'; usage: UsageLike }
+  /**
+   * Akış **sırasında** gelen ara (kümülatif) kullanım — ör. Anthropic
+   * `message_start`'ta girdiyi hemen bildirir. Canlı tok/s sayacını
+   * mutabakata çevirir; istatistik/usage kaydı **açmaz** (adım sonu `usage`
+   * olayı muhasebenin tek kaynağıdır).
+   */
+  | { k: 'usage_progress'; usage: UsageLike }
   /** Kullanıcıya terminalde gösterilecek bilgi/uyarı satırı. */
   | { k: 'notice'; text: string }
   | { k: 'done'; usage?: UsageLike };

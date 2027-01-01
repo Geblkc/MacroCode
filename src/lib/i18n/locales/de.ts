@@ -270,6 +270,11 @@ export const de: Record<TranslationKey, Message> = {
   'input.metaCostHint': 'Geschätzte Sitzungskosten (pro 1M Token)',
   'input.metaCostPartial': '{cost} · teilweise',
   'input.metaCostPartialHint': 'Für einige Modelle ist kein Preis hinterlegt',
+  'input.metaSpeed': '⚡ {speed} Tok/s',
+  'input.metaSpeedEstimated': '⚡ ~{speed} Tok/s',
+  'input.metaSpeedHint': 'Live-Generierungsgeschwindigkeit (Token pro Sekunde)',
+  'input.metaSpeedEstimatedHint':
+    'Live-Geschwindigkeit — ungefährer Wert (wird mit realer Nutzung exakt)',
 
   /* ── Statusleiste ── */
   'status.retrying': '⟳ Versuch {attempt}/{total} · {seconds} s',
@@ -350,6 +355,9 @@ export const de: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Werkzeug-Stream',
   'turn.usage': '{tokens} Token',
   'turn.usageTitle': 'In diesem Zug genutzte Token',
+  'turn.speed': '⚡ {speed} Tok/s',
+  'turn.speedLiveTitle': 'Live-Generierungsgeschwindigkeit (Token pro Sekunde)',
+  'turn.speedAvgTitle': 'Durchschnittliche Geschwindigkeit dieses Zugs (Ausgabe-Token / Dauer)',
   'turn.duration': '{time}',
   'turn.durationTitle': 'Tatsächliche Dauer des Zugs (erstes → letztes Ereignis)',
   'turn.toolsCount': { one: '{count} Werkzeugaufruf', other: '{count} Werkzeugaufrufe' },
@@ -1868,6 +1876,8 @@ export const de: Record<TranslationKey, Message> = {
   'overview.context': 'Kontext',
   'overview.contextSub': '{used} / {window}',
   'overview.contextUnknown': 'keine Kontextdaten',
+  'overview.live': 'live',
+  'overview.liveValue': '↑ {input} · ↓ {output} · ⚡ {speed} Tok/s',
   'overview.run': 'Ausführung',
   'overview.model': 'Modell',
   'overview.provider': 'Anbieter',

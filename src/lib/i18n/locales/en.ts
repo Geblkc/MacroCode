@@ -262,6 +262,11 @@ export const en: Record<TranslationKey, Message> = {
   'input.metaCostHint': 'Estimated session cost (per 1M token prices)',
   'input.metaCostPartial': '{cost} · partial',
   'input.metaCostPartialHint': 'Some models have no price configured',
+  'input.metaSpeed': '⚡ {speed} tok/s',
+  'input.metaSpeedEstimated': '⚡ ~{speed} tok/s',
+  'input.metaSpeedHint': 'Live generation speed (tokens per second)',
+  'input.metaSpeedEstimatedHint':
+    'Live generation speed — approximate (final once real usage arrives)',
 
   /* ── Status bar ── */
   'status.retrying': '⟳ retry {attempt}/{total} · {seconds}s',
@@ -343,6 +348,9 @@ export const en: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Tool stream',
   'turn.usage': '{tokens} tokens',
   'turn.usageTitle': 'Tokens used in this turn',
+  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speedLiveTitle': 'Live generation speed (tokens per second)',
+  'turn.speedAvgTitle': 'Average generation speed for this turn (output tokens / duration)',
   'turn.duration': '{time}',
   'turn.durationTitle': 'Actual turn duration (first → last event)',
   'turn.toolsCount': { one: '{count} tool call', other: '{count} tool calls' },
@@ -1830,6 +1838,8 @@ export const en: Record<TranslationKey, Message> = {
   'overview.context': 'Context',
   'overview.contextSub': '{used} / {window}',
   'overview.contextUnknown': 'no context data',
+  'overview.live': 'live',
+  'overview.liveValue': '↑ {input} · ↓ {output} · ⚡ {speed} tok/s',
   'overview.run': 'Run',
   'overview.model': 'Model',
   'overview.provider': 'Provider',

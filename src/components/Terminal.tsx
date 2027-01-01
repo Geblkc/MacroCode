@@ -26,6 +26,8 @@ import { execApprovalWarning, isExecAllowed, parseCustomAllowList } from '../lib
 import { commandPolicyLockReason, normalizeCommandPolicy } from '../lib/engine/commandPolicy';
 import { useSessionStore } from '../store/session';
 import { useSettingsStore } from '../store/settings';
+import { useLiveUsageStore } from '../store/liveUsage';
+import { averageTokensPerSec, formatTokensPerSec } from '../lib/liveUsage';
 import { runningAssistantIds, useTeamActivityStore } from '../store/teamActivity';
 import { getModel } from '../lib/providers';
 import { findHits, stepHit } from '../lib/search';
@@ -86,7 +88,7 @@ interface ViewLine {
    * Faz 3: mesajın gerçek token kullanımı (turn altlığında gösterilir).
    * Yalnız assistant mesajlarında dolar.
    */
-  usage?: { input: number; output: number; total: number };
+  usage?: { input: number; output: number; reasoning?: number; total: number };
 }
 
 /**
@@ -185,6 +187,7 @@ function toViewLine(
           usage: {
             input: m.tokens.input ?? 0,
             output: m.tokens.output ?? 0,
+            ...(m.tokens.reasoning ? { reasoning: m.tokens.reasoning } : {}),
             total: (m.tokens.input ?? 0) + (m.tokens.output ?? 0) + (m.tokens.reasoning ?? 0),
           },
         }
@@ -217,6 +220,18 @@ export default function Terminal({
   const streaming = useSessionStore((s) =>
     session?.id ? s.streamingSessions[session.id] === true : false,
   );
+  /**
+   * Canlı hız: akış sürerken bu oturumun anlık tok/s değeri (throttle'lı
+   * store). Seçici akış yokken `null` döner → oturum boştayken terminal her
+   * sayaç yayınında yeniden render edilmez.
+   */
+  const liveSpeed = useLiveUsageStore((s) => {
+    const id = session?.id;
+    if (!id) return null;
+    const entry = s.entries[id];
+    if (!entry?.active) return null;
+    return entry.tokensPerSec;
+  });
   const showThinking = useSettingsStore((s) => s.showThinking);
   /** Kullanıcının ek shell komutları (izin listesi) — "izin listesinde değil"
    *  uyarısını doğru hesaplamak için gerekir. */
@@ -759,6 +774,7 @@ export default function Terminal({
                   const usage = turn.segments.reduce<{
                     input: number;
                     output: number;
+                    reasoning: number;
                     total: number;
                   }>(
                     (acc, seg) => {
@@ -766,19 +782,25 @@ export default function Terminal({
                       return {
                         input: acc.input + seg.line.usage.input,
                         output: acc.output + seg.line.usage.output,
+                        reasoning: acc.reasoning + (seg.line.usage.reasoning ?? 0),
                         total: acc.total + seg.line.usage.total,
                       };
                     },
-                    { input: 0, output: 0, total: 0 },
+                    { input: 0, output: 0, reasoning: 0, total: 0 },
                   );
                   // Faz 3: turun gerçek süresi (ilk → son satır zaman damgası).
                   // Akış sürerken süre anlamlı değil; yalnız tamamlanmış turda.
-                  const duration =
-                    turn === visibleTurns[visibleTurns.length - 1] && streaming
-                      ? 0
-                      : turnDuration(turn);
+                  const isLiveTurn = turn === visibleTurns[visibleTurns.length - 1] && streaming;
+                  const duration = isLiveTurn ? 0 : turnDuration(turn);
                   const durationText = formatDuration(duration);
-                  if (usage.total <= 0 && !durationText) return undefined;
+                  // Tamamlanmış turun ortalama hızı: turun üretilen (çıktı +
+                  // reasoning) token'ı / süresi. Süre 0 ise hesaplanmaz.
+                  const avgSpeed = isLiveTurn
+                    ? null
+                    : averageTokensPerSec(usage.output + (usage.reasoning ?? 0), duration);
+                  // Akış sürerken anlık hız canlı sayaçtan gelir.
+                  const speed = isLiveTurn ? liveSpeed : avgSpeed;
+                  if (usage.total <= 0 && !durationText && speed === null) return undefined;
                   return (
                     <div className="turn-foot">
                       <div className="turn-usage">
@@ -786,6 +808,15 @@ export default function Terminal({
                           <span title={t('turn.usageTitle')}>
                             <Icon name="spark" size="sm" />
                             {t('turn.usage', { tokens: formatCount(usage.total) })}
+                          </span>
+                        ) : null}
+                        {speed !== null && speed > 0 ? (
+                          <span
+                            className={`turn-speed${isLiveTurn ? ' is-live' : ''}`}
+                            title={isLiveTurn ? t('turn.speedLiveTitle') : t('turn.speedAvgTitle')}
+                          >
+                            <Icon name="activity" size="sm" />
+                            {t('turn.speed', { speed: formatTokensPerSec(speed) })}
                           </span>
                         ) : null}
                         {durationText ? (

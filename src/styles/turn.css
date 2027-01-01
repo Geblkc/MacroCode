@@ -801,6 +801,11 @@
   height: 11px;
 }
 
+/* Tur hızı (tok/s): akış sürerken anlık, bitince ortalama. */
+.turn-usage .turn-speed.is-live {
+  color: var(--accent);
+}
+
 /* ── Duraklatılmış hareket tercihi ── */
 
 @media (prefers-reduced-motion: reduce) {

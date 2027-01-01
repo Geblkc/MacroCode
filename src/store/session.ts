@@ -34,6 +34,7 @@ import { useWorkspaceStore } from './workspace';
 import { clearComposerDraft } from '../lib/composerDrafts';
 import { isImageRef, refImages, refSessionImages } from '../lib/imageDepot';
 import { dropSessionInsights } from '../lib/sessionInsightsCache';
+import { dropLiveUsage } from './liveUsage';
 import { applyStubMeta, isSessionStub, makeSessionStub } from '../lib/sessionArchive';
 import { loadSessionBodyFromDb } from '../lib/db';
 
@@ -515,6 +516,8 @@ export const useSessionStore = create<SessionStore>()(
         clearComposerDraft(id);
         // Türev önbelleği de düşsün (silinen oturumun insights'ı bellekte kalmasın).
         dropSessionInsights(id);
+        // Canlı kullanım sayacı da düşsün (hayalet tok/s göstergesi kalmasın).
+        dropLiveUsage(id);
       },
 
       renameSession: (id, name) => {

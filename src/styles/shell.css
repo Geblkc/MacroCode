@@ -1955,6 +1955,19 @@
   font-weight: 500;
   color: var(--text-tertiary);
 }
+
+/* Canlı token hızı (tok/s) — akış sürerken görünür, vurgulu.
+   Değer sayısal olduğu için `tabular-nums` üstteki kapsayıcıdan miras kalır. */
+.composer-meta .meta-item.speed {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.composer-meta .meta-item.speed.is-live {
+  color: var(--accent);
+}
+.composer-meta .meta-item.speed.estimated {
+  font-style: italic;
+}
 .composer-meta .meta-item.cost.partial {
   color: var(--text-faint);
   font-style: italic;

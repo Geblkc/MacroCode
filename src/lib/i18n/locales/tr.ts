@@ -267,6 +267,11 @@ export const tr = {
   'input.metaCostHint': 'Tahmini oturum maliyeti (1M token başına fiyatlarla)',
   'input.metaCostPartial': '{cost} · kısmi',
   'input.metaCostPartialHint': 'Bazı modellerin fiyatı tanımlı değil',
+  'input.metaSpeed': '⚡ {speed} tok/s',
+  'input.metaSpeedEstimated': '⚡ ~{speed} tok/s',
+  'input.metaSpeedHint': 'Canlı üretim hızı (saniyedeki token)',
+  'input.metaSpeedEstimatedHint':
+    'Canlı üretim hızı — yaklaşık değer (gerçek kullanım gelince kesinleşir)',
 
   /* ── Durum çubuğu ── */
   'status.retrying': '⟳ {attempt}/{total} deneme · {seconds} sn',
@@ -345,6 +350,9 @@ export const tr = {
   'turn.toolsTitle': 'Araç akışı',
   'turn.usage': '{tokens} token',
   'turn.usageTitle': 'Bu turda kullanılan token',
+  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speedLiveTitle': 'Anlık üretim hızı (saniyedeki token)',
+  'turn.speedAvgTitle': 'Bu turun ortalama üretim hızı (çıktı token / süre)',
   'turn.duration': '{time}',
   'turn.durationTitle': 'Turun gerçek süresi (ilk → son olay)',
   'turn.toolsCount': { one: '{count} araç çağrısı', other: '{count} araç çağrısı' },
@@ -1820,6 +1828,8 @@ export const tr = {
   'overview.context': 'Bağlam',
   'overview.contextSub': '{used} / {window}',
   'overview.contextUnknown': 'bağlam bilgisi yok',
+  'overview.live': 'anlık',
+  'overview.liveValue': '↑ {input} · ↓ {output} · ⚡ {speed} tok/s',
   'overview.run': 'Çalışma',
   'overview.model': 'Model',
   'overview.provider': 'Sağlayıcı',

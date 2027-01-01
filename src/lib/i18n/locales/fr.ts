@@ -266,6 +266,11 @@ export const fr: Record<TranslationKey, Message> = {
   'input.metaCostHint': 'Coût estimé de la session (prix par 1M de jetons)',
   'input.metaCostPartial': '{cost} · partiel',
   'input.metaCostPartialHint': 'Certains modèles n’ont pas de prix défini',
+  'input.metaSpeed': '⚡ {speed} tok/s',
+  'input.metaSpeedEstimated': '⚡ ~{speed} tok/s',
+  'input.metaSpeedHint': 'Vitesse de génération en direct (jetons par seconde)',
+  'input.metaSpeedEstimatedHint':
+    'Vitesse en direct — valeur approximative (précise dès la vraie consommation)',
 
   /* ── Barre d’état ── */
   'status.retrying': '⟳ tentative {attempt}/{total} · {seconds} s',
@@ -346,6 +351,9 @@ export const fr: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Flux d’outils',
   'turn.usage': '{tokens} jetons',
   'turn.usageTitle': 'Jetons utilisés dans ce tour',
+  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speedLiveTitle': 'Vitesse de génération en direct (jetons par seconde)',
+  'turn.speedAvgTitle': 'Vitesse moyenne de ce tour (jetons de sortie / durée)',
   'turn.duration': '{time}',
   'turn.durationTitle': 'Durée réelle du tour (premier → dernier événement)',
   'turn.toolsCount': { one: '{count} appel d’outil', other: '{count} appels d’outil' },
@@ -1877,6 +1885,8 @@ export const fr: Record<TranslationKey, Message> = {
   'overview.context': 'Contexte',
   'overview.contextSub': '{used} / {window}',
   'overview.contextUnknown': 'aucune donnée de contexte',
+  'overview.live': 'en direct',
+  'overview.liveValue': '↑ {input} · ↓ {output} · ⚡ {speed} tok/s',
   'overview.run': 'Exécution',
   'overview.model': 'Modèle',
   'overview.provider': 'Fournisseur',
