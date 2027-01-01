@@ -29,6 +29,11 @@ export interface ComposerMetaInput {
   /** Bağlam doluluğu (`contextUsage`, oturum yoksa `null`). */
   context: ContextUsage | null;
   /**
+   * Oturumdaki toplam dosya değişikliği (`insights.diff`). Eklenen/silinen
+   * satır gerçek patch önizlemelerinden toplanır; 0 ise parça çizilmez.
+   */
+  diff?: { add: number; del: number; files?: number } | null;
+  /**
    * Canlı akış hızı (`store/liveUsage`). Akış yoksa `null`/`undefined` —
    * parça hiç çizilmez (statik oturumda hız uydurulmaz).
    */
@@ -45,8 +50,9 @@ export interface LiveSpeedInput {
   estimated: boolean;
 }
 
-/** Tek bir gösterim parçası. Sıra: bağlam → token → hız → maliyet. */
+/** Tek bir gösterim parçası. Sıra: değişiklik → bağlam → token → hız → maliyet. */
 export type ComposerMetaPart =
+  | { kind: 'diff'; add: number; del: number; files: number }
   | { kind: 'context'; percent: number; level: ContextLevel; estimated: boolean }
   | { kind: 'tokens'; tokens: number }
   | { kind: 'speed'; tokensPerSec: number; estimated: boolean; active: boolean }
@@ -76,6 +82,18 @@ export function composerMetaParts(input: ComposerMetaInput): ComposerMetaPart[] 
 
   const parts: ComposerMetaPart[] = [];
   const ctx = input.context;
+
+  // Değişiklik özeti (sol taraf): gerçek patch toplamı varsa çizilir.
+  const diffAdd = safe(input.diff?.add ?? 0);
+  const diffDel = safe(input.diff?.del ?? 0);
+  if (diffAdd > 0 || diffDel > 0) {
+    parts.push({
+      kind: 'diff',
+      add: diffAdd,
+      del: diffDel,
+      files: safe(input.diff?.files ?? 0),
+    });
+  }
 
   if (ctx && ctx.window > 0) {
     const percent = Math.min(100, Math.max(0, Math.round(safe(ctx.percent))));

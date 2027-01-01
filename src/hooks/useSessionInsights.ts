@@ -31,6 +31,7 @@ const EMPTY_INSIGHTS: SessionInsights = {
     unpricedModels: 0,
   },
   files: [],
+  diff: { add: 0, del: 0, files: 0 },
   tasks: { items: [], done: 0, total: 0 },
   toolEvents: [],
   turns: [],

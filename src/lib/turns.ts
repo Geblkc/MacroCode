@@ -461,7 +461,7 @@ export function findDiffPreview<T extends TurnLine>(lines: readonly T[]): DiffPr
 const DIFF_CACHE_MAX = 200;
 const diffCache = new Map<string, DiffPreview | null>();
 
-function parsePatchPreviewCached(output: string): DiffPreview | null {
+export function parsePatchPreviewCached(output: string): DiffPreview | null {
   const hit = diffCache.get(output);
   if (hit !== undefined) return hit;
   const parsed = parsePatchPreview(output);
@@ -483,38 +483,46 @@ function parsePatchPreviewCached(output: string): DiffPreview | null {
  * tutulur: bir araç satırının içeriği ancak yeni bir nesneyle değişir, bu
  * yüzden satır kimliği güvenli anahtardır.
  */
-let lineDiffCache = new WeakMap<object, DiffPreview | null>();
+let toolDiffCache = new WeakMap<object, DiffPreview | null>();
 
-/** `propose_patch`/`edit_file` çıktısı mı? (diff kartı üretebilecek araç) */
-function isPatchToolLine(line: TurnLine): boolean {
-  const tool = line.tool as { name?: string; output?: string } | null | undefined;
-  if (!tool?.output) return false;
-  return tool.name === 'propose_patch' || tool.name === 'edit_file';
+/** Önizleme üretebilen araçlar (patch/generate diff). */
+export const PATCH_TOOL_NAMES = ['propose_patch', 'edit_file'] as const;
+
+export function isPatchTool(name: string | undefined): boolean {
+  return name === 'propose_patch' || name === 'edit_file';
 }
 
-export function turnDiffPreview<T extends TurnLine>(turn: Turn<T>): DiffPreview | null {
-  const tools = toolsOf(turn);
-  for (let i = tools.length - 1; i >= 0; i--) {
-    const line = tools[i];
-    if (!isPatchToolLine(line)) continue;
-    const key = line as unknown as object;
-    const hit = lineDiffCache.get(key);
-    if (hit !== undefined) {
-      if (hit) return hit;
-      continue;
-    }
-    const tool = line.tool as { output?: string };
-    const preview = parsePatchPreviewCached(tool.output ?? '');
-    lineDiffCache.set(key, preview);
-    if (preview) return preview;
-  }
-  return null;
+/**
+ * Tek bir araç satırının **kendi** diff önizlemesi.
+ *
+ * `parsePatchPreview` yalnız `propose_patch`/`edit_file` çıktısını anlar ve
+ * diğer araçlarda `null` döner — burada uydurma yok, ayrıştırılamayan çıktı
+ * için `null` kalır. Böylece bir turda birden çok dosya düzenlense her satır
+ * kendi `+N −M` sayısını ve kendi diff panelini taşır.
+ *
+ * Önbellek: araç satırı nesnesi kimliği (`ToolEvent`) → sonuç. Terminal her
+ * delta'da görünüm satırlarını yeniden kurar, değişmeyen araç satırlarının
+ * nesnesi korunur → streaming'de yeniden ayrıştırma olmaz.
+ */
+export function toolDiffPreview(
+  tool: { name?: string; output?: string } | null | undefined,
+  cacheKey?: object,
+): DiffPreview | null {
+  if (!tool || !tool.output || !isPatchTool(tool.name)) return null;
+  // Anahtar: çağıranın verdiği kararlı nesne (örn. SQLite mesajı) ya da araç
+  // nesnesinin kendisi. `output` içerik olarak ayrıştırma önbelleğine de girer.
+  const key = cacheKey ?? (tool as unknown as object);
+  const hit = toolDiffCache.get(key);
+  if (hit !== undefined) return hit;
+  const preview = parsePatchPreviewCached(tool.output);
+  toolDiffCache.set(key, preview);
+  return preview;
 }
 
 /** Yalnız test için: diff önbelleğini boşalt. */
 export function clearDiffPreviewCache(): void {
   diffCache.clear();
-  lineDiffCache = new WeakMap<object, DiffPreview | null>();
+  toolDiffCache = new WeakMap<object, DiffPreview | null>();
 }
 
 /** Bir karede çizilen azami tur sayısı (uzun konuşma penceresi). */

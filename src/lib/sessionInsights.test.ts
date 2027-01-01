@@ -4,6 +4,7 @@ import {
   buildSessionInsights,
   buildTurnSummaries,
   collectChangedFiles,
+  collectDiffTotals,
   collectModelUsage,
   collectTasks,
   collectToolEvents,
@@ -254,6 +255,59 @@ describe('buildTurnSummaries', () => {
     const { turns, currentTurn } = buildTurnSummaries(messages, collectToolEvents(messages));
     expect(turns).toHaveLength(1);
     expect(currentTurn?.id).toBe('session');
+  });
+});
+
+describe('collectDiffTotals', () => {
+  const patch = (path: string, adds: number, dels: number) =>
+    [
+      `--- ${path} (önizleme)`,
+      `@@ -1,${dels} +1,${adds} @@`,
+      ...Array.from({ length: dels }, (_, i) => `- eski ${i}`),
+      ...Array.from({ length: adds }, (_, i) => `+ yeni ${i}`),
+    ].join('\n');
+
+  /** Araç sonucu satırı (uygulamada `role: 'system'` + `toolCallId`). */
+  const result = (id: string, toolName: string, content: string) =>
+    msg({ role: 'system', toolCallId: id, toolName, content });
+
+  it('patch sonuçlarının eklenen/silinen satırlarını toplar', () => {
+    const messages: Message[] = [
+      result('c1', 'edit_file', patch('src/a.ts', 2, 1)),
+      result('c2', 'propose_patch', patch('src/b.ts', 3, 0)),
+    ];
+    expect(collectDiffTotals(messages)).toEqual({ add: 5, del: 1, files: 2 });
+  });
+
+  it('aynı dosyaya iki düzenleme iki kez sayılır, dosya sayısı tekilleşir', () => {
+    const messages: Message[] = [
+      result('c1', 'edit_file', patch('src/a.ts', 1, 1)),
+      result('c2', 'edit_file', patch('src/a.ts', 2, 0)),
+    ];
+    expect(collectDiffTotals(messages)).toEqual({ add: 3, del: 1, files: 1 });
+  });
+
+  it('patch dışı araçlar ve bozuk çıktı sayılmaz (uydurma yok)', () => {
+    const messages: Message[] = [
+      result('c1', 'write_file', patch('src/a.ts', 4, 4)),
+      result('c2', 'edit_file', 'önizleme yok'),
+      result('c3', 'exec', '[exit 0]'),
+      result('c4', '', patch('src/c.ts', 1, 1)),
+    ];
+    expect(collectDiffTotals(messages)).toEqual({ add: 0, del: 0, files: 0 });
+  });
+
+  it('toolCallId olmayan asistan mesajlarını yok sayar', () => {
+    const messages: Message[] = [
+      msg({ toolCalls: [toolCall('c1', 'edit_file', { path: 'a.ts' })] }),
+      msg({
+        role: 'system',
+        toolCallId: '',
+        toolName: 'edit_file',
+        content: patch('src/a.ts', 1, 0),
+      }),
+    ];
+    expect(collectDiffTotals(messages)).toEqual({ add: 0, del: 0, files: 0 });
   });
 });
 

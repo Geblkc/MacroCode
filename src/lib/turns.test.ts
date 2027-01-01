@@ -13,7 +13,7 @@ import {
   roleOf,
   shortId,
   toolsOf,
-  turnDiffPreview,
+  toolDiffPreview,
   turnDuration,
   windowTurns,
   type TurnLine,
@@ -478,41 +478,51 @@ describe('createTurnsModel', () => {
   });
 });
 
-describe('Faz 7 (P0-C) — turnDiffPreview (tur başına WeakMap önbelleği)', () => {
-  it('aynı tur nesnesi için yeniden tarama yapmaz, aynı nesneyi döner', () => {
+describe('toolDiffPreview (satır başına WeakMap önbelleği)', () => {
+  const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,2 @@', '- eski', '+ yeni', '+ ek'].join(
+    '\n',
+  );
+
+  it('patch çıktısından +N −M ve satırları üretir', () => {
     clearDiffPreviewCache();
-    const patch = ['--- src/a.ts (önizleme)', '@@ -1,1 +1,1 @@', '- a', '+ b'].join('\n');
-    const model = createTurnsModel<L>();
-    const u1 = line('u1', 'user', 1);
-    const a1 = line('a1', 'ai', 2);
-    const t1: L = {
-      key: 't1',
-      type: 'sys',
-      ts: 3,
-      tool: { name: 'propose_patch', output: patch, status: 'ok', id: 't1', args: '' },
-    };
-    const turns = model.build([u1, a1, t1]);
-    const first = turnDiffPreview(turns[1]);
-    expect(first).not.toBeNull();
-    expect(turnDiffPreview(turns[1])).toBe(first);
-    // Streaming: yeni bir satır eklenir, eski tur nesnesi korunur → önbellek isabet.
-    const t2: L = {
-      key: 't2',
-      type: 'sys',
-      ts: 4,
-      tool: { name: 'read_file', output: 'x', status: 'ok', id: 't2', args: '' },
-    };
-    const next = model.build([u1, a1, t1, t2]);
-    // Son tur klonlanır ama araç satırı nesnesi korunur → önbellek isabet eder.
-    expect(turnDiffPreview(next[1])).toBe(first);
-    clearDiffPreviewCache();
+    const preview = toolDiffPreview({ name: 'propose_patch', output: patch });
+    expect(preview?.path).toBe('src/a.ts');
+    expect(preview?.add).toBe(2);
+    expect(preview?.del).toBe(1);
+    expect(preview?.rows).toHaveLength(3);
   });
 
-  it('araç satırı olmayan turda null döner', () => {
+  it('aynı araç nesnesi için yeniden ayrıştırmaz, aynı nesneyi döner', () => {
     clearDiffPreviewCache();
-    const model = createTurnsModel<L>();
-    const turns = model.build([line('u1', 'user', 1), line('a1', 'ai', 2)]);
-    expect(turnDiffPreview(turns[1])).toBeNull();
+    const tool = { name: 'edit_file', output: patch };
+    const first = toolDiffPreview(tool);
+    expect(first).not.toBeNull();
+    expect(toolDiffPreview(tool)).toBe(first);
+  });
+
+  it('çıktısı olmayan (çalışan) satırda null döner', () => {
+    expect(toolDiffPreview({ name: 'edit_file' })).toBeNull();
+    expect(toolDiffPreview({ name: 'edit_file', output: '' })).toBeNull();
+  });
+
+  it('patch aracı olmayan satırda null döner (uydurma yok)', () => {
+    expect(toolDiffPreview({ name: 'read_file', output: patch })).toBeNull();
+    expect(toolDiffPreview({ name: 'exec', output: patch })).toBeNull();
+    expect(toolDiffPreview(null)).toBeNull();
+  });
+
+  it('ayrıştırılamayan patch çıktısında null döner', () => {
+    expect(toolDiffPreview({ name: 'propose_patch', output: 'çıktı yok' })).toBeNull();
+  });
+
+  it('clearDiffPreviewCache sonrası yeniden ayrıştırır (yeni nesne)', () => {
+    clearDiffPreviewCache();
+    const tool = { name: 'propose_patch', output: patch };
+    const first = toolDiffPreview(tool);
+    clearDiffPreviewCache();
+    const second = toolDiffPreview(tool);
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
   });
 });
 

@@ -259,6 +259,8 @@ export const tr = {
   'input.composerHint': 'Enter gönder · ↑↓ geçmiş',
   'input.metaHint': '↑↓ geçmiş · Ctrl F ara · Shift Tab mod',
   'input.metaContext': 'bağlam %{percent}',
+  'input.metaDiff': '+{add} −{del}',
+  'input.metaDiffHint': 'Oturumda değişen satırlar · {files} dosya',
   'input.metaContextHint': 'Bağlam doluluğu · {used} / {window} token',
   'input.metaContextEstimated': 'bağlam ~%{percent}',
   'input.metaContextEstimatedHint': 'Yaklaşık değer — gerçek kullanım henüz yok',

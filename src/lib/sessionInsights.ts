@@ -10,6 +10,7 @@ import type { TokenBreakdown } from './pricing';
 import { deriveTodoState } from './engine/tools/todo';
 import type { TodoItem } from './engine/tools/todo';
 import { toolTarget } from './engine/toolPreview';
+import { isPatchTool, toolDiffPreview } from './turns';
 
 /** Dosya değiştiren araçlar (Bağlam paneli listesi). */
 export const WRITE_TOOL_NAMES = ['write_file', 'edit_file', 'propose_patch'] as const;
@@ -248,10 +249,25 @@ export interface SessionTasks {
   total: number;
 }
 
+/**
+ * Oturumdaki dosya değişikliği toplamı — composer alt satırındaki özet.
+ *
+ * `add`/`del` yalnız **gerçek** patch önizlemelerinden (`propose_patch` /
+ * `edit_file` sonuç çıktısı) toplanır; ayrıştırılamayan çıktı sayılmaz.
+ */
+export interface SessionDiffTotals {
+  add: number;
+  del: number;
+  /** Diff üreten dosya sayısı (yalnız önizlemesi okunabilen yollar). */
+  files: number;
+}
+
 export interface SessionInsights {
   models: ModelUsageRow[];
   totals: SessionInsightsTotals;
   files: ChangedFile[];
+  /** Oturum genelinde toplam eklenen/silinen satır (`composer` özeti). */
+  diff: SessionDiffTotals;
   tasks: SessionTasks;
   /** Kronolojik araç olayları (okuma/yazma/komut). */
   toolEvents: AgentToolEvent[];
@@ -405,6 +421,32 @@ export function collectChangedFiles(messages: Message[]): ChangedFile[] {
   return [...byPath.values()].sort((a, b) => b.ts - a.ts);
 }
 
+/**
+ * Oturumdaki toplam dosya değişikliği (eklenen/silinen satır).
+ *
+ * Kaynak: `propose_patch` / `edit_file` **sonuç** mesajlarının çıktısı — aynı
+ * önizleme ayrıştırıcısı (`turns.toolDiffPreview`) kullanılır, böylece satır
+ * başındaki `+N −M` ile buradaki toplam birebir tutarlıdır. Ayrıştırılamayan
+ * çıktı (örn. onay bekleyen ama önizlemesi gelmemiş çağrı) sayılmaz.
+ */
+export function collectDiffTotals(messages: Message[]): SessionDiffTotals {
+  const paths = new Set<string>();
+  let add = 0;
+  let del = 0;
+  for (const m of messages) {
+    if (m.role !== 'system' || !m.toolCallId) continue;
+    const name = m.toolName;
+    if (!isPatchTool(name)) continue;
+    // Önbellek anahtarı mesajın kendisi (kalıcı nesne) — içerik önbelleği de var.
+    const preview = toolDiffPreview({ name, output: m.content }, m);
+    if (!preview) continue;
+    add += preview.add;
+    del += preview.del;
+    paths.add(preview.path);
+  }
+  return { add, del, files: paths.size };
+}
+
 /** Konuşma geçmişinden görev listesi + ilerleme. */
 export function collectTasks(messages: Message[]): SessionTasks {
   const state = deriveTodoState(messages);
@@ -425,6 +467,7 @@ export function buildSessionInsights(
     models: rows,
     totals,
     files: collectChangedFiles(messages),
+    diff: collectDiffTotals(messages),
     tasks: collectTasks(messages),
     toolEvents,
     turns,

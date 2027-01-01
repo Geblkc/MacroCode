@@ -1942,6 +1942,23 @@
   align-items: center;
 }
 
+/* Oturumdaki toplam dosya değişikliği (sol taraf): `+N −M`.
+   Renk tek başına anlam taşımaz — `+`/`−` işaretleri de görünür. */
+.composer-meta .meta-item.diff {
+  gap: 6px;
+  font-weight: 500;
+}
+.composer-meta .meta-item.diff .add,
+.composer-meta .meta-item.diff .del {
+  font-style: normal;
+}
+.composer-meta .meta-item.diff .add {
+  color: var(--diff-add-text);
+}
+.composer-meta .meta-item.diff .del {
+  color: var(--diff-del-text);
+}
+
 /* Bağlam uyarı/hata seviyesi (contextUsage.level). */
 .composer-meta .meta-item.warn {
   color: rgb(var(--col-warn-rgb));

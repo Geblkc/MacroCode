@@ -152,6 +152,7 @@ export default function InputBar({
         cost: insights.totals.cost,
         unpricedModels: insights.totals.unpricedModels,
         context,
+        diff: insights.diff,
         live: live
           ? {
               tokensPerSec: live.tokensPerSec,
@@ -166,6 +167,7 @@ export default function InputBar({
       insights.totals.cost,
       insights.totals.unpricedModels,
       context,
+      insights.diff,
       live,
     ],
   );
@@ -869,6 +871,18 @@ export default function InputBar({
           {metaParts.length > 0 ? (
             <span className="composer-meta-stats">
               {metaParts.map((part) => {
+                if (part.kind === 'diff') {
+                  return (
+                    <span
+                      key="diff"
+                      className="meta-item diff"
+                      title={t('input.metaDiffHint', { files: part.files })}
+                    >
+                      <i className="add">+{part.add}</i>
+                      <i className="del">−{part.del}</i>
+                    </span>
+                  );
+                }
                 if (part.kind === 'context') {
                   return (
                     <span

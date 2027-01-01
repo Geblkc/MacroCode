@@ -262,6 +262,8 @@ export const de: Record<TranslationKey, Message> = {
   'input.composerHint': 'Enter senden · ↑↓ Verlauf',
   'input.metaHint': '↑↓ Verlauf · Strg F suchen · Shift Tab Modus',
   'input.metaContext': 'Kontext {percent}%',
+  'input.metaDiff': '+{add} −{del}',
+  'input.metaDiffHint': 'Geänderte Zeilen in dieser Sitzung · {files} Dateien',
   'input.metaContextHint': 'Kontextauslastung · {used} / {window} Token',
   'input.metaContextEstimated': 'Kontext ~{percent}%',
   'input.metaContextEstimatedHint': 'Näherungswert — noch keine echte Nutzung',

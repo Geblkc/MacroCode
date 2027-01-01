@@ -35,6 +35,7 @@ const insights = (): SessionInsights => ({
       count: 1,
     },
   ],
+  diff: { add: 0, del: 0, files: 0 },
   toolEvents: [],
   turns: [],
   currentTurn: null,

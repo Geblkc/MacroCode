@@ -258,6 +258,8 @@ export const es: Record<TranslationKey, Message> = {
   'input.composerHint': 'Enter enviar · ↑↓ historial',
   'input.metaHint': '↑↓ historial · Ctrl F buscar · Shift Tab modo',
   'input.metaContext': 'contexto {percent} %',
+  'input.metaDiff': '+{add} −{del}',
+  'input.metaDiffHint': 'Líneas cambiadas en esta sesión · {files} archivos',
   'input.metaContextHint': 'Ocupación del contexto · {used} / {window} tokens',
   'input.metaContextEstimated': 'contexto ~{percent} %',
   'input.metaContextEstimatedHint': 'Valor aproximado — aún sin uso real',

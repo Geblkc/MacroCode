@@ -21,6 +21,36 @@ const base = {
 };
 
 describe('composerMetaParts', () => {
+  describe('oturum değişiklik özeti', () => {
+    it('değişiklik varsa ilk parça olarak çizilir', () => {
+      const parts = composerMetaParts({ ...base, diff: { add: 12, del: 3, files: 2 } });
+      expect(parts[0]).toEqual({ kind: 'diff', add: 12, del: 3, files: 2 });
+      expect(parts.map((p) => p.kind)).toEqual(['diff', 'context', 'tokens', 'cost']);
+    });
+
+    it('değişiklik yoksa (0/0) parça çizilmez', () => {
+      expect(
+        composerMetaParts({ ...base, diff: { add: 0, del: 0, files: 0 } }).some(
+          (p) => p.kind === 'diff',
+        ),
+      ).toBe(false);
+      expect(composerMetaParts(base).some((p) => p.kind === 'diff')).toBe(false);
+    });
+
+    it('bozuk (negatif/NaN) değerler parçayı çizmez', () => {
+      const parts = composerMetaParts({
+        ...base,
+        diff: { add: Number.NaN, del: -4, files: -1 },
+      });
+      expect(parts.some((p) => p.kind === 'diff')).toBe(false);
+    });
+
+    it('dosya sayısı verilmezse 0 olur', () => {
+      const parts = composerMetaParts({ ...base, diff: { add: 1, del: 0 } });
+      expect(parts[0]).toEqual({ kind: 'diff', add: 1, del: 0, files: 0 });
+    });
+  });
+
   it('prototip satırını (bağlam · token · maliyet) sırayla üretir', () => {
     const parts = composerMetaParts(base);
     expect(parts.map((p) => p.kind)).toEqual(['context', 'tokens', 'cost']);
