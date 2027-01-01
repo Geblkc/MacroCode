@@ -355,7 +355,7 @@ export const es: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Flujo de herramientas',
   'turn.usage': '{tokens} tokens',
   'turn.usageTitle': 'Tokens usados en este turno',
-  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speed': '{speed} tok/s',
   'turn.speedLiveTitle': 'Velocidad de generación en vivo (tokens por segundo)',
   'turn.speedAvgTitle': 'Velocidad media de este turno (tokens de salida / duración)',
   'turn.duration': '{time}',

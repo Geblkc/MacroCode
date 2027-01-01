@@ -355,7 +355,7 @@ export const tr = {
   'turn.toolsTitle': 'Araç akışı',
   'turn.usage': '{tokens} token',
   'turn.usageTitle': 'Bu turda kullanılan token',
-  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speed': '{speed} tok/s',
   'turn.speedLiveTitle': 'Anlık üretim hızı (saniyedeki token)',
   'turn.speedAvgTitle': 'Bu turun ortalama üretim hızı (çıktı token / süre)',
   'turn.duration': '{time}',

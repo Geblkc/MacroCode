@@ -360,7 +360,7 @@ export const de: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Werkzeug-Stream',
   'turn.usage': '{tokens} Token',
   'turn.usageTitle': 'In diesem Zug genutzte Token',
-  'turn.speed': '⚡ {speed} Tok/s',
+  'turn.speed': '{speed} Tok/s',
   'turn.speedLiveTitle': 'Live-Generierungsgeschwindigkeit (Token pro Sekunde)',
   'turn.speedAvgTitle': 'Durchschnittliche Geschwindigkeit dieses Zugs (Ausgabe-Token / Dauer)',
   'turn.duration': '{time}',

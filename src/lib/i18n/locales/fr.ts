@@ -356,7 +356,7 @@ export const fr: Record<TranslationKey, Message> = {
   'turn.toolsTitle': 'Flux d’outils',
   'turn.usage': '{tokens} jetons',
   'turn.usageTitle': 'Jetons utilisés dans ce tour',
-  'turn.speed': '⚡ {speed} tok/s',
+  'turn.speed': '{speed} tok/s',
   'turn.speedLiveTitle': 'Vitesse de génération en direct (jetons par seconde)',
   'turn.speedAvgTitle': 'Vitesse moyenne de ce tour (jetons de sortie / durée)',
   'turn.duration': '{time}',
