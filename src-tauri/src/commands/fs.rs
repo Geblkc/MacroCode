@@ -1078,6 +1078,17 @@ pub(crate) fn atomic_write_exclusive(dst: &Path, bytes: &[u8]) -> Result<(), Str
         }
     }
 
+    // Mevcut dosyanın izinleri (ör. çalıştırma biti) korunur; geçici dosya
+    // 0600 ile açıldığı için aksi halde her yazma dosyayı kısıtlar.
+    #[cfg(unix)]
+    let existing_mode = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::symlink_metadata(dst)
+            .ok()
+            .filter(|md| md.is_file())
+            .map(|md| md.permissions().mode() & 0o7777)
+    };
+
     let dir = dst.parent().ok_or_else(|| err("hedef dizin yok"))?;
     let name = dst
         .file_name()
@@ -1108,6 +1119,15 @@ pub(crate) fn atomic_write_exclusive(dst: &Path, bytes: &[u8]) -> Result<(), Str
                     drop(f);
                     let _ = std::fs::remove_file(&cand);
                     return Err(err(format!("yazılamadı: {e}")));
+                }
+                #[cfg(unix)]
+                if let Some(mode) = existing_mode {
+                    use std::os::unix::fs::PermissionsExt;
+                    if let Err(e) = f.set_permissions(std::fs::Permissions::from_mode(mode)) {
+                        drop(f);
+                        let _ = std::fs::remove_file(&cand);
+                        return Err(err(format!("izinler korunamadı: {e}")));
+                    }
                 }
                 drop(f);
                 if let Err(e) = std::fs::rename(&cand, dst) {
@@ -2890,6 +2910,25 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         assert_eq!(dosyalar, vec!["veri.txt".to_string()], "{dosyalar:?}");
+        let _ = std::fs::remove_dir_all(&kok);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_mevcut_izinleri_korur() {
+        use std::os::unix::fs::PermissionsExt;
+        let kok = benzersiz_tmp("b1-atomic-mode");
+        let hedef = kok.join("calistir.sh");
+        std::fs::write(&hedef, "eski").unwrap();
+        std::fs::set_permissions(&hedef, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        atomic_write_exclusive(&hedef, b"yeni").unwrap();
+
+        assert_eq!(
+            std::fs::metadata(&hedef).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert_eq!(std::fs::read_to_string(&hedef).unwrap(), "yeni");
         let _ = std::fs::remove_dir_all(&kok);
     }
 
