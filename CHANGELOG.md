@@ -2,6 +2,65 @@
 
 All notable changes to MacroCode are documented here.
 
+## [1.4.7] — 2027-01-01
+
+Full notes: [`docs/releases/v1.4.7.md`](docs/releases/v1.4.7.md).
+
+### Added
+- Canonical thinking levels (`off|minimal|low|medium|high|xhigh|max`) resolved
+  per session → per-model default (`provider/modelId`) → global default, and
+  clamped to what the model supports. `/thinking [level]` (with `/effort`
+  aliases), composer badge and Settings → Parameters (global default,
+  per-model defaults, per-level token budgets).
+- Live token speed meter: approximate tok/s in the composer meta reconciled
+  with real usage, live speed in the active turn footer, a live input/output/
+  speed row in Context → Overview, and average speed on completed turns.
+- Stats screen analytics: trend strip with clickable daily bars, token
+  composition, per-model reliability and latency table (failure rate, p50/p95
+  latency and TTFT), period-over-period deltas, share bars, sortable columns,
+  model/agent search and CSV/JSON export. Usage events now record real TTFT,
+  latency and tool time.
+- Per-session diff summary (`+N −M`) in the composer meta.
+- Inline diff panels on file-change tool rows with real `+N −M` statistics.
+- Tooling: `read_file` / `read_files` line numbers and version hashes;
+  `read_files` per-file entries and total byte budget; `edit_file`
+  `mode: "append"`, `mode: "replace_lines"`, `replace_all`, `base_hash`
+  stale detection and atomic `edits: [...]`.
+- Headless CLI (`npm run build:cli` → `dist-cli/macrocode.js`) and Node-only
+  `Dockerfile.headless` / `compose.yaml`; shared Tauri/Node `ToolRuntime`.
+- Standalone `mobile/` Tauri v2 + React app.
+- Offline mode ("model endpoint only") and "disable catalog refresh" switches
+  in Settings.
+- Real brand logos for Abacus, Amazon Bedrock, Command Code, DeepInfra and Kilo
+  Gateway.
+- `full-access` command policy now auto-approves file writes; team workers use
+  the global agent max-steps setting.
+
+### Changed
+- Rust SSE and proxy preserve UTF-8 across chunk boundaries and enable
+  `tcp_nodelay`; Anthropic streaming usage includes cache tokens; OpenAI-
+  compatible providers retry once without `stream_options` if rejected.
+- Provider requests share the Rust HTTP connection pool; delta batching and
+  render cadence tightened; MCP servers listed in parallel; session streaming
+  updates avoid full message scans; compaction runs in the background with a
+  fast summarizer; Anthropic tool definitions carry a prompt-cache breakpoint.
+- ACP terminals forward validated environment variables; ACP file writes
+  respect the approval mode.
+- Node runtime `read_file` matches Rust for CRLF, trailing newlines, 1 MB and
+  binary checks.
+- READMEs refreshed with hero image and demo GIF; headless CLI section removed.
+
+### Fixed
+- `merge_worker` approvals run through the tool executor.
+- Worktree concurrency slots hand off directly to waiting workers.
+- Scoped workers must pass an explicit `exec` cwd inside their write scope.
+- Atomic writes preserve existing file permissions.
+- Search-replace preserves `$` patterns and refuses to patch from a partially
+  read file.
+- Legacy `reasoningEffort` / `reasoningEnabled` params migrate to the new
+  thinking-level defaults on first load.
+- Duplicate lightning glyph removed from the turn speed label.
+
 ## [1.4.6] — 2026-12-29
 
 Full notes: [`docs/releases/v1.4.6.md`](docs/releases/v1.4.6.md).
