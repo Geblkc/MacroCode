@@ -293,6 +293,9 @@ export const es: Record<TranslationKey, Message> = {
   'welcome.agentHint': 'Elige una carpeta de proyecto para activar el modo agente · /root',
 
   /* ── Tarjeta de herramienta ── */
+  'tool.diffStat': '{add} líneas añadidas, {del} líneas eliminadas',
+  'tool.diffToggle': 'Mostrar/ocultar líneas cambiadas',
+  'tool.diffPanel': 'Líneas cambiadas',
   'tool.running': 'en ejecución',
   'tool.failed': 'error',
   'tool.done': 'completado',

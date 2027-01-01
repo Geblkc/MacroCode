@@ -6,7 +6,6 @@ import ChatBackground from './ChatBackground';
 import AgentTurn from './agent/AgentTurn';
 import TaskHeader from './agent/TaskHeader';
 import ToolStream from './agent/ToolStream';
-import DiffCard from './agent/DiffCard';
 import CheckpointBar from './agent/CheckpointBar';
 import type { ExtraLine, Message, Session, TerminalLine, ToolEvent } from '../types';
 import { createTimelineModel } from '../lib/timelineModel';
@@ -14,11 +13,9 @@ import {
   TURN_WINDOW,
   createTurnsModel,
   formatDuration,
-  turnDiffPreview,
   turnDuration,
   windowTurns,
 } from '../lib/turns';
-import type { DiffPreview } from '../lib/turns';
 import type { PendingApproval } from '../lib/engine/approvals';
 import { formatApprovalDetail } from '../lib/engine/approvalDetail';
 import { approvalAgentLabel } from '../lib/approvalView';
@@ -593,17 +590,6 @@ export default function Terminal({
   // alınabilir" ibaresi her turda kalıcı duruyordu. Geri yükleme artık yalnız
   // `/restore <id>` komutuyla yapılır (Snapshot'lar penceresi ve Artifacts
   // paneli isteğe bağlı yollar olarak kalır).
-  const turnArtifacts = useMemo(() => {
-    const map = new Map<string, { diff: DiffPreview | null }>();
-    for (const turn of turns) {
-      if (turn.role !== 'assistant') continue;
-      // Faz 7 (P0-C): tur nesnesi değişmedikçe tarama yok (WeakMap önbelleği).
-      const diff = turnDiffPreview(turn);
-      if (diff) map.set(turn.key, { diff });
-    }
-    return map;
-  }, [turns]);
-
   /**
    * Checkpoint şeridi için bekleyen yama sayısı.
    *
@@ -758,7 +744,6 @@ export default function Terminal({
                 const onRetry = retryFn ? retryFn.line.retry : undefined;
 
                 const isLastTurn = turnIdx === visibleTurns.length - 1;
-                const artifacts = turnArtifacts.get(turn.key);
                 const time = formatClock(turn.ts, clockFormat);
 
                 // Assistant turunda model görünen adı (gerçek oturum modeli).
@@ -881,23 +866,16 @@ export default function Terminal({
                       );
                     })}
 
-                    {/* Gerçek diff her asistan turunda, yalnız gerçek araç
-                      çıktısından ayrıştırılabildiyse çizilir. Snapshot ibaresi
-                      (kalıcı "geri alınabilir" şeridi) kaldırıldı: geri yükleme
-                      yalnız `/restore <id>` komutuyla yapılır. Bekleyen onay
-                      şeridi yalnız son turda gösterilir (kuyruk tekildir). */}
-                    {turn.role === 'assistant' && (artifacts || isLastTurn) ? (
-                      <>
-                        {artifacts?.diff ? (
-                          <DiffCard preview={artifacts.diff} onInspect={onInspectChanges} />
-                        ) : null}
-                        {isLastTurn && pendingCountForCheckpoint > 0 ? (
-                          <CheckpointBar
-                            pendingPatches={pendingCountForCheckpoint}
-                            onInspect={onInspectChanges}
-                          />
-                        ) : null}
-                      </>
+                    {/* Dosya değişiklikleri artık tur sonunda değil, kendi araç
+                      satırlarında (`ToolStream` → satır içi diff paneli).
+                      Bekleyen onay şeridi yalnız son turda gösterilir. */}
+                    {turn.role === 'assistant' && isLastTurn ? (
+                      pendingCountForCheckpoint > 0 ? (
+                        <CheckpointBar
+                          pendingPatches={pendingCountForCheckpoint}
+                          onInspect={onInspectChanges}
+                        />
+                      ) : null
                     ) : null}
                   </AgentTurn>
                 );

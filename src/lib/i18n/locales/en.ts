@@ -289,6 +289,9 @@ export const en: Record<TranslationKey, Message> = {
   'welcome.agentHint': 'Pick a project folder to enable agent mode · /root',
 
   /* ── Tool card ── */
+  'tool.diffStat': '{add} lines added, {del} lines removed',
+  'tool.diffToggle': 'Show/hide changed lines',
+  'tool.diffPanel': 'Changed lines',
   'tool.running': 'running',
   'tool.failed': 'failed',
   'tool.done': 'done',

@@ -297,6 +297,9 @@ export const de: Record<TranslationKey, Message> = {
   'welcome.agentHint': 'Projektordner wählen, um den Agentenmodus zu nutzen · /root',
 
   /* ── Werkzeugkarte ── */
+  'tool.diffStat': '{add} Zeilen hinzugefügt, {del} Zeilen entfernt',
+  'tool.diffToggle': 'Geänderte Zeilen ein-/ausblenden',
+  'tool.diffPanel': 'Geänderte Zeilen',
   'tool.running': 'läuft',
   'tool.failed': 'Fehler',
   'tool.done': 'fertig',

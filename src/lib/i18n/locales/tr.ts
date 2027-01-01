@@ -294,6 +294,9 @@ export const tr = {
   'welcome.agentHint': 'Agent modu için proje klasörü seç · /root',
 
   /* ── Araç kartı ── */
+  'tool.diffStat': '{add} satır eklendi, {del} satır silindi',
+  'tool.diffToggle': 'Değişen satırları aç/kapat',
+  'tool.diffPanel': 'Değişen satırlar',
   'tool.running': 'çalışıyor',
   'tool.failed': 'hata',
   'tool.done': 'tamamlandı',

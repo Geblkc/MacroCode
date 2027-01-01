@@ -417,8 +417,78 @@
   cursor: default;
   transition: background var(--dur-1) var(--ease-out);
 }
-.tool-row:last-child {
+/* Satır sarmalayıcı: satır + (açıksa) satır içi diff paneli.
+   Sınır çizgisi satırda kaldığı için panel açıldığında çizgi kaymaz. */
+.tool-row-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tool-row-wrap:last-child .tool-row {
   border-bottom: 0;
+}
+
+/* Dosya değişikliği satırı: `+N −M` + `>` ile açılabilir.
+   `button` olduğu için tarayıcı varsayılanları sıfırlanır. */
+.tool-row.is-editable {
+  cursor: pointer;
+}
+.tool-row.is-editable:hover {
+  background: var(--bg-overlay);
+}
+.tool-row.is-editable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Satır içi değişiklik sayacı (gerçek patch önizlemesinden). Renk tek başına
+   anlam taşımaz: `+`/`−` işaretleri de vardır (renk körlüğü güvenliği). */
+.tool-row .tool-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.tool-row .tool-stat .add {
+  color: var(--diff-add-text);
+  font-style: normal;
+}
+.tool-row .tool-stat .del {
+  color: var(--diff-del-text);
+  font-style: normal;
+}
+
+/* `>` göstergesi — açıkken 90° döner (`v`). */
+.tool-row .tool-row-chev {
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.tool-row.is-open .tool-row-chev {
+  transform: rotate(90deg);
+}
+
+/* Satırın hemen altında açılan satır içi diff paneli. */
+.tool-expand {
+  padding: 6px;
+  background: var(--bg-inset);
+  border-bottom: 1px solid var(--border-subtle);
+  animation: tool-expand-in var(--dur-2) var(--ease-out) both;
+  min-width: 0;
+}
+.tool-row-wrap:last-child .tool-expand {
+  border-bottom: 0;
+}
+/* `bare` kart: başlık yok, çerçeve araç akışının çerçevesiyle çakışmaz. */
+.tool-expand .diff-card.is-bare {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.tool-expand .diff-card.is-bare .diff-body {
+  padding: 0;
 }
 .tool-row .tool-row-chev {
   width: 12px;
@@ -816,6 +886,12 @@
   }
   .turn {
     animation: none;
+  }
+  /* Satır içi diff paneli açılışı ve `>` dönüşü animasyonsuz. */
+  .tool-expand,
+  .tool-row .tool-row-chev {
+    animation: none;
+    transition: none;
   }
   .ai-turn.is-streaming > .turn-prefix,
   .ai-turn.is-done > .turn-prefix,
