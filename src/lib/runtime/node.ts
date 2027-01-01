@@ -390,17 +390,28 @@ async function readArtifactPage(full: string, o: ReadFileOptions): Promise<ReadF
   return { ...page, artifact: true };
 }
 
-/** Sayfalı okuyucu: Rust `read_file` davranışının sade karşılığı. */
+/**
+ * Sayfalı okuyucu: Rust `read_file` davranışının karşılığı.
+ *
+ * - CRLF satır sonları `\r\n` → `\n` gibi normalize edilir (içerikte `\r` kalmaz).
+ * - `column` 1-tabanlı Unicode karakter (code point) konumudur.
+ * - Sayfa tüm dosyayı kapsıyorsa ve dosya trailing newline ile bitiyorsa korunur.
+ * - Bayt bütçesi 64 KiB'dir; uzun satırlar `next_column` ile devam eder.
+ */
 function readPage(
   buffer: Buffer,
   limit: number,
   offset: number | null,
   column: number | null,
+  preserveTrailingNewline = false,
 ): ReadFileResult {
   const text = buffer.toString('utf8');
   const endsWithNewline = text.endsWith('\n');
   const rawLines = text.split('\n');
   if (endsWithNewline) rawLines.pop();
+  for (let i = 0; i < rawLines.length; i++) {
+    if (rawLines[i].endsWith('\r')) rawLines[i] = rawLines[i].slice(0, -1);
+  }
   const totalLines = rawLines.length;
 
   const startLine = Math.max(1, offset ?? 1);
@@ -423,10 +434,10 @@ function readPage(
   let nextColumn: number | null = null;
 
   for (let i = startLine - 1; i < totalLines; i++) {
-    let line = rawLines[i];
-    if (i === startLine - 1 && startCol > 1) {
-      line = [...line].slice(startCol - 1).join('');
-    }
+    const originalLine = rawLines[i];
+    const chars = [...originalLine];
+    const startIndex = i === startLine - 1 && startCol > 1 ? startCol - 1 : 0;
+    const line = startIndex > 0 ? chars.slice(startIndex).join('') : originalLine;
     if (outLines.length >= limit) {
       truncated = true;
       nextOffset = i + 1;
@@ -458,15 +469,28 @@ function readPage(
       usedBytes += sep + fitBytes;
       truncated = true;
       nextOffset = i + 1;
-      nextColumn = (i === startLine - 1 && startCol > 1 ? startCol - 1 : 0) + consumed + 1;
+      nextColumn = startIndex + consumed + 1;
       break;
     }
     outLines.push(line);
     usedBytes += sep + lineBytes;
   }
 
+  let content = outLines.join('\n');
+  if (
+    preserveTrailingNewline &&
+    endsWithNewline &&
+    startLine === 1 &&
+    startCol === 1 &&
+    !truncated &&
+    outLines.length === totalLines &&
+    content.length > 0
+  ) {
+    content += '\n';
+  }
+
   return {
-    content: outLines.join('\n'),
+    content,
     truncated,
     next_offset: nextOffset,
     next_column: nextColumn,
@@ -671,27 +695,13 @@ export function createNodeRuntime(opts: NodeRuntimeOptions = {}): ToolRuntime {
       });
       if (stat.isDirectory()) throw err('dizin okunamaz · list_dir kullan');
       const limit = Math.min(MAX_READ_LINES, Math.max(1, Math.floor(o.limit ?? MAX_READ_LINES)));
-      // Büyük dosyada tamamını okumak yerine ilk N baytı oku (sayfa sınırı 64 KiB).
-      const readSize = Math.min(Math.max(stat.size, 1), MAX_READ_FILE_BYTES);
-      const handle = await fsp.open(full, 'r');
-      try {
-        const buf = Buffer.alloc(readSize);
-        const { bytesRead } = await handle.read(buf, 0, readSize, 0);
-        const page = readPage(
-          buf.subarray(0, bytesRead),
-          limit,
-          o.offset ?? null,
-          o.column ?? null,
-        );
-        if (stat.size > readSize && !page.truncated) {
-          page.truncated = true;
-          page.next_offset = (page.total_lines ?? 0) + 1;
-          page.next_column = 1;
-        }
-        return page;
-      } finally {
-        await handle.close();
+      // Rust `read_file` ile aynı sınır: 1MB üstü ve binary dosyalar reddedilir.
+      if (stat.size > MAX_READ_FILE_BYTES) throw err('dosya çok büyük (1MB+)');
+      const buf = await fsp.readFile(full);
+      if (buf.subarray(0, Math.min(buf.length, 8192)).includes(0)) {
+        throw err('binary dosya okunamaz');
       }
+      return readPage(buf, limit, o.offset ?? null, o.column ?? null, true);
     },
 
     async readFileFull(root, rel) {

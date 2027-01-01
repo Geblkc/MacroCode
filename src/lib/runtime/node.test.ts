@@ -297,3 +297,21 @@ describe('NodeRuntime — exec', () => {
     expect(out.output).toMatch(/tool output/);
   });
 });
+
+describe('NodeRuntime — read_file parity', () => {
+  it('CRLF dosyada satır sonlarını normalize eder ve trailing newline korunur', async () => {
+    await rt.writeFile(root, 'crlf.txt', 'a\r\nb\r\n');
+    const all = await rt.readFile(root, 'crlf.txt');
+    expect(all.content).toBe('a\nb\n');
+    const page = await rt.readFile(root, 'crlf.txt', { offset: 2, limit: 1 });
+    expect(page.content).toBe('b');
+    expect(page.truncated).toBe(false);
+  });
+
+  it('1MB üstü ve binary dosyaları Rust ile aynı şekilde reddeder', async () => {
+    await fsp.writeFile(path.join(root, 'big.txt'), 'x'.repeat(1024 * 1024 + 1));
+    await expect(rt.readFile(root, 'big.txt')).rejects.toThrow(/1MB/);
+    await rt.writeFile(root, 'bin.dat', 'a\0b');
+    await expect(rt.readFile(root, 'bin.dat')).rejects.toThrow(/binary/);
+  });
+});

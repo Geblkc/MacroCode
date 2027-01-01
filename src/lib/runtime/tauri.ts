@@ -63,14 +63,7 @@ export function createTauriRuntime(): ToolRuntime {
         ...(opts.offset !== undefined ? { offset: opts.offset } : {}),
         ...(opts.column !== undefined ? { column: opts.column } : {}),
       }),
-    readFileFull: async (root, path) => {
-      try {
-        return await invokeRust<string>('read_file_full', { root, path });
-      } catch {
-        const out = await invokeRust<ReadFileResult>('read_file', { root, path, limit: 1000 });
-        return out.content;
-      }
-    },
+    readFileFull: (root, path) => invokeRust<string>('read_file_full', { root, path }),
     writeFile: (root, path, content) =>
       invokeRust<WriteFileResult>('write_file', { root, path, content }),
     applyPatch: async (root, path, content) => {
