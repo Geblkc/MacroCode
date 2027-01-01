@@ -7,6 +7,8 @@ import type {
   StreamResult,
 } from '@/types';
 import { ProviderError } from '@/types';
+import { TransportError, transportStream } from './transport';
+import type { AuthKind } from './transport';
 
 /**
  * Mobil sağlayıcı kayıt defteri.
@@ -199,15 +201,79 @@ export function extractErrorMessage(body: string): string {
   return body.trim().slice(0, 300);
 }
 
-async function readError(res: Response): Promise<ProviderError> {
-  let body = '';
-  try {
-    body = await res.text();
-  } catch {
-    // yut
+// ---------------------------------------------------------------------------
+// Sağlayıcı isteği kurulumu (saf, test edilebilir)
+// ---------------------------------------------------------------------------
+
+export interface ProviderRequestSpec {
+  url: string;
+  auth: AuthKind;
+  headers: Array<[string, string]>;
+  body: string;
+}
+
+/** Sağlayıcıya özel HTTP isteğini kurar. API anahtarı burada yer almaz; Rust enjekte eder. */
+export function buildProviderRequest(
+  provider: ProviderId,
+  req: StreamRequest,
+): ProviderRequestSpec {
+  const base = normalizeBaseUrl(provider, req.baseUrl);
+  const jsonHeaders: Array<[string, string]> = [
+    ['content-type', 'application/json'],
+    ['accept', 'text/event-stream, application/x-ndjson, application/json'],
+  ];
+  if (provider === 'anthropic') {
+    const body: Record<string, unknown> = {
+      model: req.model,
+      max_tokens: 8192,
+      stream: true,
+      messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    };
+    if (req.systemPrompt.trim()) body.system = req.systemPrompt.trim();
+    return {
+      url: `${base}/v1/messages`,
+      auth: 'anthropic',
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    };
   }
-  const detail = extractErrorMessage(body);
-  return new ProviderError(`HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status);
+  if (provider === 'gemini') {
+    const contents = req.messages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+    const body: Record<string, unknown> = { contents };
+    if (req.systemPrompt.trim()) {
+      body.systemInstruction = { parts: [{ text: req.systemPrompt.trim() }] };
+    }
+    return {
+      url: `${base}/models/${encodeURIComponent(req.model)}:streamGenerateContent?alt=sse`,
+      auth: 'gemini-query',
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    };
+  }
+  if (provider === 'ollama') {
+    const messages: ChatMessage[] = [];
+    if (req.systemPrompt.trim())
+      messages.push({ role: 'system', content: req.systemPrompt.trim() });
+    messages.push(...req.messages);
+    return {
+      url: `${base}/api/chat`,
+      auth: 'none',
+      headers: jsonHeaders,
+      body: JSON.stringify({ model: req.model, messages, stream: true }),
+    };
+  }
+  const messages: Array<{ role: string; content: string }> = [];
+  if (req.systemPrompt.trim()) messages.push({ role: 'system', content: req.systemPrompt.trim() });
+  messages.push(...req.messages);
+  return {
+    url: `${base}/chat/completions`,
+    auth: 'bearer',
+    headers: jsonHeaders,
+    body: JSON.stringify({ model: req.model, messages, stream: true }),
+  };
 }
 
 interface StreamHooks {
@@ -220,23 +286,44 @@ interface StreamHooks {
 // Sağlayıcıya özel akışlar
 // ---------------------------------------------------------------------------
 
-async function streamOpenAICompatible(req: StreamRequest, hooks: StreamHooks): Promise<void> {
-  const base = normalizeBaseUrl(req.provider, req.baseUrl);
-  const messages: Array<{ role: string; content: string }> = [];
-  if (req.systemPrompt.trim()) messages.push({ role: 'system', content: req.systemPrompt.trim() });
-  messages.push(...req.messages);
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    signal: req.signal,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${req.apiKey}`,
-    },
-    body: JSON.stringify({ model: req.model, messages, stream: true }),
-  });
-  if (!res.ok) throw await readError(res);
-  if (!res.body) throw new ProviderError('empty response body');
+function toProviderError(err: unknown): ProviderError {
+  if (err instanceof ProviderError) return err;
+  if (err instanceof TransportError) {
+    if (err.kind === 'aborted') {
+      const abort = new Error('aborted');
+      abort.name = 'AbortError';
+      return abort as unknown as ProviderError;
+    }
+    const kind: ProviderError['kind'] =
+      err.kind === 'http'
+        ? 'http'
+        : err.kind === 'timeout'
+          ? 'timeout'
+          : err.kind === 'stream'
+            ? 'stream'
+            : err.kind === 'noKey'
+              ? 'noKey'
+              : 'network';
+    return new ProviderError(err.message, err.status, kind);
+  }
+  return new ProviderError(err instanceof Error ? err.message : String(err), undefined, 'unknown');
+}
 
+/** İstek gövdesini taşır ve SSE/NDJSON metin parçalarını `onText`e verir. */
+async function runProviderRequest(
+  provider: ProviderId,
+  req: StreamRequest,
+  onText: (text: string) => void,
+): Promise<void> {
+  const spec = buildProviderRequest(provider, req);
+  try {
+    await transportStream({ ...spec, provider }, onText, req.signal);
+  } catch (err) {
+    throw toProviderError(err);
+  }
+}
+
+async function streamOpenAICompatible(req: StreamRequest, hooks: StreamHooks): Promise<void> {
   const parser = createSSEParser((_event, data) => {
     if (data === '[DONE]') return;
     try {
@@ -259,33 +346,10 @@ async function streamOpenAICompatible(req: StreamRequest, hooks: StreamHooks): P
       // bozuk SSE satırı — atla
     }
   });
-  await consumeBody(res, (text) => parser(text));
+  await runProviderRequest(req.provider, req, (text) => parser(text));
 }
 
 async function streamAnthropic(req: StreamRequest, hooks: StreamHooks): Promise<void> {
-  const base = normalizeBaseUrl(req.provider, req.baseUrl);
-  const body: Record<string, unknown> = {
-    model: req.model,
-    max_tokens: 8192,
-    stream: true,
-    messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
-  };
-  if (req.systemPrompt.trim()) body.system = req.systemPrompt.trim();
-  const res = await fetch(`${base}/v1/messages`, {
-    method: 'POST',
-    signal: req.signal,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': req.apiKey,
-      'anthropic-version': '2023-06-01',
-      // WebView'den doğrudan istek için gerekli (masaüstünde Rust proxy kullanılır).
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw await readError(res);
-  if (!res.body) throw new ProviderError('empty response body');
-
   const parser = createSSEParser((event, data) => {
     try {
       const json = JSON.parse(data) as {
@@ -309,29 +373,10 @@ async function streamAnthropic(req: StreamRequest, hooks: StreamHooks): Promise<
       // atla
     }
   });
-  await consumeBody(res, (text) => parser(text));
+  await runProviderRequest('anthropic', req, (text) => parser(text));
 }
 
 async function streamGemini(req: StreamRequest, hooks: StreamHooks): Promise<void> {
-  const base = normalizeBaseUrl(req.provider, req.baseUrl);
-  const contents = req.messages.map((m) => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: m.content }],
-  }));
-  const body: Record<string, unknown> = { contents };
-  if (req.systemPrompt.trim()) {
-    body.systemInstruction = { parts: [{ text: req.systemPrompt.trim() }] };
-  }
-  const url = `${base}/models/${encodeURIComponent(req.model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(req.apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    signal: req.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw await readError(res);
-  if (!res.body) throw new ProviderError('empty response body');
-
   const parser = createSSEParser((_event, data) => {
     try {
       const json = JSON.parse(data) as {
@@ -354,23 +399,10 @@ async function streamGemini(req: StreamRequest, hooks: StreamHooks): Promise<voi
       // atla
     }
   });
-  await consumeBody(res, (text) => parser(text));
+  await runProviderRequest('gemini', req, (text) => parser(text));
 }
 
 async function streamOllama(req: StreamRequest, hooks: StreamHooks): Promise<void> {
-  const base = normalizeBaseUrl(req.provider, req.baseUrl);
-  const messages: ChatMessage[] = [];
-  if (req.systemPrompt.trim()) messages.push({ role: 'system', content: req.systemPrompt.trim() });
-  messages.push(...req.messages);
-  const res = await fetch(`${base}/api/chat`, {
-    method: 'POST',
-    signal: req.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: req.model, messages, stream: true }),
-  });
-  if (!res.ok) throw await readError(res);
-  if (!res.body) throw new ProviderError('empty response body');
-
   const onLine = (line: string) => {
     try {
       const json = JSON.parse(line) as {
@@ -389,41 +421,68 @@ async function streamOllama(req: StreamRequest, hooks: StreamHooks): Promise<voi
     }
   };
   const parser = createLineParser(onLine);
-  await consumeBody(res, (text) => parser(text));
+  await runProviderRequest('ollama', req, (text) => parser(text));
   // Son satır yeni satırla bitmemiş olabilir — kalan tamponu boşalt
   parser('\n');
 }
 
-async function consumeBody(res: Response, onText: (text: string) => void): Promise<void> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) onText(decoder.decode(value, { stream: true }));
-    }
-    const tail = decoder.decode();
-    if (tail) onText(tail);
-  } finally {
-    reader.releaseLock();
+const RETRY_DELAY_MS = 600;
+
+/** Hata yeniden denenmeli mi? Yalnızca içerik gelmeden oluşan geçici hatalar. */
+export function isRetryable(err: ProviderError): boolean {
+  if (err.kind === 'network' || err.kind === 'timeout' || err.kind === 'stream') return true;
+  if (err.kind === 'http' && err.status != null) {
+    return (
+      err.status === 408 ||
+      err.status === 500 ||
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504
+    );
   }
+  return false;
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 /**
  * Tüm sağlayıcılar için tek giriş noktası. Biriken yanıtı ve akıl yürütmeyi döndürür.
+ * İçerik gelmeden oluşan geçici hatada bir kez otomatik yeniden dener.
  * Hata durumunda `ProviderError` veya `AbortError` fırlatır.
  */
 export async function streamChat(req: StreamRequest): Promise<StreamResult> {
   let content = '';
   let reasoning = '';
   let usage: StreamResult['usage'];
+  let emitted = false;
   const hooks: StreamHooks = {
     onDelta: (text) => {
+      emitted = true;
       content += text;
       req.onDelta(text);
     },
     onReasoning: (text) => {
+      emitted = true;
       reasoning += text;
       req.onReasoning?.(text);
     },
@@ -431,10 +490,33 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
       usage = { ...usage, ...u };
     },
   };
-  if (req.provider === 'anthropic') await streamAnthropic(req, hooks);
-  else if (req.provider === 'gemini') await streamGemini(req, hooks);
-  else if (req.provider === 'ollama') await streamOllama(req, hooks);
-  else await streamOpenAICompatible(req, hooks);
+
+  const attempt = async () => {
+    if (req.provider === 'anthropic') await streamAnthropic(req, hooks);
+    else if (req.provider === 'gemini') await streamGemini(req, hooks);
+    else if (req.provider === 'ollama') await streamOllama(req, hooks);
+    else await streamOpenAICompatible(req, hooks);
+  };
+
+  for (let tryIndex = 0; ; tryIndex++) {
+    try {
+      await attempt();
+      break;
+    } catch (err) {
+      const providerErr = toProviderError(err);
+      if (tryIndex === 0 && !emitted && isRetryable(providerErr) && !req.signal?.aborted) {
+        try {
+          await delay(RETRY_DELAY_MS, req.signal);
+        } catch {
+          throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        }
+        continue;
+      }
+      throw providerErr;
+    }
+  }
 
   return { content, reasoning, usage };
 }
+
+export { isAbortError };

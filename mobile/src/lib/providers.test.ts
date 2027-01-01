@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ProviderError } from '@/types';
 import {
   PROVIDER_IDS,
+  buildProviderRequest,
+  isRetryable,
   PROVIDERS,
   allModels,
   createLineParser,
@@ -83,5 +86,60 @@ describe('extractErrorMessage', () => {
   it('JSON olmayan gövdeyi kırparak döndürür', () => {
     expect(extractErrorMessage('<html>Bad Gateway</html>')).toBe('<html>Bad Gateway</html>');
     expect(extractErrorMessage('x'.repeat(500)).length).toBe(300);
+  });
+});
+
+describe('buildProviderRequest', () => {
+  const base = {
+    model: 'm1',
+    baseUrl: '',
+    systemPrompt: 'sys',
+    messages: [{ role: 'user' as const, content: 'hi' }],
+    onDelta: () => {},
+  };
+
+  it('openai uyumlu sağlayıcılar bearer auth ve chat/completions kullanır', () => {
+    for (const provider of ['openai', 'openrouter', 'deepseek', 'xai'] as const) {
+      const spec = buildProviderRequest(provider, { ...base, provider });
+      expect(spec.auth).toBe('bearer');
+      expect(spec.url.endsWith('/chat/completions')).toBe(true);
+      expect(spec.body).toContain('"stream":true');
+      expect(spec.body).not.toContain('apiKey');
+    }
+  });
+
+  it('anthropic x-api-key akışı ve system alanı', () => {
+    const spec = buildProviderRequest('anthropic', { ...base, provider: 'anthropic' });
+    expect(spec.auth).toBe('anthropic');
+    expect(spec.url).toBe('https://api.anthropic.com/v1/messages');
+    const body = JSON.parse(spec.body);
+    expect(body.system).toBe('sys');
+    expect(body.stream).toBe(true);
+  });
+
+  it('gemini anahtarı URL’ye koymaz, query auth işaretler', () => {
+    const spec = buildProviderRequest('gemini', { ...base, provider: 'gemini' });
+    expect(spec.auth).toBe('gemini-query');
+    expect(spec.url).toContain(':streamGenerateContent?alt=sse');
+    expect(spec.url).not.toContain('key=');
+  });
+
+  it('ollama anahtarsız ve yerel adresle çalışır', () => {
+    const spec = buildProviderRequest('ollama', { ...base, provider: 'ollama' });
+    expect(spec.auth).toBe('none');
+    expect(spec.url).toBe('http://localhost:11434/api/chat');
+  });
+});
+
+describe('isRetryable', () => {
+  it('yalnızca geçici hataları yeniden dener', () => {
+    const p = (m: string, status?: number, kind?: any) => new ProviderError(m, status, kind);
+    expect(isRetryable(p('network', undefined, 'network'))).toBe(true);
+    expect(isRetryable(p('timeout', undefined, 'timeout'))).toBe(true);
+    expect(isRetryable(p('stream-lost', undefined, 'stream'))).toBe(true);
+    expect(isRetryable(p('HTTP 503: x', 503, 'http'))).toBe(true);
+    expect(isRetryable(p('HTTP 429: x', 429, 'http'))).toBe(false);
+    expect(isRetryable(p('HTTP 401: x', 401, 'http'))).toBe(false);
+    expect(isRetryable(p('no-key', undefined, 'noKey'))).toBe(false);
   });
 });

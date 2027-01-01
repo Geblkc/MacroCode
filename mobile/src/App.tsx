@@ -8,7 +8,9 @@ import { SessionsDrawer } from '@/components/SessionsDrawer';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { Toast } from '@/components/Toast';
 import { useSettingsStore } from '@/store/settings';
-import { initPersistence } from '@/lib/persistence';
+import { flushPersistence, initPersistence } from '@/lib/persistence';
+import { abortStream } from '@/lib/chat';
+import { useSessionStore } from '@/store/session';
 import { useUiStore } from '@/store/ui';
 
 export default function App() {
@@ -31,11 +33,23 @@ export default function App() {
     setLocale(resolveLocale(language));
   }, [language]);
 
-  // Anahtarları platform güvenli deposundan yükle
+  // Anahtarları platform güvenli deposundan, oturum/ayarları SQLite'tan yükle
   useEffect(() => {
     void loadKeys();
     void initPersistence();
   }, [loadKeys]);
+
+  // Arka plana geçerken bekleyen yazımı diske indir ve süren akışı güvenli biçimde durdur
+  // (kısmi yanıt korunur, "İstek durduruldu" işaretiyle).
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden') return;
+      flushPersistence();
+      if (useSessionStore.getState().streaming) abortStream();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   return (
     <div className="app-shell" data-tab={tab}>

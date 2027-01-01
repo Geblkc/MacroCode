@@ -9,18 +9,7 @@ export type SendOutcome = 'ok' | 'noKey' | 'empty' | 'busy';
 
 function baseUrlFor(provider: ProviderId): string {
   const settings = useSettingsStore.getState();
-  const override = settings.baseUrls[provider];
-  if (override) return normalizeBaseUrl(provider, override);
-  if (provider === 'ollama' && settings.keys.ollama) {
-    return normalizeBaseUrl(provider, settings.keys.ollama);
-  }
-  return normalizeBaseUrl(provider, '');
-}
-
-function apiKeyFor(provider: ProviderId): string {
-  const settings = useSettingsStore.getState();
-  if (provider === 'ollama') return 'ollama';
-  return settings.keys[provider] ?? '';
+  return normalizeBaseUrl(provider, settings.baseUrls[provider] ?? '');
 }
 
 function toProviderMessages(session: Session): ChatMessage[] {
@@ -97,7 +86,6 @@ async function runTurn(sessionId: string): Promise<SendOutcome> {
   try {
     const result = await streamChat({
       provider,
-      apiKey: apiKeyFor(provider),
       model,
       baseUrl: baseUrlFor(provider),
       systemPrompt: effectiveSystemPrompt,

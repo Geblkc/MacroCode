@@ -49,7 +49,6 @@ export interface ChatMessage {
 
 export interface StreamRequest {
   provider: ProviderId;
-  apiKey: string;
   model: string;
   baseUrl: string;
   systemPrompt: string;
@@ -65,11 +64,16 @@ export interface StreamResult {
   usage?: { input?: number; output?: number };
 }
 
+export type ProviderErrorKind =
+  'http' | 'network' | 'timeout' | 'stream' | 'noKey' | 'insecure' | 'unknown';
+
 export class ProviderError extends Error {
   status?: number;
-  constructor(message: string, status?: number) {
+  kind?: ProviderErrorKind;
+  constructor(message: string, status?: number, kind?: ProviderErrorKind) {
     super(message);
     this.name = 'ProviderError';
     this.status = status;
+    this.kind = kind;
   }
 }
