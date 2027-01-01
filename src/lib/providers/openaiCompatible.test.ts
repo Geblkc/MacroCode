@@ -73,6 +73,53 @@ describe('openaiCompatible fabrikası', () => {
     expect((JSON.parse(opts.body as string) as { model: string }).model).toBe('glm-5.3');
   });
 
+  it('stream_options bayrağını reddeden uçta bir kez bayraksız tekrar dener', async () => {
+    const chunks: StreamChunk[] = [];
+    const fetchImpl = vi.fn(async () => {
+      // İlk istek: bayrak reddedildi (400). İkinci istek: akış normal.
+      const call = fetchImpl.mock.calls.length;
+      if (call === 1) {
+        return new Response(
+          JSON.stringify({ error: { message: 'unknown field: stream_options' } }),
+          { status: 400 },
+        );
+      }
+      return sseResponse([textPayload('tamam'), 'data: [DONE]']);
+    });
+    await prov.stream({
+      apiKey: 'k',
+      model: 'm',
+      messages: [],
+      onChunk: (c) => chunks.push(c),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [, firstOpts] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    const [, secondOpts] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(firstOpts.body as string)).toHaveProperty('stream_options');
+    expect(JSON.parse(secondOpts.body as string)).not.toHaveProperty('stream_options');
+    expect(chunks.map((c) => c.text).join('')).toBe('tamam');
+  });
+
+  it('alakasız 400 hatasında bayraksız tekrar denemez', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { message: 'geçersiz model' } }), {
+          status: 400,
+        }),
+    );
+    await expect(
+      prov.stream({
+        apiKey: 'k',
+        model: 'm',
+        messages: [],
+        onChunk: () => {},
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      }),
+    ).rejects.toBeInstanceOf(ProviderError);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('usage chunk taşır', async () => {
     const chunks: StreamChunk[] = [];
     const fetchImpl = vi.fn(async () =>

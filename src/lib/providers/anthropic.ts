@@ -1,5 +1,6 @@
 import type { AIProvider, ChatItem, ProviderConfig, ThinkingBlock } from './common';
 import {
+  NetworkStreamError,
   ProviderError,
   feedSSELines,
   lookupModel,
@@ -307,6 +308,10 @@ export const anthropicProvider: AIProvider = {
       } catch (e) {
         if (sawContent) throw e;
         if (signal?.aborted) throw e;
+        // Yalnız yanıt öncesi ağ/TLS hatasında fetch'e düş. HTTP hataları
+        // (ProviderError) aynen yukarı çıkar: aksi halde istek iki kez gider ve
+        // özel baseUrl'de CSP/ağ hatası gerçek API hatasını maskeler.
+        if (!(e instanceof NetworkStreamError) || e.phase !== 'before-response') throw e;
       }
     }
     const messagesUrl = anthropicMessagesUrl(config.baseUrl?.trim() || 'https://api.anthropic.com');

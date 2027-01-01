@@ -127,33 +127,52 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
       // Registry kimliği API kimliğinden farklı olabilir (ör. çakışmayı önlemek
       // için `evren/` öneği eklenen modeller) → gövdeye API kimliği yazılır.
       const apiModel = opts.mapModel ? opts.mapModel(model) : model;
+      // İstek gövdesi (bayrak düşürülmüş hâliyle de kullanılabilir olmalı).
+      const baseBody = {
+        model: apiModel,
+        messages: apiMessages,
+        stream: true,
+        [limitField]: maxTokens,
+        ...(tempSupported && p.temperature !== undefined ? { temperature: p.temperature } : {}),
+        ...(p.topP !== undefined ? { top_p: p.topP } : {}),
+        ...thinkingBody,
+        ...effortBody,
+        // Faz 11: prompt cache — aynı oturumun istekleri aynı önbelleğe
+        // yönlendirilir (OpenAI `prompt_cache_key`; DeepSeek otomatik cache'ler).
+        ...(config.cachePrompts !== false && config.promptCacheKey
+          ? { prompt_cache_key: config.promptCacheKey }
+          : {}),
+        ...(tools ? { tools, tool_choice: 'auto' } : {}),
+      };
+      const fetchImpl = fetchFor(endpoint, config.fetchImpl);
+      const post = (body: Record<string, unknown>) =>
+        fetchImpl(endpoint, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${apiKey}`,
+            ...(opts.extraHeaders ? opts.extraHeaders(apiKey) : {}),
+          },
+          body: JSON.stringify(body),
+          signal,
+        });
+      // Erken/kesin usage: OpenAI-uyumlu uçlar `usage`'ı akışın SON chunk'ında
+      // yalnız bu bayrakla gönderir. Bayrağı reddeden uyumlu uçlarda (400 +
+      // `stream_options`/`include_usage` anan gövde) istek BİR kez bayraksız
+      // tekrarlanır: akış `usage`sız sürer, canlı sayaç tahminle çalışır.
       // İş 2: özel uç / baseUrlOverride CSP `connect-src` dışındaysa istek Rust'tan çıkar.
-      const res = await fetchFor(endpoint, config.fetchImpl)(endpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${apiKey}`,
-          ...(opts.extraHeaders ? opts.extraHeaders(apiKey) : {}),
-        },
-        body: JSON.stringify({
-          model: apiModel,
-          messages: apiMessages,
-          stream: true,
-          [limitField]: maxTokens,
-          ...(tempSupported && p.temperature !== undefined ? { temperature: p.temperature } : {}),
-          ...(p.topP !== undefined ? { top_p: p.topP } : {}),
-          ...thinkingBody,
-          ...effortBody,
-          stream_options: { include_usage: true },
-          // Faz 11: prompt cache — aynı oturumun istekleri aynı önbelleğe
-          // yönlendirilir (OpenAI `prompt_cache_key`; DeepSeek otomatik cache'ler).
-          ...(config.cachePrompts !== false && config.promptCacheKey
-            ? { prompt_cache_key: config.promptCacheKey }
-            : {}),
-          ...(tools ? { tools, tool_choice: 'auto' } : {}),
-        }),
-        signal,
-      });
+      let res = await post({ ...baseBody, stream_options: { include_usage: true } });
+      if (!res.ok && res.status === 400) {
+        let detail = '';
+        try {
+          detail = await res.clone().text();
+        } catch {
+          detail = '';
+        }
+        if (/stream_options|include_usage/i.test(detail)) {
+          res = await post(baseBody);
+        }
+      }
       await throwIfHttpError(res);
       const toolDeltas: Array<{
         index?: number;
