@@ -1,7 +1,7 @@
 import { useT } from '../../lib/i18n';
 import type { TranslationKey } from '../../lib/i18n';
 import { agentToolLabelKey } from '../../lib/agentActivity';
-import { formatClock } from '../../lib/agentManager';
+import { formatClock } from '../../lib/timeFormat';
 import { copyText } from '../../lib/clipboard';
 import { showToast } from '../../lib/toast';
 import type { ChangedFile, ChangedFileStatus } from '../../lib/sessionInsights';

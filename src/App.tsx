@@ -13,7 +13,7 @@ const SettingsModal = lazy(() => import('./components/SettingsModal'));
 const StatsScreen = lazy(() => import('./components/StatsScreen'));
 const SnapshotsModal = lazy(() => import('./components/SnapshotsModal'));
 const RightDock = lazy(() => import('./components/dock/RightDock'));
-const AgentManager = lazy(() => import('./components/AgentManager'));
+const CodeEditor = lazy(() => import('./components/editor/CodeEditor'));
 import ToastHost from './components/Toast';
 import UpdateNotice from './components/UpdateNotice';
 import { showToast } from './lib/toast';
@@ -209,7 +209,7 @@ export default function App() {
   const [clearedBefore, setClearedBefore] = useState<Record<string, number>>({});
   const [pendingBySession, setPendingBySession] = useState<Record<string, PendingApproval[]>>({});
   const bootedRef = useRef(false);
-  /** Açılış yüklemesi (oturumlar/DB) bitti mi — Agent Manager yükleniyor durumu için. */
+  /** Açılış yüklemesi (oturumlar/DB) bitti mi. */
   const [booted, setBooted] = useState(false);
   /** Aynı anda birden fazla güncelleme kontrolü/indirmesi çalışmasın. */
   const updateInFlightRef = useRef(false);
@@ -229,20 +229,8 @@ export default function App() {
     abortAgent(id ?? undefined);
   }, [abortStream, abortAgent]);
 
-  /**
-   * Agent Manager kartındaki "Durdur" — aktif oturumdan bağımsız, belirtilen
-   * oturumun akışını keser (stream + agent aynı kimlikle).
-   */
-  const abortSession = useCallback(
-    (sessionId: string) => {
-      abortStream(sessionId);
-      abortAgent(sessionId);
-    },
-    [abortStream, abortAgent],
-  );
-
   const activeId = useSessionStore((s) => s.activeSessionId);
-  /** Ana kolon görünümü: sohbet veya Agent Manager (rail'den geçiş). */
+  /** Ana kolon görünümü: sohbet veya kod editörü (rail'den geçiş). */
   const [view, setView] = useState<WorkspaceView>('chat');
   /**
    * Faz 2: tüm `sessions` dizisine abone olmak her token'da App'i (dolayısıyla
@@ -2139,7 +2127,7 @@ export default function App() {
       } catch {
         // Kontrol hatası boot'u durdurmaz.
       }
-      // Boot tamamlandı — fresh olmasa da bayrağı kaldır (AgentManager
+      // Boot tamamlandı — fresh olmasa da bayrağı kaldır
       // yükleniyor durumu dolu geçmişli açılışta sonsuz kalıyordu).
       setBooted(true);
       const fresh = st.sessions.length <= 1 && sess.messages.length === 0;
@@ -2497,7 +2485,7 @@ export default function App() {
       if (e.key.toLowerCase() === 'n' && !e.shiftKey) {
         e.preventDefault();
         // Faz 4: Ctrl+N de köprüden geçer — açık kapsamda açar ve görünümü
-        // sohbete çevirir (Agent Manager ekranındayken kısayol "hiçbir şey
+        // sohbete çevirir (kod editörü ekranındayken kısayol "hiçbir şey
         // olmadı" hissi vermesin).
         void newSessionBridgeRef.current();
       }
@@ -2560,7 +2548,7 @@ export default function App() {
   const titlebarRootCommand = useCallback((arg: string) => void rootCommandRef.current(arg), []);
   const openHistory = useCallback(() => useDockStore.getState().toggleAt('history'), []);
   /**
-   * Oturum seçimi (Sidebar / Oturum geçmişi) → Agent Manager ekranından
+   * Oturum seçimi (Sidebar / Oturum geçmişi) → kod editörü ekranından
    * sohbete dön. Kimlik kararlı olmalı: memo'lu Sidebar'ın prop'u streaming
    * sırasında değişirse memo anlamsız kalır.
    */
@@ -2710,7 +2698,7 @@ export default function App() {
           onImportFile={importBackupFile}
           onRequestDelete={requestDelete}
           onRequestPurge={requestPurge}
-          // Sidebar'dan oturum seçimi Agent Manager ekranında kalmasın:
+          // Sidebar'dan oturum seçimi kod editörü ekranında kalmasın:
           // seçim her zaman sohbet görünümüne döner.
           onSessionSelected={showChatView}
           // Proje satırı Titlebar ile aynı tek yoldan geçer (`/root`: doğrulama
@@ -2727,25 +2715,9 @@ export default function App() {
           pendingBySession={pendingBySession}
         />
         <div className="main-col">
-          {view === 'agents' ? (
+          {view === 'editor' ? (
             <Suspense fallback={null}>
-              <AgentManager
-                pendingBySession={pendingBySession}
-                onOpenSession={(id) => {
-                  useSessionStore.getState().setActiveSession(id);
-                  setView('chat');
-                }}
-                onAbort={abortSession}
-                onInspectArtifacts={(id) => {
-                  useSessionStore.getState().setActiveSession(id);
-                  useDockStore.getState().openAt('artifacts');
-                }}
-                onNewAgent={() => {
-                  useSessionStore.getState().createSession();
-                  setView('chat');
-                }}
-                loading={!booted}
-              />
+              <CodeEditor />
             </Suspense>
           ) : (
             <>
@@ -2813,7 +2785,7 @@ export default function App() {
               onRestoreSnapshot={turnRestoreSnapshot}
               onOpenSettings={openSettings}
               onOpenSessionInScope={openSessionAnywhere}
-              // Geçmişten oturum açmak da Agent Manager ekranını kapatır.
+              // Geçmişten oturum açmak da kod editörü ekranını kapatır.
               onSessionSelected={showChatView}
             />
           </Suspense>

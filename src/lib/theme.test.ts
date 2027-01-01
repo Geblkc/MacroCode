@@ -18,7 +18,7 @@ const css = (name: string) => readFileSync(new URL(`../styles/${name}`, import.m
 
 const STYLE_FILES = [
   'appearance.css',
-  'agent-manager.css',
+  'code-editor.css',
   'artifacts.css',
   'context.css',
   'dock.css',
@@ -132,7 +132,7 @@ describe('klavye odak göstergesi', () => {
 describe('yüksek kontrast', () => {
   it('yeni yüzeyler ham renk yerine token kullanır', () => {
     // Prototipten kopyalanmış ham hex'ler tema değişiminde takılı kalırdı.
-    for (const file of ['agent-manager.css', 'dock.css', 'artifacts.css', 'context.css']) {
+    for (const file of ['code-editor.css', 'dock.css', 'artifacts.css', 'context.css']) {
       const src = css(file);
       const hex = src.match(/(?<![&\w])#[0-9a-fA-F]{3,8}\b/g) ?? [];
       expect(hex, `${file} ham renk içermemeli`).toEqual([]);
@@ -259,7 +259,7 @@ describe('duyarlılık', () => {
     const dock = css('dock.css');
     // 1180px altında dock sütun değil kaplama olur (sohbet sıkışmasın).
     expect(dock).toMatch(/@media\s*\(max-width:\s*1180px\)/);
-    // Agent Manager 900px altında tek kolona iner.
-    expect(css('agent-manager.css')).toMatch(/@media\s*\(max-width:\s*900px\)/);
+    // Kod editörü 900px altında dosya ağacını daraltır.
+    expect(css('code-editor.css')).toMatch(/@media\s*\(max-width:\s*900px\)/);
   });
 });

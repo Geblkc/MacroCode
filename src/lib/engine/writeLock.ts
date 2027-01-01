@@ -334,7 +334,7 @@ export function writeLockLabel(owner: WriteLockOwner | null): string {
 /**
  * C2 — oturumlar arası özet.
  *
- * `TeamPane` yalnız aktif oturumun kökünü izler; AgentManager/Titlebar gibi
+ * `TeamPane` yalnız aktif oturumun kökünü izler; kod editörü/Titlebar gibi
  * yüzeyler "şu anda herhangi bir kökte yazma var mı" sorusunu sorar. Bu
  * yardımcı saf tutulur: UI metni çağıranda (i18n) üretilir.
  */

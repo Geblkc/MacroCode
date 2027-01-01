@@ -3,7 +3,7 @@ import { useT } from '../../lib/i18n';
 import type { TranslationKey } from '../../lib/i18n';
 import { copyText } from '../../lib/clipboard';
 import { showToast } from '../../lib/toast';
-import { formatClock, formatDuration } from '../../lib/agentManager';
+import { formatClock, formatDuration } from '../../lib/timeFormat';
 import { useDockStore } from '../../store/dock';
 import type { AgentToolEvent, ToolLane } from '../../lib/sessionInsights';
 import { Icon, type IconName } from '../icons';

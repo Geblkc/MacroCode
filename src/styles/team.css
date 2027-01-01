@@ -137,16 +137,6 @@
   background: var(--accent, #6aa8ff);
 }
 
-/* C2: AgentManager başlığındaki kök bazlı global kilit rozeti */
-.am-lock {
-  padding: 3px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--surface-2);
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
 /* ── Takım pane'i (sağ dock) ──
    Yapı `.ctx-*` panel deseniyle uyumlu: sabit başlık + kaydırılabilir
    gövde + sabit footer. Kartlar accordion — kapalıyken tek özet satır. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../../lib/i18n';
 import { agentActivityLabelKey, agentToolLabelKey } from '../../lib/agentActivity';
-import { formatDuration } from '../../lib/agentManager';
+import { formatDuration } from '../../lib/timeFormat';
 import type { AgentActivity } from '../../store/agentActivity';
 import { Icon, type IconName } from '../icons';
 

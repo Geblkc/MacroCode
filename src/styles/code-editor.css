@@ -1,0 +1,489 @@
+/* ══════════════════════════════════════════════════════════════════
+   Kod editörü — dosya ağacı + sekmeli düzenleyici (sınırsız yan bağımlılık)
+   Renkler yalnız mevcut tema token'larından gelir.
+   ══════════════════════════════════════════════════════════════════ */
+
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+/* ── Sol dosya ağacı ── */
+
+.ce-sidebar {
+  width: 248px;
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border-default);
+}
+
+.ce-side-head {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ce-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.ce-root .icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.ce-root-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-side-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.ce-new-file {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+}
+
+.ce-new-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.ce-error {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 8px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xs);
+  background: var(--bg-raised);
+  color: var(--col-err);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ce-error .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ce-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+
+.ce-tree-row {
+  width: 100%;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.ce-tree-row:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+
+.ce-tree-row.file.active {
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.ce-tree-row .icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.ce-tree-row.file.active .ce-tree-ico {
+  color: var(--accent-text);
+}
+
+.ce-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ce-tree-spin {
+  flex: none;
+  margin-left: auto;
+}
+
+.ce-tree-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+/* ── Sağ düzenleyici ── */
+
+.ce-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base);
+}
+
+.ce-tabs {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-default);
+  scrollbar-width: thin;
+}
+
+.ce-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.ce-tab.active {
+  background: var(--bg-base);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.ce-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  max-width: 190px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ce-tab.active .ce-tab-label {
+  color: var(--text-primary);
+}
+
+.ce-tab-label .icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.ce-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-dirty-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--col-warn);
+}
+
+.ce-tab-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.ce-tab-close:hover {
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+}
+
+.ce-toolbar {
+  flex: none;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 14px;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ce-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.ce-lang {
+  flex: none;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.ce-lang.dirty {
+  color: var(--col-warn);
+}
+
+.ce-save {
+  flex: none;
+}
+
+.ce-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.ce-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.ce-empty .icon {
+  color: var(--text-faint);
+}
+
+.ce-empty b {
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.ce-empty span {
+  max-width: 380px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+/* ── Kod alanı (vurgu katmanı + saydam textarea) ── */
+
+.ce-code {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  background: var(--bg-sunken);
+}
+
+.ce-gutter {
+  flex: none;
+  width: 52px;
+  overflow: hidden;
+  background: var(--bg-base);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  user-select: none;
+}
+
+.ce-gutter-inner {
+  padding: 12px 10px 12px 0;
+  text-align: right;
+}
+
+.ce-gutter-inner span {
+  display: block;
+  min-height: 1.6em;
+}
+
+.ce-edit {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ce-highlight {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.ce-highlight code {
+  display: block;
+  min-width: max-content;
+  font: inherit;
+}
+
+.ce-hl-line {
+  display: block;
+  min-height: 1.6em;
+}
+
+.ce-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  caret-color: var(--text-primary);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+
+.ce-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+.ce-input::selection {
+  background: var(--accent-line);
+  color: transparent;
+}
+
+.ce-status {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.ce-status-lang {
+  color: var(--text-faint);
+}
+
+.ce-notice {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ce-notice.ok {
+  color: var(--ok);
+}
+
+.ce-notice.err {
+  color: var(--col-err);
+}
+
+@media (max-width: 900px) {
+  .ce-sidebar {
+    width: 176px;
+  }
+
+  .ce-path {
+    display: none;
+  }
+}

@@ -7,7 +7,7 @@ import { useAgentActivityStore } from '../store/agentActivity';
 import { useSessionStore } from '../store/session';
 import { Icon, type IconName } from './icons';
 
-export type WorkspaceView = 'chat' | 'agents';
+export type WorkspaceView = 'chat' | 'editor';
 
 interface Props {
   onOpenSettings: () => void;
@@ -57,7 +57,7 @@ function Rail({ onOpenSettings, onTasksClick, view, onViewChange }: Props) {
   // Görevler artık sağ dock'un Özet sekmesini hedefler (trend: dock bağımlı).
   const primary: RailItem[] = [
     { id: 'chat', icon: 'message', labelKey: 'rail.chat', view: 'chat' },
-    { id: 'agents', icon: 'cpu', labelKey: 'rail.agents', view: 'agents' },
+    { id: 'editor', icon: 'file-code', labelKey: 'rail.editor', view: 'editor' },
     { id: 'tasks', icon: 'list-checks', labelKey: 'rail.tasks' },
   ];
 

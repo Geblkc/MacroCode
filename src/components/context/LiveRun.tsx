@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useT } from '../../lib/i18n';
-import { formatClock, formatDuration } from '../../lib/agentManager';
+import { formatClock, formatDuration } from '../../lib/timeFormat';
 import type { AgentActivity } from '../../store/agentActivity';
 import type { SessionInsights } from '../../lib/sessionInsights';
 import { Icon } from '../icons';
