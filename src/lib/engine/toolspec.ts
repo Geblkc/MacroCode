@@ -29,6 +29,10 @@ export const CORE_TOOLS: ToolDefinition[] = [
           description:
             'Start character column within the offset line, 1-based (continue a long line)',
         },
+        line_numbers: {
+          type: 'boolean',
+          description: 'Prefix each returned line with its 1-based file line number',
+        },
       },
       required: ['path'],
       additionalProperties: false,
@@ -43,12 +47,31 @@ export const CORE_TOOLS: ToolDefinition[] = [
       properties: {
         paths: {
           type: 'array',
-          items: { type: 'string' },
-          description: 'Workspace-relative file paths (or managed artifact paths), max 10',
+          description:
+            'Workspace-relative file paths (or managed artifact paths), max 10 total. Each entry is either a string or {path, offset?, column?, limit?} for per-file pagination.',
+          items: {
+            anyOf: [
+              { type: 'string' },
+              {
+                type: 'object',
+                properties: {
+                  path: { type: 'string' },
+                  offset: { type: 'number' },
+                  column: { type: 'number' },
+                  limit: { type: 'number' },
+                },
+                required: ['path'],
+              },
+            ],
+          },
         },
         limit: { type: 'number', description: 'Max lines per file (default 2000, max 2000)' },
         offset: { type: 'number', description: 'Start line, 1-based' },
         column: { type: 'number', description: 'Start character column, 1-based' },
+        line_numbers: {
+          type: 'boolean',
+          description: 'Prefix each returned line with its 1-based file line number',
+        },
       },
       required: ['paths'],
       additionalProperties: false,
