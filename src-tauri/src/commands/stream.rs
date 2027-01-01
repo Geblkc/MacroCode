@@ -549,7 +549,9 @@ pub async fn stream_anthropic(
 
     let mut acc = StreamAcc::default();
     let mut stream = res.bytes_stream();
-    let mut buf = String::new();
+    // Ham bayt tamponu: UTF-8 karakteri ağ parçası sınırında bölünebilir;
+    // satır tamamlanmadan metne çevirmek çok baytlı karakterleri bozar.
+    let mut buf: Vec<u8> = Vec::new();
     // Faz 7 (P0-B): metin delta'ları 40 ms / ≥2 KB pencerede birleştirilir.
     let mut batcher = TextBatcher::default();
 
@@ -598,9 +600,8 @@ pub async fn stream_anthropic(
                     // turu yeniden dener.
                     Some(item) => {
                         let bytes = item.map_err(|e| format!("akış hatası: {}", error_chain(&e)))?;
-                        buf.push_str(&String::from_utf8_lossy(&bytes));
-                        while let Some(nl) = buf.find('\n') {
-                            let line: String = buf.drain(..=nl).collect();
+                        buf.extend_from_slice(&bytes);
+                        for line in drain_sse_lines(&mut buf) {
                             pump!(&line, &mut acc);
                         }
                     }
@@ -617,9 +618,12 @@ pub async fn stream_anthropic(
             }
         }
     }
-    if !buf.trim().is_empty() {
-        for line in buf.split('\n') {
-            pump!(line, &mut acc);
+    if !buf.is_empty() {
+        let rest = String::from_utf8_lossy(&buf);
+        if !rest.trim().is_empty() {
+            for line in rest.split('\n') {
+                pump!(line, &mut acc);
+            }
         }
     }
     // Akış bitti: birikmiş metin final listelerden ÖNCE yazılır (sıra korunur).
@@ -661,6 +665,18 @@ pub async fn stream_anthropic(
 
     let _ = on_chunk.send(done_ev());
     Ok(())
+}
+
+/// Tampondaki tamamlanmış (`\n` ile biten) satırları ham baytlardan çıkarır.
+/// Satır tamamlanmadan UTF-8 çözümü yapılmaz; ağ parçası sınırı çok baytlı
+/// bir karakteri bölse bile satır bütünlüğü korunur.
+fn drain_sse_lines(buf: &mut Vec<u8>) -> Vec<String> {
+    let mut lines = Vec::new();
+    while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+        let raw: Vec<u8> = buf.drain(..=nl).collect();
+        lines.push(String::from_utf8_lossy(&raw).into_owned());
+    }
+    lines
 }
 
 /// Tek SSE satirindan cikan olaylar (text/reasoning ve/veya usage).
@@ -1089,6 +1105,25 @@ mod tests {
             resolve_messages_url(Some("  https://proxy  ")).unwrap(),
             "https://proxy/v1/messages"
         );
+    }
+
+    #[test]
+    fn ağ_parçası_sınırında_bölünen_utf8_bozulmaz() {
+        let line = "data: {\"text\":\"ğüşık 😀\"}\n";
+        let bytes = line.as_bytes();
+        // "ğ" (2 bayt) ortadan bölünecek bir kesim noktası bul.
+        let cut = line.find('ğ').unwrap() + 1;
+        assert!(cut < bytes.len());
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&bytes[..cut]);
+        assert!(
+            drain_sse_lines(&mut buf).is_empty(),
+            "yarım satır çıkmamalı"
+        );
+        buf.extend_from_slice(&bytes[cut..]);
+        let lines = drain_sse_lines(&mut buf);
+        assert_eq!(lines, vec![line.to_string()]);
+        assert!(buf.is_empty());
     }
 
     #[test]

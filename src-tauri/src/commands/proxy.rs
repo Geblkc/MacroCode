@@ -280,6 +280,14 @@ fn proxy_client() -> Result<&'static reqwest::Client, String> {
         .map_err(|e| e.clone())
 }
 
+/// Tampondaki son `\n`e kadar olan baytları (tüm tam satırları) çıkarır.
+/// UTF-8 çözümü yalnız tam satır üzerinde yapılır.
+fn drain_complete_lines(buf: &mut Vec<u8>) -> Option<String> {
+    let last_nl = buf.iter().rposition(|b| *b == b'\n')?;
+    let raw: Vec<u8> = buf.drain(..=last_nl).collect();
+    Some(String::from_utf8_lossy(&raw).into_owned())
+}
+
 #[tauri::command]
 pub async fn proxy_fetch(
     id: u64,
@@ -345,7 +353,9 @@ pub async fn proxy_fetch(
     }
 
     let mut stream = res.bytes_stream();
-    let mut buf = String::new();
+    // Ham bayt tamponu: çok baytlı UTF-8 karakteri ağ parçası sınırında
+    // bölündüğünde kayıp olmaması için satırlar bayt düzeyinde ayrılır.
+    let mut buf: Vec<u8> = Vec::new();
     let mut total_bytes: usize = 0;
     while let Some(item) = stream.next().await {
         if cancel.load(Ordering::Relaxed) {
@@ -361,19 +371,21 @@ pub async fn proxy_fetch(
                 on_data.send(json!({ "k": "error", "error": "proxy: yanit boyutu siniri asildi" }));
             return Ok(());
         }
-        buf.push_str(&String::from_utf8_lossy(&bytes));
+        buf.extend_from_slice(&bytes);
         // Aynı ağ chunk'ındaki tüm tam satırları TEK IPC olayında gönder:
         // satır başına Tauri kanalı çağrısı (SSE'de token başına olay demek)
         // JS tarafında gereksiz uyandırma ve seri hale getirme yapıyordu.
-        if let Some(last_nl) = buf.rfind('\n') {
-            let chunk: String = buf.drain(..=last_nl).collect();
+        if let Some(chunk) = drain_complete_lines(&mut buf) {
             if on_data.send(json!({ "k": "data", "text": chunk })).is_err() {
                 return Ok(());
             }
         }
     }
-    if !buf.is_empty() && on_data.send(json!({ "k": "data", "text": buf })).is_err() {
-        return Ok(());
+    if !buf.is_empty() {
+        let tail = String::from_utf8_lossy(&buf).into_owned();
+        if on_data.send(json!({ "k": "data", "text": tail })).is_err() {
+            return Ok(());
+        }
     }
     let _ = on_data.send(json!({ "k": "done" }));
     Ok(())
@@ -571,6 +583,18 @@ mod tests {
             assert!(state.inflight.lock().unwrap().contains_key(&7));
         }
         assert!(state.inflight.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ag_parcasi_sinirinda_bolunen_utf8_bozulmaz() {
+        let line = "data: {\"text\":\"ğüşık 😀\"}\n";
+        let cut = line.find('ğ').unwrap() + 1;
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&line.as_bytes()[..cut]);
+        assert!(drain_complete_lines(&mut buf).is_none());
+        buf.extend_from_slice(&line.as_bytes()[cut..]);
+        assert_eq!(drain_complete_lines(&mut buf), Some(line.to_string()));
+        assert!(buf.is_empty());
     }
 
     #[test]
