@@ -1,9 +1,13 @@
 //! Sağlayıcı API anahtarları için cihaz-içi depo.
 //!
-//! Anahtarlar uygulamanın özel veri dizinindeki `secrets.json` dosyasında tutulur.
-//! Android/iOS uygulama kum havuzu bu dizini diğer uygulamalardan yalıtır; Unix'te
-//! dosya izinleri 0600'e sabitlenir. Android Keystore / iOS Keychain'e taşıma
-//! sonraki adımdır (arayüz aynı kalır: `secret_get/set/delete`).
+//! - **Android:** içerik AndroidKeyStore'da yaşayan, dışa aktarılamayan bir
+//!   AES-GCM anahtarıyla şifrelenir (`secrets.enc`). Anahtar dosya sistemine
+//!   yazılmaz. Eski düz metin `secrets.json` ilk açılışta taşınıp silinir.
+//! - **Diğer platformlar (masaüstü önizleme / test):** uygulama veri dizinindeki
+//!   `secrets.json` (Unix'te 0600).
+//!
+//! Frontend yalnızca `secret_get/set/delete`, `secret_backend` ve
+//! `secrets_clear_all` komutlarını görür.
 
 use std::collections::HashMap;
 use std::fs;
@@ -12,6 +16,16 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, State};
+
+#[cfg(target_os = "android")]
+#[path = "keystore_android.rs"]
+mod keystore_android;
+
+#[cfg(target_os = "android")]
+const STORE_FILE: &str = "secrets.enc";
+#[cfg(not(target_os = "android"))]
+const STORE_FILE: &str = "secrets.json";
+const LEGACY_FILE: &str = "secrets.json";
 
 pub struct SecretState(pub Mutex<HashMap<String, String>>);
 
@@ -27,19 +41,50 @@ fn valid_provider(provider: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn store_path(app: &AppHandle) -> Result<PathBuf, String> {
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("app_data_dir: {e}"))?;
     fs::create_dir_all(&dir).map_err(|e| format!("create dir: {e}"))?;
-    Ok(dir.join("secrets.json"))
+    Ok(dir)
+}
+
+fn store_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join(STORE_FILE))
+}
+
+fn encode(app: &AppHandle, plaintext: &[u8]) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        keystore_android::encrypt(plaintext)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(plaintext.to_vec())
+    }
+}
+
+fn decode(app: &AppHandle, stored: &[u8]) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        keystore_android::decrypt(stored)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(stored.to_vec())
+    }
 }
 
 fn write_atomic(app: &AppHandle, map: &HashMap<String, String>) -> Result<(), String> {
     let path = store_path(app)?;
-    let tmp = path.with_extension("json.tmp");
-    let data = serde_json::to_vec_pretty(map).map_err(|e| format!("serialize: {e}"))?;
+    let tmp = path.with_extension("tmp");
+    let json = serde_json::to_vec_pretty(map).map_err(|e| format!("serialize: {e}"))?;
+    let data = encode(app, &json)?;
 
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create(true).truncate(true);
@@ -53,21 +98,47 @@ fn write_atomic(app: &AppHandle, map: &HashMap<String, String>) -> Result<(), St
     file.sync_all().map_err(|e| format!("sync: {e}"))?;
     drop(file);
     fs::rename(&tmp, &path).map_err(|e| format!("rename: {e}"))?;
+    // Eski düz metin dosya kalmışsa (Android taşıması) sil
+    let legacy = data_dir(app)?.join(LEGACY_FILE);
+    if legacy != path && legacy.exists() {
+        let _ = fs::remove_file(legacy);
+    }
     Ok(())
 }
 
+fn read_map(app: &AppHandle) -> Option<HashMap<String, String>> {
+    let path = store_path(app).ok()?;
+    if let Ok(stored) = fs::read(&path) {
+        if let Ok(plain) = decode(app, &stored) {
+            if let Ok(map) = serde_json::from_slice::<HashMap<String, String>>(&plain) {
+                return Some(map);
+            }
+        }
+    }
+    // Android: henüz şifreli dosya yokken eski düz metin dosyayı oku
+    #[cfg(target_os = "android")]
+    {
+        let legacy = data_dir(app).ok()?.join(LEGACY_FILE);
+        let bytes = fs::read(legacy).ok()?;
+        return serde_json::from_slice::<HashMap<String, String>>(&bytes).ok();
+    }
+    #[cfg(not(target_os = "android"))]
+    None
+}
+
 /// Uygulama açılışında dosyadaki anahtarları belleğe yükler.
+/// Android'de eski düz metin dosya şifreli biçime taşınır ve silinir.
 pub fn load_from_disk(app: &AppHandle) {
+    let Some(map) = read_map(app) else {
+        return;
+    };
+    #[cfg(target_os = "android")]
+    {
+        if store_path(app).map(|p| !p.exists()).unwrap_or(false) {
+            let _ = write_atomic(app, &map);
+        }
+    }
     let Some(state) = app.try_state::<SecretState>() else {
-        return;
-    };
-    let Ok(path) = store_path(app) else {
-        return;
-    };
-    let Ok(bytes) = fs::read(&path) else {
-        return;
-    };
-    let Ok(map) = serde_json::from_slice::<HashMap<String, String>>(&bytes) else {
         return;
     };
     if let Ok(mut guard) = state.0.lock() {
@@ -115,4 +186,48 @@ pub fn secret_delete(
     guard.remove(&provider);
     write_atomic(&app, &guard)?;
     Ok(())
+}
+
+/// Tüm anahtarları bellekten ve diskten siler ("tüm verileri sil" akışı).
+#[tauri::command]
+pub fn secrets_clear_all(app: AppHandle, state: State<'_, SecretState>) -> Result<(), String> {
+    let mut guard = state.0.lock().map_err(|_| "state poisoned".to_string())?;
+    guard.clear();
+    let path = store_path(&app)?;
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| format!("remove secrets: {e}"))?;
+    }
+    let legacy = data_dir(&app)?.join(LEGACY_FILE);
+    if legacy.exists() {
+        let _ = fs::remove_file(legacy);
+    }
+    Ok(())
+}
+
+/// Kayıtlı anahtarı olan sağlayıcı kimliklerini döndürür (anahtar değerleri dönmez).
+#[tauri::command]
+pub fn secret_status(state: State<'_, SecretState>) -> Vec<String> {
+    let Ok(guard) = state.0.lock() else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = guard
+        .iter()
+        .filter(|(_, v)| !v.trim().is_empty())
+        .map(|(k, _)| k.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Anahtarların hangi koruma katmanında tutulduğunu bildirir (UI uyarısı için).
+#[tauri::command]
+pub fn secret_backend() -> &'static str {
+    #[cfg(target_os = "android")]
+    {
+        "android-keystore"
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        "file"
+    }
 }

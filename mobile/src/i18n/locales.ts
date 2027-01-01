@@ -78,6 +78,27 @@ const tr = {
   'settings.version': 'Sürüm',
   'settings.browserWarning':
     'Tarayıcı önizlemesi: anahtarlar bu sekmenin localStorage’ında tutulur. Gerçek cihazda güvenli depo kullanılır.',
+  'data.title': 'Veri ve yedekleme',
+  'data.hint': 'Yedek parola ile şifrelenir; API anahtarları yedeğe girmez.',
+  'data.password': 'Yedek parolası',
+  'data.export': 'Yedeği dışa aktar',
+  'data.import': 'Yedeği içe aktar',
+  'data.exported': 'Yedek dosyası hazır',
+  'data.imported': 'Yedek geri yüklendi',
+  'data.failed': 'Yedek açılamadı: parola veya dosya hatalı',
+  'data.passwordRequired': 'Önce bir parola gir',
+  'data.clear': 'Tüm verileri sil',
+  'data.clearHint': 'Tüm sohbetler, ayarlar ve API anahtarları bu cihazdan silinir. Geri alınamaz.',
+  'data.clearConfirm': 'Evet, tümünü sil',
+  'data.clearDone': 'Tüm veriler silindi',
+  'data.secureKeystore': 'Anahtarlar Android Keystore ile korunuyor',
+  'data.secureFile': 'Anahtarlar bu platformda uygulama veri dizinindeki dosyada (0600) tutuluyor.',
+  'data.secureBrowser': 'Tarayıcı önizlemesi: anahtarlar localStorage’da tutulur.',
+  'settings.keyStored': 'kayıtlı',
+  'errors.timeout': 'Zaman aşımı: sağlayıcı yanıt vermedi.',
+  'errors.streamLost': 'Bağlantı koptu; yanıt yarıda kaldı.',
+  'errors.insecureUrl':
+    'Güvenli olmayan adres: yalnızca HTTPS kullan (Ollama için yerel ağ adresleri hariç).',
   'desktop.badge': 'Yakında',
   'desktop.heroTitle': 'Masaüstündeki MacroCode cebinde',
   'desktop.heroText':
@@ -171,6 +192,28 @@ const en: Dict = {
   'settings.version': 'Version',
   'settings.browserWarning':
     'Browser preview: keys are stored in this tab’s localStorage. On a real device the secure store is used.',
+  'data.title': 'Data & backup',
+  'data.hint': 'Backups are encrypted with your password; API keys are never included.',
+  'data.password': 'Backup password',
+  'data.export': 'Export backup',
+  'data.import': 'Import backup',
+  'data.exported': 'Backup file is ready',
+  'data.imported': 'Backup restored',
+  'data.failed': 'Could not open backup: wrong password or file',
+  'data.passwordRequired': 'Enter a password first',
+  'data.clear': 'Delete all data',
+  'data.clearHint':
+    'All chats, settings and API keys are removed from this device. This cannot be undone.',
+  'data.clearConfirm': 'Yes, delete everything',
+  'data.clearDone': 'All data deleted',
+  'data.secureKeystore': 'Keys are protected by Android Keystore',
+  'data.secureFile': 'Keys are stored in a file (0600) in the app data directory on this platform.',
+  'data.secureBrowser': 'Browser preview: keys are kept in localStorage.',
+  'settings.keyStored': 'stored',
+  'errors.timeout': 'Timed out: the provider did not respond.',
+  'errors.streamLost': 'Connection dropped; the answer was cut short.',
+  'errors.insecureUrl':
+    'Insecure address: use HTTPS only (local network addresses are allowed for Ollama).',
   'desktop.badge': 'Soon',
   'desktop.heroTitle': 'Desktop MacroCode in your pocket',
   'desktop.heroText':
@@ -260,6 +303,30 @@ const de: Dict = {
   'settings.version': 'Version',
   'settings.browserWarning':
     'Browser-Vorschau: Schlüssel liegen im localStorage dieses Tabs. Auf echten Geräten wird der sichere Speicher genutzt.',
+  'data.title': 'Daten & Sicherung',
+  'data.hint':
+    'Sicherungen werden mit deinem Passwort verschlüsselt; API-Schlüssel sind nie enthalten.',
+  'data.password': 'Sicherungspasswort',
+  'data.export': 'Sicherung exportieren',
+  'data.import': 'Sicherung importieren',
+  'data.exported': 'Sicherungsdatei ist bereit',
+  'data.imported': 'Sicherung wiederhergestellt',
+  'data.failed': 'Sicherung konnte nicht geöffnet werden: falsches Passwort oder Datei',
+  'data.passwordRequired': 'Zuerst ein Passwort eingeben',
+  'data.clear': 'Alle Daten löschen',
+  'data.clearHint':
+    'Alle Chats, Einstellungen und API-Schlüssel werden von diesem Gerät entfernt. Nicht umkehrbar.',
+  'data.clearConfirm': 'Ja, alles löschen',
+  'data.clearDone': 'Alle Daten gelöscht',
+  'data.secureKeystore': 'Schlüssel werden durch Android Keystore geschützt',
+  'data.secureFile':
+    'Schlüssel liegen auf dieser Plattform in einer Datei (0600) im App-Datenverzeichnis.',
+  'data.secureBrowser': 'Browser-Vorschau: Schlüssel liegen in localStorage.',
+  'settings.keyStored': 'gespeichert',
+  'errors.timeout': 'Zeitüberschreitung: Der Anbieter hat nicht geantwortet.',
+  'errors.streamLost': 'Verbindung abgebrochen; die Antwort ist unvollständig.',
+  'errors.insecureUrl':
+    'Unsichere Adresse: nur HTTPS verwenden (lokale Netzwerkadressen für Ollama ausgenommen).',
   'desktop.badge': 'Bald',
   'desktop.heroTitle': 'Desktop-MacroCode in der Tasche',
   'desktop.heroText':
@@ -350,6 +417,30 @@ const fr: Dict = {
   'settings.version': 'Version',
   'settings.browserWarning':
     'Aperçu navigateur : les clés sont dans le localStorage de cet onglet. Sur un vrai appareil, le stockage sécurisé est utilisé.',
+  'data.title': 'Données et sauvegarde',
+  'data.hint':
+    'Les sauvegardes sont chiffrées avec ton mot de passe ; les clés API ne sont jamais incluses.',
+  'data.password': 'Mot de passe de sauvegarde',
+  'data.export': 'Exporter la sauvegarde',
+  'data.import': 'Importer la sauvegarde',
+  'data.exported': 'Le fichier de sauvegarde est prêt',
+  'data.imported': 'Sauvegarde restaurée',
+  'data.failed': 'Impossible d’ouvrir la sauvegarde : mot de passe ou fichier incorrect',
+  'data.passwordRequired': 'Entre d’abord un mot de passe',
+  'data.clear': 'Supprimer toutes les données',
+  'data.clearHint':
+    'Toutes les discussions, réglages et clés API sont effacés de cet appareil. Irréversible.',
+  'data.clearConfirm': 'Oui, tout supprimer',
+  'data.clearDone': 'Toutes les données supprimées',
+  'data.secureKeystore': 'Les clés sont protégées par Android Keystore',
+  'data.secureFile':
+    'Les clés sont stockées dans un fichier (0600) du dossier de données de l’application sur cette plateforme.',
+  'data.secureBrowser': 'Aperçu navigateur : les clés sont dans localStorage.',
+  'settings.keyStored': 'enregistrée',
+  'errors.timeout': 'Délai dépassé : le fournisseur n’a pas répondu.',
+  'errors.streamLost': 'Connexion interrompue ; la réponse est incomplète.',
+  'errors.insecureUrl':
+    'Adresse non sécurisée : utilise HTTPS uniquement (adresses réseau locales autorisées pour Ollama).',
   'desktop.badge': 'Bientôt',
   'desktop.heroTitle': 'Le MacroCode du bureau dans ta poche',
   'desktop.heroText':
@@ -439,6 +530,29 @@ const es: Dict = {
   'settings.version': 'Versión',
   'settings.browserWarning':
     'Vista previa en navegador: las claves se guardan en el localStorage de esta pestaña. En un dispositivo real se usa el almacén seguro.',
+  'data.title': 'Datos y copia de seguridad',
+  'data.hint': 'Las copias se cifran con tu contraseña; las claves API nunca se incluyen.',
+  'data.password': 'Contraseña de la copia',
+  'data.export': 'Exportar copia',
+  'data.import': 'Importar copia',
+  'data.exported': 'El archivo de copia está listo',
+  'data.imported': 'Copia restaurada',
+  'data.failed': 'No se pudo abrir la copia: contraseña o archivo incorrecto',
+  'data.passwordRequired': 'Introduce primero una contraseña',
+  'data.clear': 'Borrar todos los datos',
+  'data.clearHint':
+    'Todos los chats, ajustes y claves API se eliminan de este dispositivo. Irreversible.',
+  'data.clearConfirm': 'Sí, borrar todo',
+  'data.clearDone': 'Todos los datos borrados',
+  'data.secureKeystore': 'Las claves están protegidas por Android Keystore',
+  'data.secureFile':
+    'Las claves se guardan en un archivo (0600) del directorio de datos de la app en esta plataforma.',
+  'data.secureBrowser': 'Vista previa en navegador: las claves están en localStorage.',
+  'settings.keyStored': 'guardada',
+  'errors.timeout': 'Tiempo agotado: el proveedor no respondió.',
+  'errors.streamLost': 'Conexión perdida; la respuesta quedó incompleta.',
+  'errors.insecureUrl':
+    'Dirección insegura: usa solo HTTPS (las direcciones de red local se permiten para Ollama).',
   'desktop.badge': 'Pronto',
   'desktop.heroTitle': 'El MacroCode de tu escritorio en el bolsillo',
   'desktop.heroText':

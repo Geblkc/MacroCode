@@ -1,3 +1,4 @@
+mod db;
 mod secrets;
 
 use std::sync::Mutex;
@@ -16,7 +17,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             secrets::secret_get,
             secrets::secret_set,
-            secrets::secret_delete
+            secrets::secret_delete,
+            secrets::secrets_clear_all,
+            secrets::secret_backend,
+            secrets::secret_status,
+            db::db_load,
+            db::db_save_sessions,
+            db::db_save_settings,
+            db::db_clear_all
         ])
         .run(tauri::generate_context!())
         .expect("error while running MacroCode Mobile");

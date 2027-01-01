@@ -17,7 +17,7 @@ export function ModelSheet() {
   const sessions = useSessionStore((s) => s.sessions);
   const activeId = useSessionStore((s) => s.activeId);
   const session = sessions.find((s) => s.id === activeId) ?? sessions[0] ?? null;
-  const keys = useSettingsStore((s) => s.keys);
+  const configured = useSettingsStore((s) => s.configured);
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -63,7 +63,7 @@ export function ModelSheet() {
           <header className="model-group-header">
             <span className="model-dot" data-provider={provider} />
             <span>{def.label}</span>
-            {provider !== 'ollama' && !keys[provider] && (
+            {provider !== 'ollama' && !configured[provider] && (
               <span className="tag tag--warn">
                 <Icon name="key" size={12} />
                 {t('settings.noKey')}

@@ -8,6 +8,7 @@ import { SessionsDrawer } from '@/components/SessionsDrawer';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { Toast } from '@/components/Toast';
 import { useSettingsStore } from '@/store/settings';
+import { initPersistence } from '@/lib/persistence';
 import { useUiStore } from '@/store/ui';
 
 export default function App() {
@@ -33,6 +34,7 @@ export default function App() {
   // Anahtarları platform güvenli deposundan yükle
   useEffect(() => {
     void loadKeys();
+    void initPersistence();
   }, [loadKeys]);
 
   return (

@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LOCALES, LOCALE_LABELS, useT } from '@/i18n';
 import type { LanguageSetting } from '@/i18n';
 import { PROVIDER_IDS, PROVIDERS } from '@/lib/providers';
+import { decryptBackup, encryptBackup } from '@/lib/backup';
+import type { BackupPayload } from '@/lib/backup';
+import { clearStoredData, replaceAllData } from '@/lib/persistence';
+import { clearAllSecrets, getSecretBackend } from '@/platform/secureStore';
+import type { SecretBackend } from '@/platform/secureStore';
 import { isTauri } from '@/platform/tauri';
 import { useSessionStore } from '@/store/session';
 import { useSettingsStore } from '@/store/settings';
@@ -122,7 +127,169 @@ function GeneralTab({
         />
         <p className="hint">{t('settings.systemPromptPlaceholder')}</p>
       </section>
+      <DataCard />
     </div>
+  );
+}
+
+function DataCard() {
+  const t = useT();
+  const showToast = useUiStore((s) => s.showToast);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [backend, setBackend] = useState<SecretBackend>('browser');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void getSecretBackend().then(setBackend);
+  }, []);
+
+  const handleExport = async () => {
+    if (!password) {
+      showToast(t('data.passwordRequired'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload: BackupPayload = {
+        sessions: useSessionStore.getState().sessions,
+        settings: useSettingsStore.getState().persisted(),
+        exportedAt: Date.now(),
+      };
+      const enc = await encryptBackup(payload, password);
+      const blob = new Blob([JSON.stringify(enc, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `macrocode-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(t('data.exported'));
+    } catch {
+      showToast(t('data.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    if (!password) {
+      showToast(t('data.passwordRequired'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = await decryptBackup(await file.text(), password);
+      await replaceAllData({ sessions: payload.sessions, settings: payload.settings });
+      showToast(t('data.imported'));
+    } catch {
+      showToast(t('data.failed'));
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      await clearAllSecrets();
+      await clearStoredData();
+      useSessionStore.getState().resetAll();
+      useSettingsStore.getState().resetLocal();
+      setConfirmClear(false);
+      showToast(t('data.clearDone'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const securityText =
+    backend === 'android-keystore'
+      ? t('data.secureKeystore')
+      : backend === 'file'
+        ? t('data.secureFile')
+        : t('data.secureBrowser');
+
+  return (
+    <section className="setting-card">
+      <div className="setting-head">
+        <Icon name="key" size={18} />
+        <h3>{t('data.title')}</h3>
+      </div>
+      <p className="hint">{t('data.hint')}</p>
+      <p className="hint">{securityText}</p>
+      <label className="field-label" htmlFor="backup-password">
+        {t('data.password')}
+      </label>
+      <input
+        id="backup-password"
+        className="field"
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="new-password"
+      />
+      <div className="setting-actions">
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => void handleExport()}
+          disabled={busy}
+        >
+          <Icon name="check" size={16} />
+          {t('data.export')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+        >
+          <Icon name="spark" size={16} />
+          {t('data.import')}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void handleImportFile(file);
+          }}
+        />
+      </div>
+      <p className="hint">{t('data.clearHint')}</p>
+      <div className="setting-actions">
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => void handleClearAll()}
+          disabled={busy}
+        >
+          <Icon name="trash" size={16} />
+          {confirmClear ? t('data.clearConfirm') : t('data.clear')}
+        </button>
+        {confirmClear && (
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => setConfirmClear(false)}
+            disabled={busy}
+          >
+            {t('common.cancel')}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -130,7 +297,7 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
   const t = useT();
   const defaultProvider = useSettingsStore((s) => s.provider);
   const setProvider = useSettingsStore((s) => s.setProvider);
-  const keys = useSettingsStore((s) => s.keys);
+  const configured = useSettingsStore((s) => s.configured);
   const baseUrls = useSettingsStore((s) => s.baseUrls);
   const setBaseUrl = useSettingsStore((s) => s.setBaseUrl);
   const saveKey = useSettingsStore((s) => s.saveKey);
@@ -141,11 +308,14 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
   const [baseDraft, setBaseDraft] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Panel açıldığında seçili sağlayıcının değerlerini yükle
+  // Panel açıldığında seçili sağlayıcının değerlerini yükle.
+  // Dilim/baseUrls yalnızca seçim değişince okunur; kayıt sonrası taslağı sıfırlamamak için dep dışı.
+  // Anahtar değerleri frontend'e hiç yüklenmez — kayıtlıysa alan boş kalır, yer tutucu gösterilir.
   useEffect(() => {
-    setKeyDraft(keys[selected] ?? '');
+    setKeyDraft('');
     setBaseDraft(baseUrls[selected] ?? '');
     setShowKey(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
   const def = PROVIDERS[selected];
@@ -164,9 +334,12 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await saveKey(selected, keyDraft);
+      // Boş taslak kayıtlı anahtarı silmez; yalnızca yeni değer girildiyse yazar.
+      const draft = keyDraft.trim();
+      if (draft || !configured[selected]) await saveKey(selected, draft);
       setBaseUrl(selected, baseDraft);
-      onSaved(!keyDraft.trim());
+      setKeyDraft('');
+      onSaved(!draft && !configured[selected]);
     } catch {
       useUiStore.getState().showToast(t('errors.unknown'));
     } finally {
@@ -177,6 +350,7 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
   const handleClear = async () => {
     setKeyDraft('');
     await saveKey(selected, '');
+    setKeyDraft('');
     onSaved(true);
   };
 
@@ -189,7 +363,7 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
         </div>
         <div className="provider-grid">
           {PROVIDER_IDS.map((p) => {
-            const hasKey = p === 'ollama' || Boolean(keys[p]);
+            const hasKey = p === 'ollama' || Boolean(configured[p]);
             return (
               <button
                 key={p}
@@ -214,7 +388,7 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
           <h3>{def.label}</h3>
           {isOllama ? (
             <span className="tag">{t('settings.noKey')}</span>
-          ) : keys[selected] ? (
+          ) : configured[selected] ? (
             <span className="tag tag--ok">
               <Icon name="check" size={12} />
               {t('settings.apiKey')}
@@ -238,7 +412,9 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
               type={showKey ? 'text' : 'password'}
               value={keyDraft}
               onChange={(e) => setKeyDraft(e.target.value)}
-              placeholder={def.keyPlaceholder}
+              placeholder={
+                configured[selected] ? `••••••••  (${t('settings.keyStored')})` : def.keyPlaceholder
+              }
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
@@ -286,7 +462,7 @@ function ProvidersTab({ onSaved }: { onSaved: (cleared: boolean) => void }) {
             <Icon name="check" size={16} />
             {t('common.save')}
           </button>
-          {!isOllama && keys[selected] && (
+          {!isOllama && configured[selected] && (
             <button type="button" className="btn btn--ghost" onClick={() => void handleClear()}>
               <Icon name="trash" size={16} />
               {t('common.delete')}

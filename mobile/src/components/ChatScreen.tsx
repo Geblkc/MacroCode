@@ -15,7 +15,7 @@ export function ChatScreen() {
   const activeId = useSessionStore((s) => s.activeId);
   const streaming = useSessionStore((s) => s.streaming);
   const streamingMessageId = useSessionStore((s) => s.streamingMessageId);
-  const keys = useSettingsStore((s) => s.keys);
+  const configured = useSettingsStore((s) => s.configured);
   const keysLoaded = useSettingsStore((s) => s.keysLoaded);
   const setSessionsOpen = useUiStore((s) => s.setSessionsOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
@@ -46,7 +46,7 @@ export function ChatScreen() {
   }, [messages.length, lastContent, lastReasoning, lastError, streaming]);
 
   const needsKey = Boolean(
-    session && session.provider !== 'ollama' && keysLoaded && !keys[session.provider],
+    session && session.provider !== 'ollama' && keysLoaded && !configured[session.provider],
   );
 
   const handleSend = (text: string): boolean => {
